@@ -1,0 +1,84 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "nombre",
+      "documento",
+      "municipio",
+      "telefono",
+      "activo",
+      "creado_en"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "nombre": {
+        "bsonType": "string",
+        "minLength": 3,
+        "maxLength": 80
+      },
+      "documento": {
+        "bsonType": "string",
+        "pattern": "^[0-9]{6,10}$"
+      },
+      "municipio": {
+        "enum": [
+          "Almaguer",
+          "Argelia",
+          "Balboa",
+          "Bolívar",
+          "Buenos Aires",
+          "Cajibío",
+          "Caldono",
+          "Caloto",
+          "Corinto",
+          "El Tambo",
+          "Florencia",
+          "Guachené",
+          "Guapí",
+          "Inzá",
+          "Jambaló",
+          "La Sierra",
+          "La Vega",
+          "López de Micay",
+          "Mercaderes",
+          "Miranda",
+          "Morales",
+          "Padilla",
+          "Páez",
+          "Patía",
+          "Piamonte",
+          "Piendamó",
+          "Popayán",
+          "Puerto Tejada",
+          "Puracé",
+          "Rosas",
+          "San Sebastián",
+          "Santa Rosa",
+          "Santander de Quilichao",
+          "Silvia",
+          "Sotará",
+          "Suárez",
+          "Sucre",
+          "Timbío",
+          "Timbiquí",
+          "Toribío",
+          "Totoró",
+          "Villa Rica"
+        ]
+      },
+      "telefono": {
+        "bsonType": "string",
+        "pattern": "^3[0-9]{9}$"
+      },
+      "activo": {
+        "bsonType": "bool"
+      },
+      "creado_en": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

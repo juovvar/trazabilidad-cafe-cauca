@@ -1,0 +1,80 @@
+"""Catálogos fijos del sistema.
+
+Es la única fuente de estas listas: los validadores $jsonSchema de
+`aplicacion/esquemas/` y el backend las importan desde aquí. Los valores
+son los que se guardan en la base; las etiquetas para mostrar (con tildes
+y mayúsculas) las pone el frontend.
+"""
+
+# Los 42 municipios del Cauca, con el nombre tal como se muestra (en NFC).
+MUNICIPIOS_CAUCA = (
+    "Almaguer",
+    "Argelia",
+    "Balboa",
+    "Bolívar",
+    "Buenos Aires",
+    "Cajibío",
+    "Caldono",
+    "Caloto",
+    "Corinto",
+    "El Tambo",
+    "Florencia",
+    "Guachené",
+    "Guapí",
+    "Inzá",
+    "Jambaló",
+    "La Sierra",
+    "La Vega",
+    "López de Micay",
+    "Mercaderes",
+    "Miranda",
+    "Morales",
+    "Padilla",
+    "Páez",
+    "Patía",
+    "Piamonte",
+    "Piendamó",
+    "Popayán",
+    "Puerto Tejada",
+    "Puracé",
+    "Rosas",
+    "San Sebastián",
+    "Santa Rosa",
+    "Santander de Quilichao",
+    "Silvia",
+    "Sotará",
+    "Suárez",
+    "Sucre",
+    "Timbío",
+    "Timbiquí",
+    "Toribío",
+    "Totoró",
+    "Villa Rica",
+)
+
+VARIEDADES = ("castillo", "colombia", "caturra", "tabi", "cenicafe_1")
+
+PROCESO_LAVADO = "lavado"
+PROCESO_HONEY = "honey"
+PROCESO_NATURAL = "natural"
+PROCESOS = (PROCESO_LAVADO, PROCESO_HONEY, PROCESO_NATURAL)
+
+NOTAS_SABOR = ("panela", "citrico", "caramelo", "chocolate", "frutos_rojos", "floral")
+
+ROL_ADMINISTRADOR = "administrador"
+ROL_PRODUCTOR = "productor"
+ROL_CATADOR = "catador"
+ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
+
+ESTADOS_LOTE = ("en_proceso", "listo_para_cata", "catado", "en_venta", "vendido")
+
+ETAPA_EN_CURSO = "en_curso"
+ETAPA_COMPLETADA = "completada"
+ESTADOS_ETAPA = (ETAPA_EN_CURSO, ETAPA_COMPLETADA)
+
+METODOS_SECADO = ("marquesina", "patio", "secador_mecanico")
+METODOS_SECADO_CEREZA = ("camas_africanas", "marquesina", "patio")
+TIPOS_TANQUE = ("baldosa", "plastico", "acero_inoxidable")
+TIPOS_HONEY = ("amarillo", "rojo", "negro")
+
+CLASIFICACIONES_CATA = ("no_especial", "muy_bueno", "excelente", "excepcional")

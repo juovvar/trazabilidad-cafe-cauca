@@ -36,7 +36,7 @@ No hay colecciones `etapas` ni `catas`: las dos van embebidas en el lote (ver la
 
 ### Catálogos fijos
 
-Los catálogos no tienen colección propia. Son constantes del backend y, a partir de esas mismas constantes, el script que crea las colecciones arma los `enum` del `$jsonSchema`.
+Los catálogos no tienen colección propia. Son constantes del backend, en `aplicacion/catalogos.py`. Los validadores `$jsonSchema` arman sus `enum` importando esas mismas constantes, así que solo existe una lista de cada catálogo.
 
 | Catálogo | Valores guardados |
 |---|---|
@@ -556,6 +556,14 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 
 ## 6. Validadores `$jsonSchema`
 
+**Dónde están:**
+
+| Qué | Dónde |
+|---|---|
+| Validadores en Python (la fuente) | `aplicacion/esquemas/`, un módulo por colección, más `tipos.py` con las piezas comunes. |
+| Script que los aplica | `herramientas/crear_colecciones.py`. |
+| Copia exportada en JSON, para verla o pegarla en Compass | `base_de_datos/validadores/*.json`. La genera el script; no se edita a mano. |
+
 Todas las colecciones se crean con:
 
 ```python
@@ -862,7 +870,7 @@ Si `kg_vendidos` existe y `kg_pergamino_seco` no, la comparación da falso y la 
 
 ### 6.6 Pruebas del validador
 
-Al crear las colecciones (paso 2 del proyecto) se insertan los ejemplos de este documento, que deben pasar. También se insertan casos que deben fallar:
+Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base aparte, `bitacora_cafetera_pruebas`. Insertan los ejemplos de este documento, que deben pasar, y estos casos, que deben fallar con el código 121 (`DocumentValidationFailure`). Además, cada campo de kilos en 0 debe fallar.
 
 | Caso inválido | Regla que lo rechaza |
 |---|---|
@@ -880,18 +888,20 @@ Al crear las colecciones (paso 2 del proyecto) se insertan los ejemplos de este 
 
 ## 7. Índices
 
-| Colección | Índice | Opciones | Para qué sirve |
-|---|---|---|---|
-| `usuarios` | `{correo: 1}` | único | Inicio de sesión; no puede haber correos repetidos. |
-| `usuarios` | `{productor_id: 1}` | único y parcial: `{productor_id: {$exists: true}}` | Cada productor tiene como máximo una cuenta. Los administradores y catadores no tienen el campo y no chocan entre sí. |
-| `productores` | `{documento: 1}` | único | Cédulas sin repetir; búsqueda exacta por documento. |
-| `fincas` | `{productor_id: 1, nombre: 1}` | único | «Mis fincas» y la lista de fincas al registrar un lote. Un productor no puede tener dos fincas con el mismo nombre. |
-| `lotes` | `{codigo: 1}` | único | Búsqueda por código y defensa final del consecutivo. |
-| `lotes` | `{productor_id: 1, actualizado_en: -1}` | | «Mis lotes» y panel del productor, ordenados por última actividad. |
-| `lotes` | `{estado: 1, actualizado_en: -1}` | | Filtro por estado de la lista del administrador, catas pendientes y lotes activos. |
-| `lotes` | `{"origen.municipio": 1}` | | Filtro por municipio y reporte por municipio. |
-| `lotes` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
-| `lotes` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
+| Colección | Nombre | Índice | Opciones | Para qué sirve |
+|---|---|---|---|---|
+| `usuarios` | `usuarios_correo_unico` | `{correo: 1}` | único | Inicio de sesión; no puede haber correos repetidos. |
+| `usuarios` | `usuarios_productor_unico` | `{productor_id: 1}` | único y parcial: `{productor_id: {$exists: true}}` | Cada productor tiene como máximo una cuenta. Los administradores y catadores no tienen el campo y no chocan entre sí. |
+| `productores` | `productores_documento_unico` | `{documento: 1}` | único | Cédulas sin repetir; búsqueda exacta por documento. |
+| `fincas` | `fincas_productor_nombre_unico` | `{productor_id: 1, nombre: 1}` | único | «Mis fincas» y la lista de fincas al registrar un lote. Un productor no puede tener dos fincas con el mismo nombre. |
+| `lotes` | `lotes_codigo_unico` | `{codigo: 1}` | único | Búsqueda por código y defensa final del consecutivo. |
+| `lotes` | `lotes_productor_actividad` | `{productor_id: 1, actualizado_en: -1}` | | «Mis lotes» y panel del productor, ordenados por última actividad. |
+| `lotes` | `lotes_estado_actividad` | `{estado: 1, actualizado_en: -1}` | | Filtro por estado de la lista del administrador, catas pendientes y lotes activos. |
+| `lotes` | `lotes_municipio` | `{"origen.municipio": 1}` | | Filtro por municipio y reporte por municipio. |
+| `lotes` | `lotes_proceso` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
+| `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
+
+Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`.
 
 Con el volumen esperado (cientos de lotes), MongoDB respondería rápido aun sin índices. Los índices de apoyo siguen los patrones de consulta reales de las pantallas, como pide la sección 4.10 de la propuesta. Los **únicos** sí son indispensables, porque garantizan reglas de negocio.
 

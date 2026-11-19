@@ -1,0 +1,727 @@
+{
+  "$and": [
+    {
+      "$jsonSchema": {
+        "bsonType": "object",
+        "required": [
+          "codigo",
+          "productor_id",
+          "finca_id",
+          "origen",
+          "variedad",
+          "proceso",
+          "estado",
+          "etapas",
+          "creado_en",
+          "actualizado_en"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "_id": {
+            "bsonType": "objectId"
+          },
+          "codigo": {
+            "bsonType": "string",
+            "pattern": "^CAU-[0-9]{4}-[0-9]{4}$"
+          },
+          "productor_id": {
+            "bsonType": "objectId"
+          },
+          "finca_id": {
+            "bsonType": "objectId"
+          },
+          "origen": {
+            "bsonType": "object",
+            "required": [
+              "finca",
+              "vereda",
+              "municipio",
+              "altura_msnm",
+              "productor"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "finca": {
+                "bsonType": "string",
+                "maxLength": 80
+              },
+              "vereda": {
+                "bsonType": "string",
+                "maxLength": 80
+              },
+              "municipio": {
+                "enum": [
+                  "Almaguer",
+                  "Argelia",
+                  "Balboa",
+                  "Bolívar",
+                  "Buenos Aires",
+                  "Cajibío",
+                  "Caldono",
+                  "Caloto",
+                  "Corinto",
+                  "El Tambo",
+                  "Florencia",
+                  "Guachené",
+                  "Guapí",
+                  "Inzá",
+                  "Jambaló",
+                  "La Sierra",
+                  "La Vega",
+                  "López de Micay",
+                  "Mercaderes",
+                  "Miranda",
+                  "Morales",
+                  "Padilla",
+                  "Páez",
+                  "Patía",
+                  "Piamonte",
+                  "Piendamó",
+                  "Popayán",
+                  "Puerto Tejada",
+                  "Puracé",
+                  "Rosas",
+                  "San Sebastián",
+                  "Santa Rosa",
+                  "Santander de Quilichao",
+                  "Silvia",
+                  "Sotará",
+                  "Suárez",
+                  "Sucre",
+                  "Timbío",
+                  "Timbiquí",
+                  "Toribío",
+                  "Totoró",
+                  "Villa Rica"
+                ]
+              },
+              "altura_msnm": {
+                "bsonType": [
+                  "int",
+                  "long"
+                ]
+              },
+              "productor": {
+                "bsonType": "string",
+                "maxLength": 80
+              }
+            }
+          },
+          "variedad": {
+            "enum": [
+              "castillo",
+              "colombia",
+              "caturra",
+              "tabi",
+              "cenicafe_1"
+            ]
+          },
+          "proceso": {
+            "enum": [
+              "lavado",
+              "honey",
+              "natural"
+            ]
+          },
+          "estado": {
+            "enum": [
+              "en_proceso",
+              "listo_para_cata",
+              "catado",
+              "en_venta",
+              "vendido"
+            ]
+          },
+          "etapas": {
+            "bsonType": "object",
+            "required": [
+              "cosecha"
+            ],
+            "additionalProperties": false,
+            "dependencies": {
+              "beneficio": [
+                "cosecha"
+              ],
+              "secado": [
+                "beneficio"
+              ],
+              "venta": [
+                "secado"
+              ]
+            },
+            "properties": {
+              "cosecha": {
+                "bsonType": "object",
+                "required": [
+                  "estado",
+                  "fecha_inicio",
+                  "fecha_fin",
+                  "kg_cereza",
+                  "porcentaje_madura"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "estado": {
+                    "enum": [
+                      "completada"
+                    ]
+                  },
+                  "fecha_inicio": {
+                    "bsonType": "date"
+                  },
+                  "fecha_fin": {
+                    "bsonType": "date"
+                  },
+                  "kg_cereza": {
+                    "bsonType": [
+                      "int",
+                      "long",
+                      "double"
+                    ],
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 100000
+                  },
+                  "porcentaje_madura": {
+                    "bsonType": [
+                      "int",
+                      "long",
+                      "double"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              },
+              "beneficio": {
+                "bsonType": "object",
+                "required": [
+                  "estado",
+                  "fecha_inicio"
+                ],
+                "properties": {
+                  "estado": {
+                    "enum": [
+                      "en_curso",
+                      "completada"
+                    ]
+                  },
+                  "fecha_inicio": {
+                    "bsonType": "date"
+                  },
+                  "fecha_fin": {
+                    "bsonType": "date"
+                  }
+                }
+              },
+              "secado": {
+                "bsonType": "object",
+                "required": [
+                  "estado",
+                  "fecha_inicio"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "estado": {
+                    "enum": [
+                      "en_curso",
+                      "completada"
+                    ]
+                  },
+                  "fecha_inicio": {
+                    "bsonType": "date"
+                  },
+                  "fecha_fin": {
+                    "bsonType": "date"
+                  },
+                  "metodo": {
+                    "enum": [
+                      "marquesina",
+                      "patio",
+                      "secador_mecanico"
+                    ]
+                  },
+                  "dias": {
+                    "bsonType": [
+                      "int",
+                      "long"
+                    ],
+                    "minimum": 1,
+                    "maximum": 60
+                  },
+                  "humedad_final": {
+                    "bsonType": [
+                      "int",
+                      "long",
+                      "double"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "kg_pergamino_seco": {
+                    "bsonType": [
+                      "int",
+                      "long",
+                      "double"
+                    ],
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 100000
+                  }
+                },
+                "anyOf": [
+                  {
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "en_curso"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "completada"
+                        ]
+                      },
+                      "humedad_final": {
+                        "minimum": 10,
+                        "maximum": 12
+                      }
+                    },
+                    "required": [
+                      "fecha_fin",
+                      "metodo",
+                      "dias",
+                      "humedad_final",
+                      "kg_pergamino_seco"
+                    ]
+                  }
+                ]
+              },
+              "venta": {
+                "bsonType": "object",
+                "required": [
+                  "estado",
+                  "fecha_inicio"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "estado": {
+                    "enum": [
+                      "en_curso",
+                      "completada"
+                    ]
+                  },
+                  "fecha_inicio": {
+                    "bsonType": "date"
+                  },
+                  "fecha_fin": {
+                    "bsonType": "date"
+                  },
+                  "comprador": {
+                    "bsonType": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "kg_vendidos": {
+                    "bsonType": [
+                      "int",
+                      "long",
+                      "double"
+                    ],
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 100000
+                  },
+                  "precio_kg": {
+                    "bsonType": [
+                      "int",
+                      "long"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "total": {
+                    "bsonType": [
+                      "int",
+                      "long"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "anyOf": [
+                  {
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "en_curso"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "completada"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "fecha_fin",
+                      "comprador",
+                      "kg_vendidos",
+                      "precio_kg",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "cata": {
+            "bsonType": "object",
+            "required": [
+              "puntaje",
+              "clasificacion",
+              "notas",
+              "catador_id",
+              "catador_nombre",
+              "fecha"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "puntaje": {
+                "bsonType": [
+                  "int",
+                  "long",
+                  "double"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "clasificacion": {
+                "enum": [
+                  "no_especial",
+                  "muy_bueno",
+                  "excelente",
+                  "excepcional"
+                ]
+              },
+              "notas": {
+                "bsonType": "array",
+                "maxItems": 6,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "panela",
+                    "citrico",
+                    "caramelo",
+                    "chocolate",
+                    "frutos_rojos",
+                    "floral"
+                  ]
+                }
+              },
+              "observaciones": {
+                "bsonType": "string",
+                "maxLength": 1000
+              },
+              "catador_id": {
+                "bsonType": "objectId"
+              },
+              "catador_nombre": {
+                "bsonType": "string",
+                "maxLength": 80
+              },
+              "fecha": {
+                "bsonType": "date"
+              }
+            }
+          },
+          "creado_en": {
+            "bsonType": "date"
+          },
+          "actualizado_en": {
+            "bsonType": "date"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "proceso": {
+                "enum": [
+                  "lavado"
+                ]
+              },
+              "etapas": {
+                "properties": {
+                  "beneficio": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "en_curso",
+                          "completada"
+                        ]
+                      },
+                      "fecha_inicio": {
+                        "bsonType": "date"
+                      },
+                      "fecha_fin": {
+                        "bsonType": "date"
+                      },
+                      "kg_pergamino_humedo": {
+                        "bsonType": [
+                          "int",
+                          "long",
+                          "double"
+                        ],
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 100000
+                      },
+                      "horas_fermentacion": {
+                        "bsonType": [
+                          "int",
+                          "long"
+                        ],
+                        "minimum": 1,
+                        "maximum": 120
+                      },
+                      "tipo_tanque": {
+                        "enum": [
+                          "baldosa",
+                          "plastico",
+                          "acero_inoxidable"
+                        ]
+                      },
+                      "numero_lavadas": {
+                        "bsonType": [
+                          "int",
+                          "long"
+                        ],
+                        "minimum": 1,
+                        "maximum": 10
+                      },
+                      "porcentaje_flotes": {
+                        "bsonType": [
+                          "int",
+                          "long",
+                          "double"
+                        ],
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "en_curso"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "completada"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "fecha_fin",
+                          "horas_fermentacion",
+                          "tipo_tanque",
+                          "numero_lavadas",
+                          "porcentaje_flotes"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "proceso": {
+                "enum": [
+                  "honey"
+                ]
+              },
+              "etapas": {
+                "properties": {
+                  "beneficio": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "en_curso",
+                          "completada"
+                        ]
+                      },
+                      "fecha_inicio": {
+                        "bsonType": "date"
+                      },
+                      "fecha_fin": {
+                        "bsonType": "date"
+                      },
+                      "kg_pergamino_humedo": {
+                        "bsonType": [
+                          "int",
+                          "long",
+                          "double"
+                        ],
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 100000
+                      },
+                      "tipo_honey": {
+                        "enum": [
+                          "amarillo",
+                          "rojo",
+                          "negro"
+                        ]
+                      },
+                      "porcentaje_mucilago": {
+                        "bsonType": [
+                          "int",
+                          "long",
+                          "double"
+                        ],
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "en_curso"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "completada"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "fecha_fin",
+                          "tipo_honey",
+                          "porcentaje_mucilago"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "proceso": {
+                "enum": [
+                  "natural"
+                ]
+              },
+              "etapas": {
+                "properties": {
+                  "beneficio": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "estado": {
+                        "enum": [
+                          "en_curso",
+                          "completada"
+                        ]
+                      },
+                      "fecha_inicio": {
+                        "bsonType": "date"
+                      },
+                      "fecha_fin": {
+                        "bsonType": "date"
+                      },
+                      "dias_secado_cereza": {
+                        "bsonType": [
+                          "int",
+                          "long"
+                        ],
+                        "minimum": 1,
+                        "maximum": 60
+                      },
+                      "metodo_secado_cereza": {
+                        "enum": [
+                          "camas_africanas",
+                          "marquesina",
+                          "patio"
+                        ]
+                      }
+                    },
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "en_curso"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "estado": {
+                            "enum": [
+                              "completada"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "fecha_fin",
+                          "dias_secado_cereza",
+                          "metodo_secado_cereza"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "$expr": {
+        "$or": [
+          {
+            "$eq": [
+              {
+                "$type": "$etapas.venta.kg_vendidos"
+              },
+              "missing"
+            ]
+          },
+          {
+            "$lte": [
+              "$etapas.venta.kg_vendidos",
+              "$etapas.secado.kg_pergamino_seco"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

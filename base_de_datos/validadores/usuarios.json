@@ -1,0 +1,102 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "nombre",
+      "correo",
+      "hash_contrasena",
+      "rol",
+      "activo",
+      "debe_cambiar_contrasena",
+      "intentos_fallidos",
+      "creado_en"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "nombre": {
+        "bsonType": "string",
+        "minLength": 3,
+        "maxLength": 80
+      },
+      "correo": {
+        "bsonType": "string",
+        "maxLength": 254,
+        "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+      },
+      "hash_contrasena": {
+        "bsonType": "string",
+        "minLength": 20
+      },
+      "rol": {
+        "enum": [
+          "administrador",
+          "productor",
+          "catador"
+        ]
+      },
+      "productor_id": {
+        "bsonType": "objectId"
+      },
+      "activo": {
+        "bsonType": "bool"
+      },
+      "debe_cambiar_contrasena": {
+        "bsonType": "bool"
+      },
+      "intentos_fallidos": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0
+      },
+      "bloqueado_hasta": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "ultimo_ingreso": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "creado_en": {
+        "bsonType": "date"
+      }
+    },
+    "anyOf": [
+      {
+        "properties": {
+          "rol": {
+            "enum": [
+              "productor"
+            ]
+          }
+        },
+        "required": [
+          "productor_id"
+        ]
+      },
+      {
+        "properties": {
+          "rol": {
+            "enum": [
+              "administrador",
+              "catador"
+            ]
+          }
+        },
+        "not": {
+          "required": [
+            "productor_id"
+          ]
+        }
+      }
+    ]
+  }
+}
