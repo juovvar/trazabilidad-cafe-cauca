@@ -1,0 +1,1153 @@
+# Modelo de datos en MongoDB
+
+**Proyecto:** Bitácora Cafetera, trazabilidad de café para pequeños productores del Cauca
+**Base de datos:** MongoDB Atlas (cluster gratuito), con acceso desde PyMongo y MongoDB Compass
+**Fecha:** 19 de noviembre de 2026
+
+Este documento define las colecciones, los campos, qué va embebido y qué va como referencia, los validadores `$jsonSchema`, los índices y las consultas de los reportes. Está basado en `propuesta.md` y en las pantallas de `disenos/capturas/`.
+
+---
+
+## Contenido
+
+1. [Colecciones](#1-colecciones)
+2. [Campos y documentos de ejemplo](#2-campos-y-documentos-de-ejemplo)
+3. [Embebido vs. referencia](#3-embebido-vs-referencia)
+4. [El esquema flexible del Beneficio](#4-el-esquema-flexible-del-beneficio)
+5. [Reglas de negocio y dónde se validan](#5-reglas-de-negocio-y-dónde-se-validan)
+6. [Validadores `$jsonSchema`](#6-validadores-jsonschema)
+7. [Índices](#7-índices)
+8. [Reportes: preguntas de negocio y pipelines](#8-reportes-preguntas-de-negocio-y-pipelines)
+9. [Seguridad en el modelo](#9-seguridad-en-el-modelo)
+
+---
+
+## 1. Colecciones
+
+| Colección | Qué representa |
+|---|---|
+| `usuarios` | Cuentas de acceso: administrador, productor y catador. |
+| `productores` | Datos del caficultor (nombre, cédula, municipio y teléfono). Puede existir sin cuenta. |
+| `fincas` | Fincas de cada productor. |
+| `lotes` | El lote con toda su historia: origen, las cuatro etapas y la cata, todo en un solo documento. |
+| `contadores` | Consecutivo anual que genera el código del lote sin repetirlo. |
+
+No hay colecciones `etapas` ni `catas`: las dos van embebidas en el lote (ver la sección 3).
+
+### Catálogos fijos
+
+Los catálogos no tienen colección propia. Son constantes del backend y, a partir de esas mismas constantes, el script que crea las colecciones arma los `enum` del `$jsonSchema`.
+
+| Catálogo | Valores guardados |
+|---|---|
+| Municipios del Cauca (`MUNICIPIOS_CAUCA`) | Los 42 municipios, con su nombre tal como se muestra: `"Cajibío"`, `"Inzá"`, `"Piendamó"`, `"Timbío"`, `"El Tambo"`, `"Totoró"`, etc. |
+| Variedades | `castillo`, `colombia`, `caturra`, `tabi`, `cenicafe_1` |
+| Procesos | `lavado`, `honey`, `natural` |
+| Notas de sabor | `panela`, `citrico`, `caramelo`, `chocolate`, `frutos_rojos`, `floral` |
+| Roles | `administrador`, `productor`, `catador` |
+
+Los códigos (`cenicafe_1`, `frutos_rojos`…) son los que se guardan. Las etiquetas con tildes y mayúsculas («Cenicafé 1», «Frutos rojos») las pone el frontend.
+
+### Convenciones de tipos
+
+| Tipo lógico | `bsonType` en el validador | En el backend |
+|---|---|---|
+| Entero | `["int", "long"]` | Se convierte con `int()` antes de guardar. |
+| Decimal | `["int", "long", "double"]` | Se convierte con `float()` antes de guardar. |
+| Texto | `"string"` | Se exige `str` y se recortan los espacios. |
+| Fecha | `"date"` | `datetime` con zona UTC. |
+| Referencia | `"objectId"` | `ObjectId(...)` dentro de un `try`; si falla, se responde 400. |
+
+¿Por qué los decimales aceptan también enteros? PyMongo guarda un `int` de Python como `int` o `long` de BSON según su tamaño, y nunca como `double`. Si el validador exigiera solo `double`, un valor como `248` kg se rechazaría. El backend convierte de todos modos con `float()`, pero el validador no debe depender de eso.
+
+**Fechas:** se guardan en UTC. Los reportes agrupan con `timezone: "America/Bogota"`, para que una venta del 30 de noviembre a las 9 p. m. no quede en diciembre.
+
+---
+
+## 2. Campos y documentos de ejemplo
+
+En las tablas, «Obl.» indica si el campo es obligatorio.
+
+### 2.1 `usuarios`
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | objectId | sí | Lo genera PyMongo. |
+| `nombre` | string | sí | De 3 a 80 caracteres. |
+| `correo` | string | sí | En minúsculas, máximo 254 caracteres y único. |
+| `hash_contrasena` | string | sí | Generado con `generate_password_hash` (scrypt). Nunca sale al frontend. |
+| `rol` | string | sí | `administrador`, `productor` o `catador`. |
+| `productor_id` | objectId | según el rol | Obligatorio si el rol es `productor`; prohibido en los otros roles. |
+| `activo` | bool | sí | Si es `false`, el usuario no puede iniciar sesión. |
+| `debe_cambiar_contrasena` | bool | sí | Es `true` al crear el usuario y pasa a `false` cuando cambia la contraseña temporal. |
+| `intentos_fallidos` | entero | sí | Se reinicia a 0 en cada ingreso exitoso. |
+| `bloqueado_hasta` | date o null | no | Bloqueo temporal después de varios intentos fallidos. |
+| `ultimo_ingreso` | date o null | no | |
+| `creado_en` | date | sí | |
+
+```js
+{
+  _id: ObjectId("6650a1f0c2b7e4a1d0000011"),
+  nombre: "Aurelio Muñoz Daza",
+  correo: "aurelio.munoz@ejemplo.co",
+  hash_contrasena: "scrypt:32768:8:1$Qm9...$7f3c...",   // recortado
+  rol: "productor",
+  productor_id: ObjectId("6650a1f0c2b7e4a1d0000101"),
+  activo: true,
+  debe_cambiar_contrasena: false,
+  intentos_fallidos: 0,
+  bloqueado_hasta: null,
+  ultimo_ingreso: ISODate("2026-11-19T12:40:00Z"),
+  creado_en: ISODate("2026-06-02T14:00:00Z")
+}
+```
+
+```js
+{
+  _id: ObjectId("6650a1f0c2b7e4a1d0000014"),
+  nombre: "Luz Marina Ordóñez",
+  correo: "luz.ordonez@ejemplo.co",
+  hash_contrasena: "scrypt:32768:8:1$...",
+  rol: "catador",                    // sin productor_id
+  activo: true,
+  debe_cambiar_contrasena: false,
+  intentos_fallidos: 0,
+  bloqueado_hasta: null,
+  ultimo_ingreso: ISODate("2026-11-19T13:05:00Z"),
+  creado_en: ISODate("2026-06-02T14:10:00Z")
+}
+```
+
+### 2.2 `productores`
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | objectId | sí | |
+| `nombre` | string | sí | De 3 a 80 caracteres. |
+| `documento` | string | sí | Cédula de 6 a 10 dígitos, solo números y única. Se guarda como texto para no perder ceros. |
+| `municipio` | string | sí | Del catálogo. |
+| `telefono` | string | sí | Celular de 10 dígitos. |
+| `activo` | bool | sí | Si el productor tiene usuario, se desactiva junto con él. |
+| `creado_en` | date | sí | |
+
+```js
+{
+  _id: ObjectId("6650a1f0c2b7e4a1d0000101"),
+  nombre: "Aurelio Muñoz Daza",
+  documento: "10614821",
+  municipio: "Cajibío",
+  telefono: "3128450917",
+  activo: true,
+  creado_en: ISODate("2026-06-02T13:50:00Z")
+}
+```
+
+### 2.3 `fincas`
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | objectId | sí | |
+| `productor_id` | objectId | sí | Dueño de la finca. |
+| `nombre` | string | sí | De 2 a 80 caracteres y único entre las fincas del mismo productor. |
+| `vereda` | string | sí | De 2 a 80 caracteres. |
+| `municipio` | string | sí | Del catálogo. |
+| `altura_msnm` | entero | sí | Entre 1.200 y 2.300. |
+| `hectareas_cafe` | decimal | sí | De 0,1 a 50. |
+| `variedades` | array de string | sí | Del catálogo; al menos 1, como máximo 5 y sin repetidas. |
+| `creado_en` | date | sí | |
+
+```js
+{
+  _id: ObjectId("6650a1f0c2b7e4a1d0000201"),
+  productor_id: ObjectId("6650a1f0c2b7e4a1d0000101"),
+  nombre: "La Esperanza",
+  vereda: "Siberia",
+  municipio: "Cajibío",
+  altura_msnm: 1780,
+  hectareas_cafe: 3.5,
+  variedades: ["castillo", "caturra"],
+  creado_en: ISODate("2026-06-03T15:00:00Z")
+}
+```
+
+### 2.4 `lotes`
+
+#### Campos de la raíz
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | objectId | sí | |
+| `codigo` | string | sí | `CAU-AAAA-NNNN`. Lo genera el backend y es único. |
+| `productor_id` | objectId | sí | Dueño del lote. Es el campo del filtro por propietario. |
+| `finca_id` | objectId | sí | Finca de origen. |
+| `origen` | object | sí | Copia del origen al registrar el lote (ver abajo). |
+| `variedad` | string | sí | Del catálogo. |
+| `proceso` | string | sí | `lavado`, `honey` o `natural`. **No cambia después de crear el lote.** |
+| `estado` | string | sí | `en_proceso`, `listo_para_cata`, `catado`, `en_venta` o `vendido`. Solo lo cambia el backend. |
+| `etapas` | object | sí | `cosecha` (siempre), `beneficio`, `secado` y `venta` (a medida que se registran). |
+| `cata` | object | no | Aparece cuando el catador la registra. |
+| `creado_en` | date | sí | |
+| `actualizado_en` | date | sí | Cambia con cada etapa o cata. En las listas es la columna «Última actividad». |
+
+#### `origen`
+
+| Campo | Tipo | Contenido |
+|---|---|---|
+| `finca` | string | Nombre de la finca. |
+| `vereda` | string | Vereda. |
+| `municipio` | string | Municipio. |
+| `altura_msnm` | entero | Altura de la finca. |
+| `productor` | string | Nombre del productor. |
+
+El backend arma `origen` leyendo la finca y el productor desde la base. Nunca lo toma de lo que envía el navegador.
+
+#### Campos comunes de las etapas
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `estado` | string | sí | `en_curso` o `completada`. |
+| `fecha_inicio` | date | sí | |
+| `fecha_fin` | date | al completar | Debe ser igual o posterior a `fecha_inicio` (lo revisa el backend). |
+
+Mientras una etapa está **en curso**, sus campos propios son opcionales. Por ejemplo, el secado puede ir en el día 15 con una humedad parcial de 13,4 %. Para **completarla** se exigen todos.
+
+#### Campos propios de cada etapa
+
+| Etapa | Campo | Tipo | Regla |
+|---|---|---|---|
+| `cosecha` | `kg_cereza` | decimal | Mayor que 0 y como máximo 100.000. |
+| | `porcentaje_madura` | decimal | De 0 a 100. |
+| `beneficio` | según el proceso | | Ver la sección 4. |
+| `secado` | `metodo` | string | `marquesina`, `patio` o `secador_mecanico`. |
+| | `dias` | entero | De 1 a 60. |
+| | `humedad_final` | decimal | De 0 a 100 mientras está en curso; **de 10 a 12** para completarlo. |
+| | `kg_pergamino_seco` | decimal | Mayor que 0. Son los kilos disponibles para vender. |
+| `venta` | `comprador` | string | De 2 a 120 caracteres. |
+| | `kg_vendidos` | decimal | Mayor que 0 y **como máximo `secado.kg_pergamino_seco`**. |
+| | `precio_kg` | entero | COP por kg, de 1 a 1.000.000. Mientras la venta está en curso es el «precio ofrecido». |
+| | `total` | entero | `round(kg_vendidos × precio_kg)`. Lo calcula el backend. |
+
+La cosecha se registra junto con el lote, en los pasos 3 y 4 de «Registrar lote», y queda **completada** de una vez.
+
+#### `cata`
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `puntaje` | decimal | sí | Puntaje SCA de 0 a 100, redondeado a 2 decimales. |
+| `clasificacion` | string | sí | `no_especial`, `muy_bueno`, `excelente` o `excepcional`. La calcula el backend a partir del puntaje. |
+| `notas` | array de string | sí | Del catálogo, sin repetidas, de 0 a 6. |
+| `observaciones` | string | no | Máximo 1.000 caracteres. |
+| `catador_id` | objectId | sí | Usuario que registró la cata. |
+| `catador_nombre` | string | sí | Se muestra en el detalle: «Luz Marina Ordóñez · 03 nov 2026». |
+| `fecha` | date | sí | |
+
+#### Ejemplo completo: `CAU-2026-0147` (lavado, en venta)
+
+Son los datos de la captura `01_detalle_de_lote_escritorio.png`. La hora `05:00Z` equivale a la medianoche en Colombia (UTC−5).
+
+```js
+{
+  _id: ObjectId("6650a1f0c2b7e4a1d0000147"),
+  codigo: "CAU-2026-0147",
+  productor_id: ObjectId("6650a1f0c2b7e4a1d0000101"),
+  finca_id: ObjectId("6650a1f0c2b7e4a1d0000201"),
+  origen: {
+    finca: "La Esperanza",
+    vereda: "Siberia",
+    municipio: "Cajibío",
+    altura_msnm: 1780,
+    productor: "Aurelio Muñoz Daza"
+  },
+  variedad: "castillo",
+  proceso: "lavado",
+  estado: "en_venta",
+  etapas: {
+    cosecha: {
+      estado: "completada",
+      fecha_inicio: ISODate("2026-10-06T05:00:00Z"),
+      fecha_fin: ISODate("2026-10-08T05:00:00Z"),
+      kg_cereza: 1240.0,
+      porcentaje_madura: 92.0
+    },
+    beneficio: {
+      estado: "completada",
+      fecha_inicio: ISODate("2026-10-08T05:00:00Z"),
+      fecha_fin: ISODate("2026-10-09T05:00:00Z"),
+      kg_pergamino_humedo: 512.0,
+      horas_fermentacion: 18,
+      tipo_tanque: "baldosa",
+      numero_lavadas: 3,
+      porcentaje_flotes: 2.0
+    },
+    secado: {
+      estado: "completada",
+      fecha_inicio: ISODate("2026-10-09T05:00:00Z"),
+      fecha_fin: ISODate("2026-10-26T05:00:00Z"),
+      metodo: "marquesina",
+      dias: 17,
+      humedad_final: 11.2,
+      kg_pergamino_seco: 248.0
+    },
+    venta: {
+      estado: "en_curso",
+      fecha_inicio: ISODate("2026-11-12T05:00:00Z"),
+      comprador: "Exportadora Origen Andino",
+      precio_kg: 31200                 // precio ofrecido; aún sin kg ni total
+    }
+  },
+  cata: {
+    puntaje: 86.25,
+    clasificacion: "excelente",
+    notas: ["panela", "citrico", "caramelo"],
+    observaciones: "Acidez brillante tipo mandarina, cuerpo medio y sedoso. Final largo y dulce, a panela.",
+    catador_id: ObjectId("6650a1f0c2b7e4a1d0000014"),
+    catador_nombre: "Luz Marina Ordóñez",
+    fecha: ISODate("2026-11-03T15:30:00Z")
+  },
+  creado_en: ISODate("2026-10-08T21:00:00Z"),
+  actualizado_en: ISODate("2026-11-12T16:20:00Z")
+}
+```
+
+Cuando la venta se complete con los datos de la captura 19, el subdocumento queda así y el lote pasa a `vendido`:
+
+```js
+venta: {
+  estado: "completada",
+  fecha_inicio: ISODate("2026-11-12T05:00:00Z"),
+  fecha_fin: ISODate("2026-11-20T05:00:00Z"),
+  comprador: "Exportadora Origen Andino",
+  kg_vendidos: 248.0,
+  precio_kg: 31200,
+  total: 7737600
+}
+```
+
+#### Beneficio de otros procesos
+
+`CAU-2026-0152`, honey rojo (captura 16):
+
+```js
+beneficio: {
+  estado: "completada",
+  fecha_inicio: ISODate("2026-10-20T05:00:00Z"),
+  fecha_fin: ISODate("2026-10-21T05:00:00Z"),
+  kg_pergamino_humedo: 470.0,
+  tipo_honey: "rojo",
+  porcentaje_mucilago: 60.0
+}
+```
+
+`CAU-2026-0158`, natural (captura 17). Así quedará cuando se complete; hoy su beneficio está pendiente:
+
+```js
+beneficio: {
+  estado: "completada",
+  fecha_inicio: ISODate("2026-11-18T05:00:00Z"),
+  fecha_fin: ISODate("2026-12-12T05:00:00Z"),
+  dias_secado_cereza: 24,
+  metodo_secado_cereza: "camas_africanas"
+}
+```
+
+### 2.5 `contadores`
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | string | sí | `lotes-AAAA`, un documento por año. |
+| `valor` | entero | sí | Último número asignado, de 0 a 9999. |
+
+```js
+{ _id: "lotes-2026", valor: 170 }
+```
+
+### 2.6 Datos que no se guardan
+
+| Dato en pantalla | De dónde sale |
+|---|---|
+| «Honey rojo» en listas y detalle | `proceso` más `etapas.beneficio.tipo_honey`. |
+| «Etapa actual» («Beneficio · pendiente», «Secado · en curso»…) | Se calcula de `etapas`. Si la última etapa está en curso, se muestra esa. Si la última completada es la cosecha o el beneficio, se muestra la siguiente como «pendiente». Si el secado está completado, se muestra «Secado · completada» mientras espera cata. |
+| «3 de 4 etapas completadas» | Se cuentan las etapas con `estado: "completada"`. |
+| «Cosecha oct 2026» (sello del detalle) | Mes y año de `etapas.cosecha.fecha_inicio`. No se distingue entre mitaca y cosecha principal; el rótulo «Cosecha Mitaca 2026» de la maqueta se ajusta en la plantilla. |
+| Muestra de cata «350 g» | Constante `MUESTRA_CATA_G = 350` del backend. |
+| «Listo desde 10 nov» (catador) | `etapas.secado.fecha_fin`. |
+| «Disponible: 248 kg» (venta) | `etapas.secado.kg_pergamino_seco`. |
+| «CC •••• 4821» | Los últimos 4 dígitos de `documento`, recortados en el backend. |
+
+---
+
+## 3. Embebido vs. referencia
+
+### 3.1 Etapas: subdocumentos con nombre, no un arreglo
+
+Las etapas van en `etapas.cosecha`, `etapas.beneficio`, `etapas.secado` y `etapas.venta`, no en un arreglo `etapas: [{nombre: "secado", ...}]`. Las razones:
+
+- **Cada etapa ocurre una sola vez.** Con nombres fijos no puede haber dos secados. Con un arreglo habría que impedir los repetidos con código.
+- **Cada etapa tiene campos distintos.** Con nombres fijos, el validador describe cada una por separado. En un arreglo haría falta un `oneOf` por nombre de etapa en cada elemento.
+- **Las consultas son directas.** `"etapas.secado.kg_pergamino_seco"` se lee y se filtra sin `$elemMatch` ni `$unwind`. La condición del orden de las etapas cabe en el filtro de un `update_one` (ver la sección 5).
+- **El orden es fijo** (Cosecha → Beneficio → Secado → Venta), así que no hace falta guardar una posición: el orden lo da el código.
+- **Embebidas y no en otra colección,** porque las etapas solo existen dentro de su lote, siempre se leen con él y nunca crecen sin límite (son cuatro como máximo). Además, todo el lote se actualiza de forma atómica con un solo `update_one`.
+
+### 3.2 Cata: embebida en el lote
+
+- Hay **una sola cata por lote**, y el detalle del lote siempre la muestra junto con las etapas.
+- Los reportes por municipio y el panel la leen sin `$lookup`.
+- Registrar la cata y cambiar el estado a `catado` es una sola operación atómica.
+- **La cata a ciegas no depende de dónde se guarde.** Lo que la hace ciega es lo que el backend le envía al catador: sus rutas usan una proyección fija sin productor ni finca (sección 9.3). Una colección aparte no lo haría más seguro: igual habría que consultar el lote para mostrarle el proceso, la variedad y la humedad.
+
+### 3.3 Usuario y productor: dos colecciones unidas por `usuarios.productor_id`
+
+- **Un productor puede existir sin cuenta.** La cooperativa registra a sus productores, y no todos usan la aplicación. En los diseños, «Nuevo productor» y «Crear usuario» son formularios distintos.
+- **Los datos personales quedan separados de la cuenta.** La cédula y el teléfono no están en el mismo documento que el hash de la contraseña.
+- **Filtro por propietario sencillo.** En cada petición se carga el usuario en sesión, que trae su `productor_id`. Ese valor se agrega a todos los filtros de fincas y lotes, sin consultas extra.
+- **Una cuenta por productor**, garantizada con un índice único parcial sobre `usuarios.productor_id`.
+- **La referencia va en el usuario, no en el productor,** porque el que inicia sesión es el usuario y desde él se llega al productor en un paso.
+
+Al crear un usuario con rol productor, el administrador elige a qué productor existente vincularlo.
+
+### 3.4 Finca y productor dentro del lote: referencias más una copia en `origen`
+
+El lote guarda `productor_id` y `finca_id` para filtrar y para verificar la propiedad. Además, `origen` copia el nombre de la finca, la vereda, el municipio, la altura y el nombre del productor en el momento de registrar el lote.
+
+- **Trazabilidad:** el origen del lote queda fijo, como pide el reglamento EUDR. Si mañana se corrige la altura de la finca, los lotes ya registrados conservan la que tenían.
+- **Simplicidad:** las listas de lotes y los reportes por municipio no necesitan `$lookup` a `fincas` ni a `productores`.
+
+### 3.5 Fincas: colección propia
+
+Las fincas se listan, se editan y se eligen al registrar un lote. Si estuvieran embebidas en el productor, editar una sería actualizar un elemento de un arreglo, y listar «todas las fincas» exigiría `$unwind`. Como colección aparte, con `productor_id`, todo es una consulta normal.
+
+---
+
+## 4. El esquema flexible del Beneficio
+
+Este es el argumento central para usar MongoDB: **lotes de la misma colección guardan datos distintos según su proceso**, y la base valida esa diferencia.
+
+### 4.1 Campos por proceso
+
+| Proceso | Campo | Tipo | Regla |
+|---|---|---|---|
+| **Lavado** | `kg_pergamino_humedo` | decimal | Opcional, mayor que 0. |
+| | `horas_fermentacion` | entero | De 1 a 120. |
+| | `tipo_tanque` | string | `baldosa`, `plastico` o `acero_inoxidable`. |
+| | `numero_lavadas` | entero | De 1 a 10. |
+| | `porcentaje_flotes` | decimal | De 0 a 100. |
+| **Honey** | `kg_pergamino_humedo` | decimal | Opcional, mayor que 0. |
+| | `tipo_honey` | string | `amarillo`, `rojo` o `negro`. |
+| | `porcentaje_mucilago` | decimal | De 0 a 100. La guía (amarillo hasta 50 %, rojo de 50 a 80 %, negro más de 80 %) solo se muestra; no se valida. |
+| **Natural** | `dias_secado_cereza` | entero | De 1 a 60. |
+| | `metodo_secado_cereza` | string | `camas_africanas`, `marquesina` o `patio`. |
+
+Los tres procesos comparten `estado`, `fecha_inicio` y `fecha_fin`. El natural no tiene `kg_pergamino_humedo`, porque el café se seca en cereza y no pasa por pergamino húmedo.
+
+### 4.2 Cómo se guarda
+
+Los campos del proceso van **directamente dentro de `etapas.beneficio`**, sin un subdocumento intermedio. Un lote lavado y uno natural, en la misma colección:
+
+```js
+// CAU-2026-0147
+{ proceso: "lavado",  etapas: { beneficio: { estado: "completada", ..., horas_fermentacion: 18, tipo_tanque: "baldosa", numero_lavadas: 3, porcentaje_flotes: 2.0 } } }
+
+// CAU-2026-0158
+{ proceso: "natural", etapas: { beneficio: { estado: "completada", ..., dias_secado_cereza: 24, metodo_secado_cereza: "camas_africanas" } } }
+```
+
+### 4.3 Cómo se valida: `oneOf` según el proceso
+
+El `$jsonSchema` de `lotes` tiene en la raíz un `oneOf` con **tres ramas, una por proceso**:
+
+- Cada rama fija el valor de `proceso` con un `enum` de un solo elemento.
+- Cada rama describe `etapas.beneficio` con **solo** los campos de ese proceso y `additionalProperties: false`.
+- Como el valor de `proceso` es distinto en cada rama, un documento válido coincide con **exactamente una**.
+
+**Consecuencias:**
+- Un lote `lavado` con `tipo_honey` no cumple la rama de lavado, porque tiene un campo de más. Tampoco cumple las otras dos, porque el proceso no coincide. **MongoDB rechaza la escritura**, aunque el backend haya fallado.
+- Un lote sin beneficio todavía cumple la rama de su proceso, porque las ramas no exigen que exista `etapas.beneficio`.
+
+Dentro de cada rama, un `anyOf` sobre `estado` permite datos parciales mientras el beneficio está `en_curso` y exige todos los campos del proceso cuando está `completada`.
+
+El fragmento completo está en la sección 6.4.
+
+---
+
+## 5. Reglas de negocio y dónde se validan
+
+El backend es la defensa principal. El validador de la base es la segunda línea: atrapa lo que se cuele por un error de programación o por una edición manual en Compass.
+
+| Regla | Backend | Validador de MongoDB |
+|---|---|---|
+| **El proceso es fijo** | Se elige al crear el lote. La lista blanca de «Editar lote» (variedad y datos de la cosecha) no incluye `proceso`, `codigo`, `finca_id` ni `productor_id`, y ninguna ruta los modifica. | **Parcial.** El `oneOf` impide un `proceso` que no coincida con los campos del beneficio ya guardado. Un validador revisa cada documento por separado y no compara con su versión anterior, así que la inmutabilidad completa solo la puede garantizar el backend. |
+| **Orden de las etapas** | Cada cambio de etapa es un `update_one` atómico cuyo filtro exige la etapa anterior completada (sección 5.1). Si `matched_count == 0`, se responde 409 con «Primero completa el beneficio». | `dependencies` en `etapas`: `beneficio` exige `cosecha`, `secado` exige `beneficio` y `venta` exige `secado`. |
+| **La cata va antes de la venta** | El filtro para iniciar la venta exige `estado: "catado"`. | No se valida. |
+| **kg vendidos ≤ kg disponibles** | Se valida al recibir el formulario y se repite en el filtro del `update_one`: `"etapas.secado.kg_pergamino_seco": {"$gte": kg}`. | `$expr` junto al `$jsonSchema`: si existe `venta.kg_vendidos`, debe ser ≤ `secado.kg_pergamino_seco`. |
+| **Total de la venta** | `round(kg × precio)`. Nunca se acepta del cliente. | Entero ≥ 0. |
+| **Escala SCA** | Número entre 0 y 100, redondeado con `round(x, 2)`. Se rechazan valores con más de 2 decimales. La clasificación se calcula en el servidor. | `minimum: 0`, `maximum: 100` y `enum` en `clasificacion`. No se usa `multipleOf: 0.01`, porque con decimales binarios falla en valores válidos como 84,57. |
+| **Humedad final del secado** | En curso, de 0 a 100. Para completarlo, de 10 a 12: si el pergamino no está en ese rango, el secado no ha terminado. | La rama `completada` del secado exige de 10 a 12. |
+| **Formato `CAU-AAAA-NNNN`** | El backend genera el código; nunca lo recibe del cliente. | `pattern: "^CAU-[0-9]{4}-[0-9]{4}$"`. |
+| **Consecutivo sin repetirse** | Contador atómico (sección 5.2). | Índice único sobre `codigo`. |
+| **Una sola cata, solo con el lote listo** | Filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. | Esquema de `cata`. |
+| **`productor_id` según el rol** | Se valida al crear el usuario. | `anyOf` según `rol` (sección 6.1). |
+| **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404. | No se valida (requiere comparar dos colecciones). |
+
+### 5.1 Transiciones del lote
+
+| Acción | Condición en el filtro del `update_one` | Qué escribe | Estado del lote |
+|---|---|---|---|
+| Registrar lote | No aplica (es un `insert_one`). | Lote con `cosecha` completada. | `en_proceso` |
+| Iniciar o completar el beneficio | `etapas.cosecha.estado: "completada"` y beneficio inexistente o en curso. | `etapas.beneficio` | `en_proceso` |
+| Iniciar o completar el secado | `etapas.beneficio.estado: "completada"` y secado inexistente o en curso. | `etapas.secado` | `en_proceso`, o `listo_para_cata` al completarlo. |
+| Registrar la cata | `estado: "listo_para_cata"` y `cata` inexistente. | `cata` | `catado` |
+| Iniciar la venta | `estado: "catado"` y `kg_pergamino_seco ≥ kg`. | `etapas.venta` en curso | `en_venta` |
+| Completar la venta | `estado` en `catado` o `en_venta` y `kg_pergamino_seco ≥ kg`. | `etapas.venta` completada | `vendido` |
+
+Cada transición actualiza también `actualizado_en`. Una etapa completada ya no vuelve a `en_curso`.
+
+Ejemplo, completar el secado:
+
+```python
+resultado = db.lotes.update_one(
+    {
+        "_id": lote_id,
+        "productor_id": productor_id,                       # solo si es un productor
+        "etapas.beneficio.estado": "completada",
+        "$or": [
+            {"etapas.secado": {"$exists": False}},
+            {"etapas.secado.estado": "en_curso"},
+        ],
+    },
+    {"$set": {
+        "etapas.secado": secado_validado,                   # dict armado con la lista blanca
+        "estado": "listo_para_cata",
+        "actualizado_en": ahora,
+    }},
+)
+if resultado.matched_count == 0:
+    ...  # 404 si no existe o es ajeno; 409 si no le toca esta etapa
+```
+
+**Consecuencia para las pantallas:** «Registrar etapa» necesita una forma de elegir entre «Guardar en curso» y «Completar etapa». Se resuelve en el paso 4, «Confirmar».
+
+### 5.2 Generación del código del lote
+
+```python
+anio = ahora_colombia.year
+contador = db.contadores.find_one_and_update(
+    {"_id": f"lotes-{anio}"},
+    {"$inc": {"valor": 1}},
+    upsert=True,
+    return_document=ReturnDocument.AFTER,
+)
+codigo = f"CAU-{anio}-{contador['valor']:04d}"
+```
+
+- **Es atómico:** si dos productores guardan al mismo tiempo, MongoDB incrementa el contador dos veces y cada uno recibe un número distinto. Calcular «el mayor código + 1» con una consulta no sería seguro.
+- **Se reinicia cada año,** porque el año forma parte del código y del `_id` del contador.
+- **Nunca se reutiliza un número.** Si se borra un lote, su número queda como hueco. Así un código impreso en un saco nunca puede apuntar a otro lote.
+- **Defensa final:** el índice único sobre `codigo`.
+- **Paso «Confirmar» de «Registrar lote»:** la pantalla muestra «Código que se asignará» leyendo `valor + 1` sin incrementar el contador. El código definitivo se asigna al guardar; si otro lote se guardó en medio, puede ser el siguiente número.
+- **Límite:** 9.999 lotes por año, de sobra para una cooperativa.
+
+### 5.3 Borrado y desactivación
+
+- **Eliminar lote:** es un borrado físico (`delete_one`). La confirmación del diseño dice «no se puede deshacer». Lo puede hacer el administrador. El productor dueño también puede, pero solo mientras el lote no tenga cata ni venta: `{_id, productor_id, cata: {$exists: false}, "etapas.venta": {$exists: false}}`.
+- **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
+- **Fincas:** los diseños no tienen opción de borrarlas, solo de editarlas.
+
+---
+
+## 6. Validadores `$jsonSchema`
+
+Todas las colecciones se crean con:
+
+```python
+db.create_collection(nombre, validator=validador, validationLevel="strict", validationAction="error")
+```
+
+Cada esquema usa `additionalProperties: false` en la raíz. Por eso **`_id` se declara en `properties` de todas las colecciones**: si no se declara, MongoDB rechaza cualquier inserción.
+
+En los fragmentos, `ENTERO` significa `["int", "long"]` y `DECIMAL` significa `["int", "long", "double"]`. En el script de creación serán constantes de Python. Las listas largas (municipios y variedades) se toman de las constantes del backend.
+
+### 6.1 `usuarios`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["nombre", "correo", "hash_contrasena", "rol", "activo",
+             "debe_cambiar_contrasena", "intentos_fallidos", "creado_en"],
+  additionalProperties: false,
+  properties: {
+    _id:                     { bsonType: "objectId" },
+    nombre:                  { bsonType: "string", minLength: 3, maxLength: 80 },
+    correo:                  { bsonType: "string", maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+    hash_contrasena:         { bsonType: "string", minLength: 20 },
+    rol:                     { enum: ["administrador", "productor", "catador"] },
+    productor_id:            { bsonType: "objectId" },
+    activo:                  { bsonType: "bool" },
+    debe_cambiar_contrasena: { bsonType: "bool" },
+    intentos_fallidos:       { bsonType: ENTERO, minimum: 0 },
+    bloqueado_hasta:         { bsonType: ["date", "null"] },
+    ultimo_ingreso:          { bsonType: ["date", "null"] },
+    creado_en:               { bsonType: "date" }
+  },
+  anyOf: [
+    { properties: { rol: { enum: ["productor"] } }, required: ["productor_id"] },
+    { properties: { rol: { enum: ["administrador", "catador"] } }, not: { required: ["productor_id"] } }
+  ]
+} }
+```
+
+### 6.2 `productores`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["nombre", "documento", "municipio", "telefono", "activo", "creado_en"],
+  additionalProperties: false,
+  properties: {
+    _id:       { bsonType: "objectId" },
+    nombre:    { bsonType: "string", minLength: 3, maxLength: 80 },
+    documento: { bsonType: "string", pattern: "^[0-9]{6,10}$" },
+    municipio: { enum: MUNICIPIOS_CAUCA },
+    telefono:  { bsonType: "string", pattern: "^3[0-9]{9}$" },
+    activo:    { bsonType: "bool" },
+    creado_en: { bsonType: "date" }
+  }
+} }
+```
+
+### 6.3 `fincas`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["productor_id", "nombre", "vereda", "municipio", "altura_msnm",
+             "hectareas_cafe", "variedades", "creado_en"],
+  additionalProperties: false,
+  properties: {
+    _id:            { bsonType: "objectId" },
+    productor_id:   { bsonType: "objectId" },
+    nombre:         { bsonType: "string", minLength: 2, maxLength: 80 },
+    vereda:         { bsonType: "string", minLength: 2, maxLength: 80 },
+    municipio:      { enum: MUNICIPIOS_CAUCA },
+    altura_msnm:    { bsonType: ENTERO, minimum: 1200, maximum: 2300 },
+    hectareas_cafe: { bsonType: DECIMAL, minimum: 0.1, maximum: 50 },
+    variedades:     { bsonType: "array", minItems: 1, maxItems: 5, uniqueItems: true,
+                      items: { enum: VARIEDADES } },
+    creado_en:      { bsonType: "date" }
+  }
+} }
+```
+
+### 6.4 `lotes`
+
+El validador combina el `$jsonSchema` con un `$expr`. El `$expr` resuelve la única regla que compara dos campos del mismo documento: los kg vendidos contra los kg disponibles.
+
+```js
+{ $and: [
+  { $jsonSchema: ESQUEMA_LOTE },
+  { $expr: { $or: [
+      { $eq: [ { $type: "$etapas.venta.kg_vendidos" }, "missing" ] },
+      { $lte: [ "$etapas.venta.kg_vendidos", "$etapas.secado.kg_pergamino_seco" ] }
+  ] } }
+] }
+```
+
+Si `kg_vendidos` existe y `kg_pergamino_seco` no, la comparación da falso y la escritura se rechaza.
+
+`ESQUEMA_LOTE`:
+
+```js
+{
+  bsonType: "object",
+  required: ["codigo", "productor_id", "finca_id", "origen", "variedad", "proceso",
+             "estado", "etapas", "creado_en", "actualizado_en"],
+  additionalProperties: false,
+  properties: {
+    _id:          { bsonType: "objectId" },
+    codigo:       { bsonType: "string", pattern: "^CAU-[0-9]{4}-[0-9]{4}$" },
+    productor_id: { bsonType: "objectId" },
+    finca_id:     { bsonType: "objectId" },
+    origen: {
+      bsonType: "object",
+      required: ["finca", "vereda", "municipio", "altura_msnm", "productor"],
+      additionalProperties: false,
+      properties: {
+        finca:       { bsonType: "string", maxLength: 80 },
+        vereda:      { bsonType: "string", maxLength: 80 },
+        municipio:   { enum: MUNICIPIOS_CAUCA },
+        altura_msnm: { bsonType: ENTERO },
+        productor:   { bsonType: "string", maxLength: 80 }
+      }
+    },
+    variedad: { enum: VARIEDADES },
+    proceso:  { enum: ["lavado", "honey", "natural"] },
+    estado:   { enum: ["en_proceso", "listo_para_cata", "catado", "en_venta", "vendido"] },
+
+    etapas: {
+      bsonType: "object",
+      required: ["cosecha"],
+      additionalProperties: false,
+      dependencies: {                      // orden de las etapas
+        beneficio: ["cosecha"],
+        secado:    ["beneficio"],
+        venta:     ["secado"]
+      },
+      properties: {
+
+        cosecha: {
+          bsonType: "object",
+          required: ["estado", "fecha_inicio", "fecha_fin", "kg_cereza", "porcentaje_madura"],
+          additionalProperties: false,
+          properties: {
+            estado:            { enum: ["completada"] },
+            fecha_inicio:      { bsonType: "date" },
+            fecha_fin:         { bsonType: "date" },
+            kg_cereza:         { bsonType: DECIMAL, minimum: 0, exclusiveMinimum: true, maximum: 100000 },
+            porcentaje_madura: { bsonType: DECIMAL, minimum: 0, maximum: 100 }
+          }
+        },
+
+        beneficio: {                       // los campos propios los define el oneOf
+          bsonType: "object",
+          required: ["estado", "fecha_inicio"],
+          properties: {
+            estado:       { enum: ["en_curso", "completada"] },
+            fecha_inicio: { bsonType: "date" },
+            fecha_fin:    { bsonType: "date" }
+          }
+        },
+
+        secado: {
+          bsonType: "object",
+          required: ["estado", "fecha_inicio"],
+          additionalProperties: false,
+          properties: {
+            estado:            { enum: ["en_curso", "completada"] },
+            fecha_inicio:      { bsonType: "date" },
+            fecha_fin:         { bsonType: "date" },
+            metodo:            { enum: ["marquesina", "patio", "secador_mecanico"] },
+            dias:              { bsonType: ENTERO, minimum: 1, maximum: 60 },
+            humedad_final:     { bsonType: DECIMAL, minimum: 0, maximum: 100 },
+            kg_pergamino_seco: { bsonType: DECIMAL, minimum: 0, exclusiveMinimum: true, maximum: 100000 }
+          },
+          anyOf: [
+            { properties: { estado: { enum: ["en_curso"] } } },
+            { properties: { estado: { enum: ["completada"] },
+                            humedad_final: { minimum: 10, maximum: 12 } },
+              required: ["fecha_fin", "metodo", "dias", "humedad_final", "kg_pergamino_seco"] }
+          ]
+        },
+
+        venta: {
+          bsonType: "object",
+          required: ["estado", "fecha_inicio"],
+          additionalProperties: false,
+          properties: {
+            estado:       { enum: ["en_curso", "completada"] },
+            fecha_inicio: { bsonType: "date" },
+            fecha_fin:    { bsonType: "date" },
+            comprador:    { bsonType: "string", minLength: 2, maxLength: 120 },
+            kg_vendidos:  { bsonType: DECIMAL, minimum: 0, exclusiveMinimum: true, maximum: 100000 },
+            precio_kg:    { bsonType: ENTERO, minimum: 1, maximum: 1000000 },
+            total:        { bsonType: ENTERO, minimum: 0 }
+          },
+          anyOf: [
+            { properties: { estado: { enum: ["en_curso"] } } },
+            { properties: { estado: { enum: ["completada"] } },
+              required: ["fecha_fin", "comprador", "kg_vendidos", "precio_kg", "total"] }
+          ]
+        }
+      }
+    },
+
+    cata: {
+      bsonType: "object",
+      required: ["puntaje", "clasificacion", "notas", "catador_id", "catador_nombre", "fecha"],
+      additionalProperties: false,
+      properties: {
+        puntaje:        { bsonType: DECIMAL, minimum: 0, maximum: 100 },
+        clasificacion:  { enum: ["no_especial", "muy_bueno", "excelente", "excepcional"] },
+        notas:          { bsonType: "array", maxItems: 6, uniqueItems: true, items: { enum: NOTAS_SABOR } },
+        observaciones:  { bsonType: "string", maxLength: 1000 },
+        catador_id:     { bsonType: "objectId" },
+        catador_nombre: { bsonType: "string", maxLength: 80 },
+        fecha:          { bsonType: "date" }
+      }
+    },
+
+    creado_en:      { bsonType: "date" },
+    actualizado_en: { bsonType: "date" }
+  },
+
+  // ===== Esquema flexible del Beneficio: una rama por proceso =====
+  oneOf: [
+
+    { properties: {
+        proceso: { enum: ["lavado"] },
+        etapas: { properties: { beneficio: {
+          additionalProperties: false,
+          properties: {
+            estado:              { enum: ["en_curso", "completada"] },
+            fecha_inicio:        { bsonType: "date" },
+            fecha_fin:           { bsonType: "date" },
+            kg_pergamino_humedo: { bsonType: DECIMAL, minimum: 0, exclusiveMinimum: true, maximum: 100000 },
+            horas_fermentacion:  { bsonType: ENTERO, minimum: 1, maximum: 120 },
+            tipo_tanque:         { enum: ["baldosa", "plastico", "acero_inoxidable"] },
+            numero_lavadas:      { bsonType: ENTERO, minimum: 1, maximum: 10 },
+            porcentaje_flotes:   { bsonType: DECIMAL, minimum: 0, maximum: 100 }
+          },
+          anyOf: [
+            { properties: { estado: { enum: ["en_curso"] } } },
+            { properties: { estado: { enum: ["completada"] } },
+              required: ["fecha_fin", "horas_fermentacion", "tipo_tanque",
+                         "numero_lavadas", "porcentaje_flotes"] }
+          ]
+        } } }
+    } },
+
+    { properties: {
+        proceso: { enum: ["honey"] },
+        etapas: { properties: { beneficio: {
+          additionalProperties: false,
+          properties: {
+            estado:              { enum: ["en_curso", "completada"] },
+            fecha_inicio:        { bsonType: "date" },
+            fecha_fin:           { bsonType: "date" },
+            kg_pergamino_humedo: { bsonType: DECIMAL, minimum: 0, exclusiveMinimum: true, maximum: 100000 },
+            tipo_honey:          { enum: ["amarillo", "rojo", "negro"] },
+            porcentaje_mucilago: { bsonType: DECIMAL, minimum: 0, maximum: 100 }
+          },
+          anyOf: [
+            { properties: { estado: { enum: ["en_curso"] } } },
+            { properties: { estado: { enum: ["completada"] } },
+              required: ["fecha_fin", "tipo_honey", "porcentaje_mucilago"] }
+          ]
+        } } }
+    } },
+
+    { properties: {
+        proceso: { enum: ["natural"] },
+        etapas: { properties: { beneficio: {
+          additionalProperties: false,
+          properties: {
+            estado:               { enum: ["en_curso", "completada"] },
+            fecha_inicio:         { bsonType: "date" },
+            fecha_fin:            { bsonType: "date" },
+            dias_secado_cereza:   { bsonType: ENTERO, minimum: 1, maximum: 60 },
+            metodo_secado_cereza: { enum: ["camas_africanas", "marquesina", "patio"] }
+          },
+          anyOf: [
+            { properties: { estado: { enum: ["en_curso"] } } },
+            { properties: { estado: { enum: ["completada"] } },
+              required: ["fecha_fin", "dias_secado_cereza", "metodo_secado_cereza"] }
+          ]
+        } } }
+    } }
+  ]
+}
+```
+
+### 6.5 `contadores`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["_id", "valor"],
+  additionalProperties: false,
+  properties: {
+    _id:   { bsonType: "string", pattern: "^lotes-[0-9]{4}$" },
+    valor: { bsonType: ENTERO, minimum: 0, maximum: 9999 }
+  }
+} }
+```
+
+### 6.6 Pruebas del validador
+
+Al crear las colecciones (paso 2 del proyecto) se insertan los ejemplos de este documento, que deben pasar. También se insertan casos que deben fallar:
+
+| Caso inválido | Regla que lo rechaza |
+|---|---|
+| Lote `lavado` con `etapas.beneficio.tipo_honey` | `oneOf` del beneficio |
+| Lote `natural` con `horas_fermentacion` | `oneOf` del beneficio |
+| Lote con `secado` pero sin `beneficio` | `dependencies` |
+| Secado `completada` con `humedad_final: 13.4` | `anyOf` del secado |
+| Venta con `kg_vendidos: 300` y `kg_pergamino_seco: 248` | `$expr` |
+| `codigo: "CAU-26-147"` | `pattern` |
+| `cata.puntaje: 101` | `maximum` |
+| Usuario `catador` con `productor_id` | `anyOf` del rol |
+| Cualquier documento con un campo extra, como `{"$where": ...}` o `es_admin: true` | `additionalProperties: false` |
+
+---
+
+## 7. Índices
+
+| Colección | Índice | Opciones | Para qué sirve |
+|---|---|---|---|
+| `usuarios` | `{correo: 1}` | único | Inicio de sesión; no puede haber correos repetidos. |
+| `usuarios` | `{productor_id: 1}` | único y parcial: `{productor_id: {$exists: true}}` | Cada productor tiene como máximo una cuenta. Los administradores y catadores no tienen el campo y no chocan entre sí. |
+| `productores` | `{documento: 1}` | único | Cédulas sin repetir; búsqueda exacta por documento. |
+| `fincas` | `{productor_id: 1, nombre: 1}` | único | «Mis fincas» y la lista de fincas al registrar un lote. Un productor no puede tener dos fincas con el mismo nombre. |
+| `lotes` | `{codigo: 1}` | único | Búsqueda por código y defensa final del consecutivo. |
+| `lotes` | `{productor_id: 1, actualizado_en: -1}` | | «Mis lotes» y panel del productor, ordenados por última actividad. |
+| `lotes` | `{estado: 1, actualizado_en: -1}` | | Filtro por estado de la lista del administrador, catas pendientes y lotes activos. |
+| `lotes` | `{"origen.municipio": 1}` | | Filtro por municipio y reporte por municipio. |
+| `lotes` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
+| `lotes` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
+
+Con el volumen esperado (cientos de lotes), MongoDB respondería rápido aun sin índices. Los índices de apoyo siguen los patrones de consulta reales de las pantallas, como pide la sección 4.10 de la propuesta. Los **únicos** sí son indispensables, porque garantizan reglas de negocio.
+
+---
+
+## 8. Reportes: preguntas de negocio y pipelines
+
+### Reglas comunes
+
+- **Rango de fechas:** viene de la pantalla de reportes (desde y hasta). El backend lo valida como fechas y arma `desde` y `hasta_exclusivo` (el día siguiente a «hasta»), en UTC, a partir de la medianoche de Colombia.
+- **Productor:** sus reportes son los mismos pipelines con una etapa más al inicio, `{"$match": {"productor_id": productor_id_de_la_sesion}}`.
+- **Totales y porcentajes:** la fila «Todos» o «Total» y los porcentajes se calculan en Python a partir de las filas. El promedio total se pondera por número de lotes o por kilos.
+
+### 8.1 ¿Qué municipio saca mejor puntaje?
+
+Puntaje promedio por municipio, solo de lotes catados en el rango.
+
+```python
+[
+    {"$match": {"cata.fecha": {"$gte": desde, "$lt": hasta_exclusivo}}},
+    {"$group": {
+        "_id": "$origen.municipio",
+        "lotes_catados": {"$sum": 1},
+        "puntaje_promedio": {"$avg": "$cata.puntaje"},
+    }},
+    {"$sort": {"puntaje_promedio": -1}},
+    {"$project": {
+        "_id": 0,
+        "municipio": "$_id",
+        "lotes_catados": 1,
+        "puntaje_promedio": {"$round": ["$puntaje_promedio", 2]},
+    }},
+]
+```
+
+Resultado esperado: `{municipio: "Inzá", lotes_catados: 9, puntaje_promedio: 86.42}`, …
+
+### 8.2 ¿Cuántos kilos se vendieron cada mes?
+
+```python
+[
+    {"$match": {
+        "etapas.venta.estado": "completada",
+        "etapas.venta.fecha_fin": {"$gte": desde, "$lt": hasta_exclusivo},
+    }},
+    {"$group": {
+        "_id": {
+            "anio": {"$year":  {"date": "$etapas.venta.fecha_fin", "timezone": "America/Bogota"}},
+            "mes":  {"$month": {"date": "$etapas.venta.fecha_fin", "timezone": "America/Bogota"}},
+        },
+        "ventas": {"$sum": 1},
+        "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"},
+    }},
+    {"$sort": {"_id.anio": 1, "_id.mes": 1}},
+    {"$project": {
+        "_id": 0,
+        "anio": "$_id.anio",
+        "mes": "$_id.mes",
+        "ventas": 1,
+        "kg_vendidos": {"$round": ["$kg_vendidos", 0]},
+    }},
+]
+```
+
+El nombre del mes («Junio», «Noviembre (al 19)») lo pone el frontend.
+
+### 8.3 ¿Qué proceso se paga mejor?
+
+Precio promedio por kg, ponderado por kilos: se suman los ingresos y se dividen entre los kg vendidos. Un promedio simple de precios haría pesar igual una venta de 10 kg y una de 500 kg.
+
+```python
+[
+    {"$match": {
+        "etapas.venta.estado": "completada",
+        "etapas.venta.fecha_fin": {"$gte": desde, "$lt": hasta_exclusivo},
+    }},
+    {"$group": {
+        "_id": "$proceso",
+        "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"},
+        "ingresos": {"$sum": "$etapas.venta.total"},
+    }},
+    {"$project": {
+        "_id": 0,
+        "proceso": "$_id",
+        "kg_vendidos": {"$round": ["$kg_vendidos", 0]},
+        "precio_promedio": {"$round": [{"$divide": ["$ingresos", "$kg_vendidos"]}, 0]},
+    }},
+    {"$sort": {"kg_vendidos": -1}},
+]
+```
+
+La fila «Todos» se calcula en Python: la suma de ingresos dividida entre la suma de kg.
+
+### 8.4 ¿Cuántos lotes hay en cada estado?
+
+Es la foto del día, sin rango de fechas.
+
+```python
+[
+    {"$group": {"_id": "$estado", "lotes": {"$sum": 1}}},
+    {"$project": {"_id": 0, "estado": "$_id", "lotes": 1}},
+]
+```
+
+Python ordena las filas en el orden del proceso (en proceso → listo para cata → catado → en venta → vendido), pone 0 en los estados sin lotes y calcula el porcentaje de cada uno.
+
+### 8.5 Cifras del panel del administrador
+
+Un solo `aggregate` sobre `lotes` con `$facet` calcula todas las cifras de la captura 33. `inicio_mes` e `inicio_mes_siguiente` son los límites del mes actual.
+
+```python
+[
+    {"$facet": {
+        # «Lotes activos: 37, en 22 fincas»
+        "activos": [
+            {"$match": {"estado": {"$ne": "vendido"}}},
+            {"$group": {"_id": None, "lotes": {"$sum": 1}, "fincas": {"$addToSet": "$finca_id"}}},
+            {"$project": {"_id": 0, "lotes": 1, "fincas": {"$size": "$fincas"}}},
+        ],
+        # «Catados este mes: 14, promedio 85,10»
+        "catados_mes": [
+            {"$match": {"cata.fecha": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente}}},
+            {"$group": {"_id": None, "lotes": {"$sum": 1}, "promedio": {"$avg": "$cata.puntaje"}}},
+            {"$project": {"_id": 0, "lotes": 1, "promedio": {"$round": ["$promedio", 2]}}},
+        ],
+        # «Kg vendidos este mes: 3.412, 9 ventas»
+        "vendido_mes": [
+            {"$match": {
+                "etapas.venta.estado": "completada",
+                "etapas.venta.fecha_fin": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente},
+            }},
+            {"$group": {"_id": None, "ventas": {"$sum": 1}, "kg": {"$sum": "$etapas.venta.kg_vendidos"}}},
+            {"$project": {"_id": 0, "ventas": 1, "kg": {"$round": ["$kg", 0]}}},
+        ],
+        # «4 lotes esperan cata. El más antiguo, CAU-2026-0161, desde el 10 nov.»
+        "esperan_cata": [
+            {"$match": {"estado": "listo_para_cata"}},
+            {"$sort": {"etapas.secado.fecha_fin": 1}},
+            {"$group": {
+                "_id": None,
+                "lotes": {"$sum": 1},
+                "mas_antiguo": {"$first": "$codigo"},
+                "desde": {"$first": "$etapas.secado.fecha_fin"},
+            }},
+            {"$project": {"_id": 0}},
+        ],
+        # Tabla «Lotes recientes»
+        "recientes": [
+            {"$sort": {"actualizado_en": -1}},
+            {"$limit": 5},
+            {"$project": {
+                "codigo": 1, "origen.finca": 1, "origen.municipio": 1, "origen.productor": 1,
+                "proceso": 1, "etapas.beneficio.tipo_honey": 1, "estado": 1,
+                "etapas.cosecha.estado": 1, "etapas.beneficio.estado": 1,
+                "etapas.secado.estado": 1, "etapas.venta.estado": 1,
+                "actualizado_en": 1,
+            }},
+        ],
+    }},
+]
+```
+
+Cada faceta devuelve un arreglo; si está vacío (por ejemplo, ninguna venta en el mes), Python muestra 0.
+
+**«Productores activos: 26 de 29 registrados»** sale de dos conteos simples:
+
+```python
+db.productores.count_documents({"activo": True})
+db.productores.count_documents({})
+```
+
+**Panel del productor** («Tienes 3 lotes en curso en 2 fincas»): es la faceta `activos` con `productor_id` en el `$match`.
+
+**Panel del catador** («Por catar: 4 lotes»): es la faceta `esperan_cata` sin el `$group`, con la proyección ciega de la sección 9.3.
+
+### 8.6 Columnas «Fincas» y «Lotes activos» de la lista de productores
+
+Son dos agrupaciones que se combinan en Python por `productor_id`:
+
+```python
+db.fincas.aggregate([{"$group": {"_id": "$productor_id", "fincas": {"$sum": 1}}}])
+db.lotes.aggregate([
+    {"$match": {"estado": {"$ne": "vendido"}}},
+    {"$group": {"_id": "$productor_id", "lotes_activos": {"$sum": 1}}},
+])
+```
+
+### 8.7 (Opcional) Notas de sabor más frecuentes por proceso
+
+No tiene pantalla en el diseño. Queda como consulta de ejemplo en Compass y muestra el uso de `$unwind` sobre un arreglo embebido.
+
+```python
+[
+    {"$match": {"cata": {"$exists": True}}},
+    {"$unwind": "$cata.notas"},
+    {"$group": {"_id": {"proceso": "$proceso", "nota": "$cata.notas"}, "veces": {"$sum": 1}}},
+    {"$sort": {"_id.proceso": 1, "veces": -1}},
+    {"$project": {"_id": 0, "proceso": "$_id.proceso", "nota": "$_id.nota", "veces": 1}},
+]
+```
+
+---
+
+## 9. Seguridad en el modelo
+
+### 9.1 Campos que nunca salen al frontend
+
+Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a mano ni devuelve un documento completo sin proyectar.
+
+| Constante | Uso | Excluye o limita |
+|---|---|---|
+| `PROYECCION_USUARIO` | Lista de usuarios y usuario en sesión. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. |
+| `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale; para corregirla, el administrador la escribe de nuevo. |
+| `PROYECCION_CATA_CIEGA` | Todas las rutas del catador. | Ver la sección 9.3. |
+
+El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con una consulta propia que nunca se serializa a JSON.
+
+### 9.2 Filtro por propietario
+
+- **El `productor_id` sale del usuario en sesión,** que se vuelve a leer de la base en cada petición para comprobar que siga activo y con el mismo rol. Nunca se toma del cuerpo, de la URL ni de la cookie directamente.
+- **Lecturas y escrituras:** toda consulta del productor sobre `fincas` o `lotes` incluye ese campo en el filtro.
+
+  ```python
+  db.lotes.find_one({"_id": lote_id, "productor_id": usuario["productor_id"]}, PROYECCION_LOTE)
+  ```
+
+  Si el lote existe pero es de otro productor, la consulta no lo encuentra y se responde **404**. Así no se revela que existe.
+- **Creación:** `productor_id` lo pone el backend. Al crear un lote se comprueba primero la finca con `find_one({"_id": finca_id, "productor_id": ...})`. Si el que registra es el administrador, el `productor_id` del lote se toma de la finca elegida.
+- **El administrador** consulta sin filtro de propietario, pero con las mismas proyecciones.
+
+### 9.3 Cata a ciegas
+
+Todas las rutas del catador (pendientes, formulario de cata y catas realizadas) usan siempre la misma proyección:
+
+```python
+PROYECCION_CATA_CIEGA = {
+    "_id": 1,
+    "codigo": 1,
+    "proceso": 1,
+    "variedad": 1,
+    "etapas.beneficio.tipo_honey": 1, # «Honey rojo · Caturra» en el panel del catador
+    "etapas.secado.humedad_final": 1,
+    "etapas.secado.fecha_fin": 1,     # «Listo desde 10 nov»
+}
+# En «Catas realizadas» se agregan solo "cata.puntaje", "cata.clasificacion", "cata.notas" y "cata.fecha".
+```
+
+- Es una proyección **de inclusión**: si mañana se agrega un campo al lote, no se filtra al catador por accidente.
+- Quedan fuera `origen` (finca, vereda, municipio, altura y productor), `productor_id`, `finca_id`, el resto de las etapas y la venta.
+- **Escritura:** el catador solo puede hacer un `update_one` con filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. El `$set` contiene únicamente `cata` (armada con la lista blanca: puntaje, notas y observaciones), `estado: "catado"` y `actualizado_en`. `catador_id`, `catador_nombre`, `fecha` y `clasificacion` los pone el backend.
+- **Diferencia con el diseño:** el texto de la captura 30 dice «No ves el productor ni la finca hasta guardar el puntaje». Aquí se sigue `CLAUDE.md`: el catador **nunca** ve el productor ni la finca, ni siquiera después de guardar. Ese texto se ajustará en la plantilla.
+
+### 9.4 Entradas y filtros
+
+- **Lista blanca:** cada ruta acepta solo los campos que espera. Cualquier clave que empiece por `$` o contenga `.` se rechaza antes de tocar la base.
+- **Tipos:** se convierte cada valor con `int()`, `float()`, `str` o `ObjectId(...)` antes de guardar; un objeto donde se esperaba texto es un error 400.
+- **Filtros:** se construyen en el backend con esos valores ya convertidos. El JSON recibido nunca se usa como filtro ni como `$set`.
+- **Búsqueda «Código o productor»:** el texto se limita a 40 caracteres y se escapa con `re.escape()` antes de usarlo en `$regex` sobre `codigo` y `origen.productor`.
+- **Segunda defensa:** los validadores de la sección 6, con `additionalProperties: false`, rechazan cualquier campo que el backend no haya previsto.
