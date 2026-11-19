@@ -1,0 +1,109 @@
+# Contexto del proyecto para Claude Code
+
+## Qué es
+
+**Bitácora Cafetera:** sistema web de trazabilidad de café para pequeños productores del Cauca (Colombia). Es el proyecto de la asignatura Administración de Bases de Datos (bases de datos no relacionales con MongoDB), desarrollado de forma individual por un estudiante de Ingeniería de Sistemas. También será proyecto de portafolio: el repositorio se hará público cuando esté calificado.
+
+- El documento completo (problemática, solución, stack y criterios de seguridad) está en `documentacion/propuesta.md`. **Léelo antes de programar.**
+- Prioridad: que la solución funcione y sea simple, no que sea elaborada.
+
+## Idioma
+
+**Todo en español:** código (variables, funciones, rutas, colecciones, campos), comentarios, mensajes, documentación y commits. Solo se mantienen en inglés los nombres que exigen las herramientas: `README.md`, `requirements.txt`, `wsgi.py`, `.gitignore` y el prefijo `test_` de pytest.
+
+## Límites de trabajo (obligatorios)
+
+- **No ejecutes comandos de Git ni de GitHub CLI.** El usuario maneja el control de versiones (commits, ramas, push). Cuando termines una tarea, sugiere un mensaje de commit en español y deja que él lo haga.
+- **No ejecutes Docker.** El proyecto no lo usa: Render despliega Flask con su entorno nativo de Python.
+- **No leas ni modifiques `.env`** y no imprimas variables de entorno, ni con comandos ni con scripts (por ejemplo, no hagas `print(os.environ)` ni muestres el contenido de `MONGODB_URI` o `SECRET_KEY`). Si necesitas saber qué variables existen, lee `.env.ejemplo`.
+- No intentes rodear estas reglas (por ejemplo con `sh -c`, scripts intermedios u otras formas de invocar los mismos programas). Si algo de esto es necesario, pídeselo al usuario.
+
+## Stack (decidido, no cambiar)
+
+| Capa | Tecnología |
+|---|---|
+| Base de datos | MongoDB Atlas (cluster gratuito); se administra también desde MongoDB Compass |
+| Backend | Python + Flask + PyMongo (driver oficial) |
+| Frontend | HTML, CSS y JavaScript sin frameworks. Flask sirve los archivos, así todo queda en el mismo dominio y no se habilita CORS |
+| Producción | Gunicorn en Render (plan gratuito) |
+| Librerías | `flask-limiter`, `flask-wtf` (CSRF), `werkzeug.security`, `python-dotenv` |
+
+- Flask se crea con `template_folder="plantillas"` y `static_folder="estaticos"`.
+- **No usar** React, Tailwind, Bootstrap, jQuery, CDN, Google Fonts ni ORMs/ODMs (nada de MongoEngine).
+
+## Roles
+
+| Rol | Permisos |
+|---|---|
+| **Administrador** (cooperativa) | Ve y gestiona todo: usuarios, productores, fincas, lotes y reportes. |
+| **Productor** | Solo sus propias fincas y lotes, y los reportes de su producción. |
+| **Catador** | Solo ve los lotes listos para cata y registra la cata. La cata es a ciegas: no ve productor ni finca. |
+
+- No hay registro abierto: el administrador crea los usuarios con una contraseña temporal, y el usuario debe cambiarla en su primer ingreso.
+
+## Reglas de negocio ya decididas
+
+- **Etapas del lote, en este orden:** Cosecha → Beneficio → Secado → Venta.
+- **El proceso es fijo.** Se elige al registrar el lote y **no se puede cambiar**. El Beneficio solo lo muestra.
+- **Campos del Beneficio según el proceso** (esquema flexible, el argumento central para usar MongoDB):
+  - **Lavado:** horas de fermentación, tipo de tanque, número de lavadas y % de flotes retirados.
+  - **Honey:** tipo (amarillo, rojo o negro) y % de mucílago conservado.
+  - **Natural:** días de secado en cereza y método (camas africanas, marquesina o patio).
+- **Secado:** método (marquesina, patio o secador mecánico), días, humedad final (rango normal del pergamino seco: 10 % a 12 %) y kg de pergamino seco.
+- **Venta:** comprador, kg vendidos (no más de los disponibles) y precio por kg en COP. El total se calcula.
+- **Cata:**
+  - Puntaje SCA de 0 a 100 con dos decimales.
+  - Clasificación automática: < 80 "No especial", 80–84,99 "Muy bueno", 85–89,99 "Excelente", 90–100 "Excepcional".
+  - Notas de sabor: panela, cítrico, caramelo, chocolate, frutos rojos, floral.
+  - Observaciones.
+- **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`.
+- **Sesión:** dura 8 horas.
+
+## Seguridad
+
+La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
+
+- **CSP estricta:**
+  - Sin `<script>` ni `<style>` en línea.
+  - Sin atributos `style="..."` ni `onclick` en el HTML.
+  - Sin `eval()`.
+  - Los eventos se conectan con `addEventListener`.
+- **Validación en el backend:**
+  - Lista blanca de campos en cada ruta.
+  - Rechazar claves que empiecen con `$` o contengan `.` (inyección NoSQL).
+  - Forzar tipos.
+  - Nunca pasar el JSON recibido directamente como filtro de una consulta.
+- **Validadores `$jsonSchema`** en todas las colecciones, como segunda defensa.
+- **Frontend:** mostrar datos con `textContent` o `createElement`. **Nunca `innerHTML`** con datos.
+- **Contraseñas** cifradas con `generate_password_hash`. El hash nunca se envía al frontend.
+- **Cookies** con `HttpOnly`, `Secure` y `SameSite=Lax`, y **token CSRF** en todo `POST`, `PUT`, `PATCH` y `DELETE`.
+- **Permisos** por rol con un decorador, y filtro por propietario en todas las consultas del productor.
+- **Rate limit** con `flask-limiter`, usando `ProxyFix` para obtener la IP real detrás de Render.
+- **Secretos** solo en variables de entorno. `.env` nunca va al repositorio.
+- **En producción:** `DEBUG` desactivado y mensajes de error genéricos.
+
+## Diseño (cerrado)
+
+- **`disenos/maquetas/bitacora.css` (v1.2) es la fuente de verdad del estilo.**
+  - Al pasarlo a `aplicacion/estaticos/css/`, quita el bloque "SOLO MAQUETA" del final.
+  - Corrige el respaldo de `:has()`: en navegadores modernos subraya también el título de la opción elegida.
+- **`disenos/maquetas/Trazabilidad_de_cafe_del_Cauca.html`** contiene las 52 pantallas.
+  - Es un archivo exportado de la herramienta de diseño, empaquetado y con React. **No copiarlo tal cual:** se usa solo como referencia del marcado y de las clases.
+  - Las capturas de cada pantalla están en `disenos/capturas/`.
+- **Fuentes:** Atkinson Hyperlegible (400 y 700) e IBM Plex Mono (400 y 600), con licencia OFL.
+  - Van en `aplicacion/estaticos/fuentes/`, con los nombres que espera el CSS: `atkinson-hyperlegible-400.woff2`, `atkinson-hyperlegible-700.woff2`, `ibm-plex-mono-400.woff2` e `ibm-plex-mono-600.woff2`.
+  - **Pendiente:** descargarlas.
+- **Íconos:** SVG propios, sin librerías externas.
+
+## Estado actual
+
+- **Hecho:** propuesta, estructura de carpetas y diseño completo.
+- **Pendiente, en este orden:**
+  1. `documentacion/modelo_de_datos.md`: colecciones, campos, qué va embebido y qué va como referencia, y las preguntas de negocio de los reportes.
+  2. Validadores `$jsonSchema` e índices.
+  3. Backend: configuración, seguridad, autenticación, y luego las entidades.
+  4. Plantillas y JavaScript de cada pantalla.
+  5. Pruebas.
+  6. Despliegue temprano en Render, con una pantalla funcionando.
+  7. README.
+- La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.
