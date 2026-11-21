@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, marca, nav_menu, barra_inferior_items %}
+{#
+  Armazón de las páginas con sesión (capturas 05, 06, 42 y 48).
+  Escritorio: barra lateral que se contrae. Celular: barra superior con menú
+  hamburguesa, cajón lateral y barra inferior fija. El comportamiento está en
+  estaticos/js/armazon.js; el menú de cada rol, en aplicacion/navegacion.py.
+#}
+{% set u = usuario_armazon %}
+
+{% block scripts %}
+  <script type="module" src="{{ url_for('static', filename='js/armazon.js') }}"></script>
+  {% block scripts_pagina %}{% endblock %}
+{% endblock %}
+
+{% block cuerpo %}
+<div class="armazon" id="armazon">
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="barra-sup armazon__sup">
+    <button class="icon-btn" type="button" aria-label="Abrir el menú" aria-controls="lateral" aria-expanded="false" data-abrir-cajon>{{ icono("menu") }}</button>
+    <span class="barra-sup__titulo">{{ self.titulo() }}</span>
+    <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
+  </header>
+
+  <div class="velo armazon__velo" data-velo-cajon hidden></div>
+
+  <aside class="lateral armazon__lateral" id="lateral" aria-label="Menú principal">
+    <div class="armazon__cab">
+      {{ marca(32) }}
+      <button class="icon-btn icon-btn--borde armazon__cerrar-cajon" type="button" aria-label="Cerrar el menú" data-cerrar-cajon>{{ icono("cerrar") }}</button>
+    </div>
+    <button class="icon-btn icon-btn--borde armazon__contraer" type="button" aria-label="Contraer el menú" aria-pressed="false" data-contraer>
+      <span class="armazon__flecha" data-icono-contraer>{{ icono("contraer") }}</span><span class="armazon__flecha" data-icono-expandir hidden>{{ icono("expandir") }}</span>
+    </button>
+
+    {% if u.con_buscador %}
+    <form class="armazon__buscar" action="{{ url_for('paginas.lotes') }}" method="get" role="search">
+      <label class="rotulo-campo" for="buscar-lote">Buscar lote</label>
+      <div class="buscador">
+        {{ icono("lupa") }}
+        <input id="buscar-lote" name="q" type="search" maxlength="40" placeholder="Código o productor" autocomplete="off">
+      </div>
+    </form>
+    <a class="nav-item armazon__lupa" href="{{ url_for('paginas.lotes') }}" title="Buscar lote">{{ icono("lupa") }}<span class="nav-item__txt">Buscar lote</span></a>
+    {% endif %}
+
+    <nav class="armazon__nav" aria-label="Secciones">
+      {{ nav_menu(menu, endpoint_actual) }}
+    </nav>
+
+    <div class="lateral__pie">
+      <div class="usuario">
+        <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
+        <span class="usuario__txt"><strong>{{ u.nombre }}</strong><span class="peq sec">{{ u.rol_etiqueta }}</span></span>
+      </div>
+      <button class="btn btn--secundario btn--bloque armazon__salir" id="boton-cerrar-sesion" type="button" title="Cerrar sesión">
+        {{ icono("salir", "icono icono--sm") }}<span class="nav-item__txt">Cerrar sesión</span>
+      </button>
+      <p class="campo__error" id="error-cerrar" role="alert" hidden></p>
+    </div>
+  </aside>
+
+  <main class="app-main armazon__main" id="contenido" tabindex="-1">
+    {% block contenido %}{% endblock %}
+  </main>
+
+  <nav class="barra-inf armazon__inf" aria-label="Accesos rápidos">
+    {{ barra_inferior_items(barra_inferior, endpoint_actual) }}
+  </nav>
+</div>
+{% endblock %}

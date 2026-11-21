@@ -1,0 +1,17 @@
+# Finales de línea: LF en todo el repositorio, también en Windows.
+* text=auto eol=lf
+
+# Binarios: Git no los toca.
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.webp   binary
+*.woff   binary
+*.woff2  binary
+*.ttf    binary
+*.pdf    binary
+
+# HTML exportado y empaquetado por la herramienta de diseño: se guarda tal cual.
+disenos/maquetas/Trazabilidad_de_cafe_del_Cauca.html binary

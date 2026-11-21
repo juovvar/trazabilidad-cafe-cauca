@@ -1,0 +1,146 @@
+"""Menú del armazón según el rol (propuesta, sección 2; capturas 05, 06, 42 y 48).
+
+Mostrar u ocultar un enlace es solo comodidad: cada ruta exige su rol con
+@requiere_rol, aunque alguien escriba la dirección a mano.
+
+Las secciones que todavía no existen tienen ya su ruta definitiva y muestran
+la página «Próximamente». Cuando se construya cada una, su vista reemplaza a
+la provisional con el mismo endpoint, y los enlaces no cambian.
+"""
+
+from dataclasses import dataclass
+
+from flask import g, request
+
+from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR, ROLES
+from aplicacion.servicios.usuarios import ETIQUETAS_ROL
+
+TODOS = ROLES
+ADMIN_Y_PRODUCTOR = (ROL_ADMINISTRADOR, ROL_PRODUCTOR)
+
+
+@dataclass(frozen=True)
+class Seccion:
+    ruta: str
+    titulo: str
+    roles: tuple
+
+
+# endpoint (dentro del blueprint «paginas») → sección provisional
+SECCIONES_PROXIMAS = {
+    "lotes": Seccion("/lotes", "Lotes", ADMIN_Y_PRODUCTOR),
+    "registrar_lote": Seccion("/lotes/registrar", "Registrar lote", ADMIN_Y_PRODUCTOR),
+    "registrar_etapa": Seccion("/etapas/registrar", "Registrar etapa", ADMIN_Y_PRODUCTOR),
+    "fincas": Seccion("/fincas", "Fincas", ADMIN_Y_PRODUCTOR),
+    "catas": Seccion("/catas", "Catas", (ROL_ADMINISTRADOR,)),
+    "catas_pendientes": Seccion("/catas/pendientes", "Catas pendientes", (ROL_CATADOR,)),
+    "catas_realizadas": Seccion("/catas/realizadas", "Catas realizadas", (ROL_CATADOR,)),
+    "reportes": Seccion("/reportes", "Reportes", ADMIN_Y_PRODUCTOR),
+    # La búsqueda del catador debe respetar la cata a ciegas (PROYECCION_CATA_CIEGA).
+    "buscar": Seccion("/buscar", "Buscar", TODOS),
+    "perfil": Seccion("/perfil", "Perfil", TODOS),
+}
+
+
+@dataclass(frozen=True)
+class Enlace:
+    texto: str
+    icono: str | None = None
+    endpoint: str | None = None
+    hijos: tuple = ()
+    # Solo en la barra inferior: "menu" abre el cajón en vez de navegar.
+    accion: str | None = None
+
+
+def _sub_lotes(texto_todos):
+    return (
+        Enlace(texto_todos, endpoint="paginas.lotes"),
+        Enlace("Registrar lote", endpoint="paginas.registrar_lote"),
+        Enlace("Registrar etapa", endpoint="paginas.registrar_etapa"),
+    )
+
+
+PANEL = Enlace("Panel", "casa", "paginas.panel")
+
+MENUS = {
+    ROL_ADMINISTRADOR: (
+        PANEL,
+        Enlace("Lotes", "lotes", hijos=_sub_lotes("Todos los lotes")),
+        Enlace("Fincas", "fincas", "paginas.fincas"),
+        Enlace("Productores", "productores", "paginas.productores"),
+        Enlace("Catas", "catas", "paginas.catas"),
+        Enlace("Reportes", "reportes", "paginas.reportes"),
+        Enlace("Usuarios", "usuarios", "paginas.usuarios"),
+    ),
+    ROL_PRODUCTOR: (
+        PANEL,
+        Enlace("Mis lotes", "lotes", hijos=_sub_lotes("Todos mis lotes")),
+        Enlace("Mis fincas", "fincas", "paginas.fincas"),
+        Enlace("Reportes", "reportes", "paginas.reportes"),
+    ),
+    ROL_CATADOR: (
+        PANEL,
+        Enlace("Catas pendientes", "reloj", "paginas.catas_pendientes"),
+        Enlace("Catas realizadas", "casilla", "paginas.catas_realizadas"),
+    ),
+}
+
+BUSCAR = Enlace("Buscar", "lupa", "paginas.buscar")
+
+BARRAS_INFERIORES = {
+    ROL_ADMINISTRADOR: (
+        Enlace("Lotes", "lotes", "paginas.lotes"),
+        Enlace("Reportes", "reportes", "paginas.reportes"),
+        BUSCAR,
+        Enlace("Menú", "menu", accion="menu"),
+    ),
+    ROL_PRODUCTOR: (
+        Enlace("Mis lotes", "lotes", "paginas.lotes"),
+        Enlace("Registrar etapa", "registrar-etapa", "paginas.registrar_etapa"),
+        BUSCAR,
+        Enlace("Perfil", "perfil", "paginas.perfil"),
+    ),
+    ROL_CATADOR: (
+        Enlace("Pendientes", "reloj", "paginas.catas_pendientes"),
+        Enlace("Realizadas", "casilla", "paginas.catas_realizadas"),
+        BUSCAR,
+    ),
+}
+
+# Roles con el buscador «Buscar lote · Código o productor» en la barra lateral.
+# El catador no: buscar por productor rompería la cata a ciegas.
+ROLES_CON_BUSCADOR = ADMIN_Y_PRODUCTOR
+
+
+def iniciales(nombre):
+    """«Aurelio Muñoz» → «AM»: primera letra del primer y del último nombre."""
+    partes = [parte for parte in str(nombre).split() if parte]
+    if not partes:
+        return "?"
+    if len(partes) == 1:
+        return partes[0][:2].upper()
+    return (partes[0][0] + partes[-1][0]).upper()
+
+
+def datos_del_armazon():
+    """Variables de las plantillas. Sin usuario válido (o con contraseña temporal), sin armazón."""
+    usuario = g.get("usuario")
+    if usuario is None or usuario.get("debe_cambiar_contrasena"):
+        return {"usuario_armazon": None}
+    rol = usuario["rol"]
+    return {
+        "usuario_armazon": {
+            "nombre": usuario["nombre"],
+            "rol": rol,
+            "rol_etiqueta": ETIQUETAS_ROL[rol],
+            "iniciales": iniciales(usuario["nombre"]),
+            "con_buscador": rol in ROLES_CON_BUSCADOR,
+        },
+        "menu": MENUS[rol],
+        "barra_inferior": BARRAS_INFERIORES[rol],
+        "endpoint_actual": request.endpoint,
+    }
+
+
+def registrar_navegacion(app):
+    app.context_processor(datos_del_armazon)

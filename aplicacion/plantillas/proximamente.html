@@ -1,0 +1,17 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono %}
+{# Sección que todavía no existe: el menú la muestra, pero nunca lleva a un 404. #}
+
+{% block titulo %}{{ titulo }}{% endblock %}
+
+{% block contenido %}
+<div class="contenedor">
+  <h1 class="titulo">{{ titulo }}</h1>
+  <div class="vacio">
+    {{ icono("reloj", "vacio__icono") }}
+    <p class="texto-lg fuerte">Próximamente</p>
+    <p class="sec">Esta sección está en construcción. Muy pronto podrás usarla desde aquí.</p>
+    <a class="btn btn--secundario" href="{{ url_for('paginas.panel') }}">{{ icono("casa", "icono icono--sm") }}<span>Ir a mi panel</span></a>
+  </div>
+</div>
+{% endblock %}

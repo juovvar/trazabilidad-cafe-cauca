@@ -8,6 +8,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from aplicacion.configuracion import PROXIES_X_FOR, cargar_configuracion
 from aplicacion.extensiones import csrf, iniciar_mongo, limitador
+from aplicacion.navegacion import registrar_navegacion
 from aplicacion.rutas import registrar_rutas
 from aplicacion.seguridad.cabeceras import registrar_cabeceras, registrar_limpieza_retry_after
 from aplicacion.utilidades.errores import registrar_errores
@@ -42,4 +43,5 @@ def crear_app(sobrescribir=None):
     registrar_cabeceras(app)
     registrar_errores(app)
     registrar_rutas(app)
+    registrar_navegacion(app)
     return app

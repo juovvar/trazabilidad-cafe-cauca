@@ -129,7 +129,7 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 |---|---|---|---|
 | `_id` | objectId | sí | |
 | `nombre` | string | sí | De 3 a 80 caracteres. |
-| `documento` | string | sí | Cédula de 6 a 10 dígitos, solo números y única. Se guarda como texto para no perder ceros. |
+| `documento` | string | sí | Cédula de 6 a 10 dígitos, solo números y única. Se guarda como texto para no perder ceros. Se puede corregir desde la app solo mientras el productor no tenga fincas ni lotes (sección 5.4). |
 | `municipio` | string | sí | Del catálogo. |
 | `telefono` | string | sí | Celular de 10 dígitos. |
 | `activo` | bool | sí | Si el productor tiene usuario, se desactiva junto con él. |
@@ -491,6 +491,7 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **Consecutivo sin repetirse** | Contador atómico (sección 5.2). | Índice único sobre `codigo`. |
 | **Una sola cata, solo con el lote listo** | Filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. | Esquema de `cata`. |
 | **`productor_id` según el rol** | Se valida al crear el usuario. | `anyOf` según `rol` (sección 6.1). |
+| **La cédula no cambia si hay fincas o lotes** | Al editar, si llega una cédula distinta y el productor tiene al menos una finca o un lote (de cualquier estado, también vendido), se responde 409 con «La cédula no se puede cambiar porque el productor ya tiene fincas o lotes». La lista de productores envía `cedula_editable` para que el formulario bloquee el campo. | No se valida (requiere comparar con otras colecciones y con la versión anterior del documento). |
 | **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404. | No se valida (requiere comparar dos colecciones). |
 
 ### 5.1 Transiciones del lote
@@ -556,6 +557,26 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 - **Eliminar lote:** es un borrado físico (`delete_one`). La confirmación del diseño dice «no se puede deshacer». Lo puede hacer el administrador. El productor dueño también puede, pero solo mientras el lote no tenga cata ni venta: `{_id, productor_id, cata: {$exists: false}, "etapas.venta": {$exists: false}}`.
 - **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
 - **Fincas:** los diseños no tienen opción de borrarlas, solo de editarlas.
+
+### 5.4 Corregir una cédula cuando el productor ya tiene fincas o lotes
+
+**Por qué no se hace desde la app.** Con fincas o lotes, la cédula ya identifica al productor ante compradores y certificadoras: los lotes vendidos y los registros de trazabilidad (EUDR) se apoyan en ella. Un cambio desde un formulario sería demasiado fácil de hacer por error y no dejaría constancia. Por eso la app lo impide (409) y la corrección es un procedimiento aparte, hecho a conciencia y con registro.
+
+**Quién lo hace:** una persona de la cooperativa con acceso a Compass, conectada con la URI de **`bitacora_admin`** (nunca con `bitacora_app`, ver `despliegue.md`).
+
+1. **Soporte.** Tener a mano la copia de la cédula del productor que demuestra el número correcto.
+2. **Ubicar el productor.** En Compass, colección `productores`, filtrar por la cédula errada (`{ documento: "10614812" }`) o por el nombre (`{ nombre: /Aurelio Muñoz/i }`) y anotar su `_id`.
+3. **Comprobar que la cédula correcta no exista:** `{ documento: "10614821" }` debe devolver 0 documentos. Si existe, hay un productor duplicado y el caso se revisa antes de seguir.
+4. **Editar solo `documento`** y guardar. El validador `$jsonSchema` rechaza un formato inválido y el índice único `productores_documento_unico` rechaza un duplicado. En mongosh:
+   ```js
+   db.productores.updateOne(
+     { _id: ObjectId("6650a1f0c2b7e4a1d0000101"), documento: "10614812" },  // exige la cédula errada
+     { $set: { documento: "10614821" } }
+   )  // debe responder matchedCount: 1, modifiedCount: 1
+   ```
+5. **Dejar registro** en la bitácora de correcciones de la cooperativa (fuera de la base, porque el validador usa `additionalProperties: false` y no admite campos de auditoría en el productor): fecha y hora, quién lo hizo, `_id` del productor, últimos 4 dígitos antes y después, motivo y referencia del soporte.
+
+**Nada más que actualizar:** `origen` de los lotes copia el nombre del productor, pero no su cédula (sección 3.4), y `usuarios` se une por `productor_id`.
 
 ---
 
@@ -1120,7 +1141,7 @@ Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a ma
 | Constante | Uso | Excluye o limita |
 |---|---|---|
 | `PROYECCION_USUARIO` | Lista de usuarios y usuario en sesión. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. |
-| `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale; para corregirla, el administrador la escribe de nuevo. |
+| `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale. La lista agrega `cedula_editable` (sin fincas ni lotes): solo entonces el administrador puede escribir una cédula nueva; si no, ver la sección 5.4. |
 | `PROYECCION_CATA_CIEGA` | Todas las rutas del catador. | Ver la sección 9.3. |
 
 El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con una consulta propia que nunca se serializa a JSON.

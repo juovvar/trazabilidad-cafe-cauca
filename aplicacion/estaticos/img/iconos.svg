@@ -73,4 +73,129 @@
   <symbol id="nodo-pendiente" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2 2.2"/>
   </symbol>
+
+  <!-- ===== Armazón: menú y barras ===== -->
+
+  <!-- Lotes: saco o caja con tapa -->
+  <symbol id="lotes" viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16" rx="1"/>
+    <path d="M4 9h16"/>
+    <path d="M9 4v5"/>
+  </symbol>
+
+  <!-- Fincas: montañas -->
+  <symbol id="fincas" viewBox="0 0 24 24">
+    <path d="M2.5 19 9 9l4 6 2.5-3.5L21.5 19Z"/>
+  </symbol>
+
+  <!-- Productores: dos personas -->
+  <symbol id="productores" viewBox="0 0 24 24">
+    <circle cx="9" cy="8" r="3.5"/>
+    <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/>
+    <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/>
+    <path d="M18 14.6c2 .8 3.5 2.8 3.5 5.4"/>
+  </symbol>
+
+  <!-- Catas: taza humeante -->
+  <symbol id="catas" viewBox="0 0 24 24">
+    <path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z"/>
+    <path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H16"/>
+    <path d="M8 3.5v3"/>
+    <path d="M12 3.5v3"/>
+  </symbol>
+
+  <!-- Reportes: tabla -->
+  <symbol id="reportes" viewBox="0 0 24 24">
+    <rect x="3.5" y="4.5" width="17" height="15"/>
+    <path d="M3.5 9.5h17"/>
+    <path d="M3.5 14.5h17"/>
+    <path d="M9 4.5v15"/>
+  </symbol>
+
+  <!-- Usuarios: credencial -->
+  <symbol id="usuarios" viewBox="0 0 24 24">
+    <rect x="2.5" y="5" width="19" height="14"/>
+    <circle cx="8" cy="11" r="2"/>
+    <path d="M5 16c.5-1.6 1.6-2.5 3-2.5s2.5.9 3 2.5"/>
+    <path d="M14 10h4.5"/>
+    <path d="M14 14h4.5"/>
+  </symbol>
+
+  <symbol id="menu" viewBox="0 0 24 24">
+    <path d="M3.5 6.5h17"/>
+    <path d="M3.5 12h17"/>
+    <path d="M3.5 17.5h17"/>
+  </symbol>
+
+  <symbol id="cerrar" viewBox="0 0 24 24">
+    <path d="m6 6 12 12"/>
+    <path d="M18 6 6 18"/>
+  </symbol>
+
+  <!-- Contraer la barra lateral: « -->
+  <symbol id="contraer" viewBox="0 0 24 24">
+    <path d="m11.5 7-5 5 5 5"/>
+    <path d="m17.5 7-5 5 5 5"/>
+  </symbol>
+
+  <!-- Expandir la barra lateral: » -->
+  <symbol id="expandir" viewBox="0 0 24 24">
+    <path d="m6.5 7 5 5-5 5"/>
+    <path d="m12.5 7 5 5-5 5"/>
+  </symbol>
+
+  <!-- Chevron hacia arriba (el CSS lo gira cuando el submenú está cerrado) -->
+  <symbol id="chevron" viewBox="0 0 24 24">
+    <path d="m7 14.5 5-5 5 5"/>
+  </symbol>
+
+  <symbol id="mas" viewBox="0 0 24 24">
+    <path d="M12 5v14"/>
+    <path d="M5 12h14"/>
+  </symbol>
+
+  <!-- Registrar etapa: cuadro con + -->
+  <symbol id="registrar-etapa" viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16"/>
+    <path d="M12 8v8"/>
+    <path d="M8 12h8"/>
+  </symbol>
+
+  <!-- Perfil: persona -->
+  <symbol id="perfil" viewBox="0 0 24 24">
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M4.5 21c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7"/>
+  </symbol>
+
+  <!-- Catas realizadas: casilla marcada -->
+  <symbol id="casilla" viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16"/>
+    <path d="m8 12.3 3 3 5-6"/>
+  </symbol>
+
+  <!-- ===== Acciones ===== -->
+
+  <symbol id="editar" viewBox="0 0 24 24">
+    <path d="M4 20h4L19 9l-4-4L4 16Z"/>
+    <path d="m13 7 4 4"/>
+  </symbol>
+
+  <!-- Desactivar: círculo tachado -->
+  <symbol id="prohibido" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5"/>
+    <path d="m6 6 12 12"/>
+  </symbol>
+
+  <symbol id="copiar" viewBox="0 0 24 24">
+    <rect x="8.5" y="8.5" width="11" height="12"/>
+    <path d="M15.5 8.5v-5h-11v12h4"/>
+  </symbol>
+
+  <!-- Restablecer contraseña: llave -->
+  <symbol id="llave" viewBox="0 0 24 24">
+    <circle cx="8" cy="15" r="4"/>
+    <path d="m11 12 8.5-8.5"/>
+    <path d="m16.5 6.5 2.5 2.5"/>
+    <path d="m14 9 2 2"/>
+  </symbol>
 </svg>

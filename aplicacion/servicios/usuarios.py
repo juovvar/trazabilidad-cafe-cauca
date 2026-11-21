@@ -3,24 +3,46 @@
 El hash de la contraseña solo se lee aquí, en `autenticar` y en
 `cambiar_contrasena`, con consultas propias que nunca se envían al frontend.
 Todo lo demás usa PROYECCION_USUARIO (modelo de datos, sección 9.1).
+
+Las contraseñas temporales (crear y restablecer) se generan aquí, se guardan
+solo como hash y se devuelven una única vez a quien llama. Nunca van a los
+registros.
 """
 
 import re
+import secrets
 from datetime import datetime, timezone
 
 from bson import ObjectId
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
-from aplicacion.catalogos import ROL_PRODUCTOR, ROLES
+from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROLES
 from aplicacion.seguridad.contrasenas import (
     cifrar,
     error_contrasena_nueva,
     verificar,
     verificar_simulado,
 )
-from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
+from aplicacion.seguridad.validacion import Campo, ErrorValidacion, a_object_id, validar
+from aplicacion.utilidades.errores import ErrorApi
 
 PROYECCION_USUARIO = {"hash_contrasena": 0, "intentos_fallidos": 0, "bloqueado_hasta": 0}
+
+# Lista de usuarios del administrador: de inclusión, solo lo que muestra la pantalla.
+PROYECCION_LISTA_USUARIOS = {
+    "nombre": 1,
+    "correo": 1,
+    "rol": 1,
+    "activo": 1,
+    "ultimo_ingreso": 1,
+    "productor_id": 1,
+}
+
+# Sin caracteres que se confunden al dictarlos o copiarlos a mano (0/O, 1/l/I).
+ALFABETO_TEMPORAL = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+GRUPOS_TEMPORAL = 3
+LARGO_GRUPO_TEMPORAL = 4
 
 PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LONGITUD_MAXIMA_CORREO = 254
@@ -30,6 +52,19 @@ ESQUEMA_USUARIO_NUEVO = {
     "correo": Campo(str, maximo=LONGITUD_MAXIMA_CORREO),
     "rol": Campo(str, opciones=ROLES),
 }
+
+ESQUEMA_CREAR_DESDE_API = {
+    **ESQUEMA_USUARIO_NUEVO,
+    "productor_id": Campo(str, obligatorio=False, maximo=24),
+}
+
+ESQUEMA_EDITAR = {
+    "nombre": ESQUEMA_USUARIO_NUEVO["nombre"],
+    "correo": ESQUEMA_USUARIO_NUEVO["correo"],
+}
+
+MENSAJE_CORREO_DUPLICADO = "Ya existe un usuario con ese correo."
+MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 
 ETIQUETAS_ROL = {
     "administrador": "Administrador",
@@ -156,3 +191,151 @@ def crear_usuario(bd, nombre, correo, contrasena, rol, productor_id=None, debe_c
     if productor_id is not None:
         documento["productor_id"] = productor_id
     return bd.usuarios.insert_one(documento).inserted_id
+
+
+# ---------- Administración de usuarios ----------
+
+
+def generar_contrasena_temporal():
+    """Contraseña temporal al azar, por ejemplo «k7Pq-x3Mz-9tRw» (14 caracteres)."""
+    grupos = (
+        "".join(secrets.choice(ALFABETO_TEMPORAL) for _ in range(LARGO_GRUPO_TEMPORAL))
+        for _ in range(GRUPOS_TEMPORAL)
+    )
+    return "-".join(grupos)
+
+
+def _error_duplicado(campo):
+    if campo == "productor_id":
+        mensaje = MENSAJE_PRODUCTOR_CON_CUENTA
+    else:
+        campo, mensaje = "correo", MENSAJE_CORREO_DUPLICADO
+    return ErrorApi(409, mensaje, "duplicado", {"campos": {campo: mensaje}})
+
+
+def _campo_duplicado(error):
+    """Qué índice único rechazó la escritura: el del correo o el del productor."""
+    clave = (error.details or {}).get("keyPattern") or {}
+    return "productor_id" if "productor_id" in clave else "correo"
+
+
+def listar(bd):
+    usuarios = list(bd.usuarios.find({}, PROYECCION_LISTA_USUARIOS).sort("nombre", 1))
+    return {
+        "usuarios": usuarios,
+        "total": len(usuarios),
+        "activos": sum(1 for usuario in usuarios if usuario["activo"]),
+    }
+
+
+def buscar_para_lista(bd, usuario_id):
+    return bd.usuarios.find_one({"_id": usuario_id}, PROYECCION_LISTA_USUARIOS)
+
+
+def crear_con_temporal(bd, datos):
+    """Crea el usuario con una contraseña temporal y devuelve (usuario, temporal).
+
+    Si el rol es productor, exige un productor activo que todavía no tenga
+    cuenta. El índice único parcial sobre productor_id es la defensa final.
+    """
+    datos = validar(datos, ESQUEMA_CREAR_DESDE_API)
+    productor_id = None
+    if datos["rol"] == ROL_PRODUCTOR:
+        if "productor_id" not in datos:
+            raise ErrorValidacion({"productor_id": "Elige el productor de esta cuenta."})
+        productor_id = a_object_id(datos["productor_id"])
+        if bd.productores.find_one({"_id": productor_id, "activo": True}, {"_id": 1}) is None:
+            raise ErrorValidacion({"productor_id": "El productor no existe o está inactivo."})
+        if bd.usuarios.find_one({"productor_id": productor_id}, {"_id": 1}) is not None:
+            raise _error_duplicado("productor_id")
+    elif "productor_id" in datos:
+        raise ErrorValidacion({"productor_id": "Solo el rol productor tiene productor asociado."})
+
+    temporal = generar_contrasena_temporal()
+    try:
+        usuario_id = crear_usuario(
+            bd,
+            nombre=datos["nombre"],
+            correo=datos["correo"],
+            contrasena=temporal,
+            rol=datos["rol"],
+            productor_id=productor_id,
+            debe_cambiar=True,
+        )
+    except DuplicateKeyError as error:
+        raise _error_duplicado(_campo_duplicado(error)) from None
+    return buscar_para_lista(bd, usuario_id), temporal
+
+
+def editar(bd, usuario_id, datos):
+    """Cambia nombre y correo. Devuelve (usuario, sesiones_cerradas).
+
+    El correo es el dato de inicio de sesión: si cambia, se cierran todas las
+    sesiones de la cuenta (sube version_sesion).
+    """
+    datos = validar(datos, ESQUEMA_EDITAR)
+    datos["correo"] = datos["correo"].lower()
+    if not correo_valido(datos["correo"]):
+        raise ErrorValidacion({"correo": "Escribe un correo válido."})
+
+    actual = bd.usuarios.find_one({"_id": usuario_id}, {"correo": 1})
+    if actual is None:
+        raise ErrorApi(404)
+    cambio = {"$set": datos}
+    cierra_sesiones = datos["correo"] != actual["correo"]
+    if cierra_sesiones:
+        cambio["$inc"] = {"version_sesion": 1}
+    try:
+        resultado = bd.usuarios.update_one({"_id": usuario_id}, cambio)
+    except DuplicateKeyError as error:
+        raise _error_duplicado(_campo_duplicado(error)) from None
+    if resultado.matched_count == 0:
+        raise ErrorApi(404)
+    return buscar_para_lista(bd, usuario_id), cierra_sesiones
+
+
+def restablecer_contrasena(bd, actor_id, usuario_id):
+    """Pone una contraseña temporal nueva, obliga a cambiarla y cierra sus sesiones."""
+    if usuario_id == actor_id:
+        raise ErrorApi(409, "Para tu cuenta usa Cambiar contraseña.", "propia_cuenta")
+    temporal = generar_contrasena_temporal()
+    resultado = bd.usuarios.update_one(
+        {"_id": usuario_id},
+        {
+            "$set": {"hash_contrasena": cifrar(temporal), "debe_cambiar_contrasena": True},
+            "$inc": {"version_sesion": 1},
+        },
+    )
+    if resultado.matched_count == 0:
+        raise ErrorApi(404)
+    return temporal
+
+
+def cambiar_estado(bd, actor_id, usuario_id, activo):
+    """Activa o desactiva un usuario (modelo de datos, sección 5.3).
+
+    - Nadie se desactiva a sí mismo.
+    - Siempre queda al menos un administrador activo.
+    - Desactivar cierra sus sesiones.
+    - Si es productor, su documento en `productores` sigue el mismo estado.
+    """
+    usuario = bd.usuarios.find_one({"_id": usuario_id}, {"rol": 1, "productor_id": 1})
+    if usuario is None:
+        raise ErrorApi(404)
+    if not activo:
+        if usuario_id == actor_id:
+            raise ErrorApi(409, "No puedes desactivar tu propia cuenta.", "propia_cuenta")
+        if usuario["rol"] == ROL_ADMINISTRADOR:
+            otros = bd.usuarios.count_documents(
+                {"rol": ROL_ADMINISTRADOR, "activo": True, "_id": {"$ne": usuario_id}}
+            )
+            if otros == 0:
+                raise ErrorApi(409, "Debe quedar al menos un administrador activo.", "ultimo_administrador")
+
+    cambio = {"$set": {"activo": activo}}
+    if not activo:
+        cambio["$inc"] = {"version_sesion": 1}
+    bd.usuarios.update_one({"_id": usuario_id}, cambio)
+    if usuario.get("productor_id") is not None:
+        bd.productores.update_one({"_id": usuario["productor_id"]}, {"$set": {"activo": activo}})
+    return buscar_para_lista(bd, usuario_id)

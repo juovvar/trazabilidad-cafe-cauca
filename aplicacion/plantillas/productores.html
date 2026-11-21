@@ -1,0 +1,115 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{# Productores (captura 40). Solo el administrador. Los datos los trae paginas/productores.js. #}
+
+{% block titulo %}Productores{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/productores.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho">
+  <div class="pila pila--1">
+    <h1 class="titulo">Productores</h1>
+    <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+  </div>
+
+  <div class="col-ancha">
+    <section class="pila pila--6" aria-label="Lista de productores">
+      <form class="filtros" id="form-filtros" role="search">
+        <div class="campo">
+          <label class="oculto" for="filtro-q">Buscar por nombre o documento</label>
+          <div class="buscador">
+            {{ icono("lupa") }}
+            <input id="filtro-q" name="q" type="search" maxlength="80" placeholder="Nombre o documento" autocomplete="off">
+          </div>
+        </div>
+        <div class="campo">
+          <label class="oculto" for="filtro-municipio">Municipio</label>
+          <select class="select" id="filtro-municipio" name="municipio">
+            <option value="">Todos los municipios</option>
+            {% for municipio in municipios %}
+            <option value="{{ municipio }}">{{ municipio }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="campo">
+          <label class="oculto" for="filtro-estado">Estado</label>
+          <select class="select" id="filtro-estado" name="estado">
+            <option value="">Activos e inactivos</option>
+            <option value="activo">Solo activos</option>
+            <option value="inactivo">Solo inactivos</option>
+          </select>
+        </div>
+      </form>
+
+      {{ alerta("aviso-lista", "alerta--ok") }}
+      {{ alerta("alerta-lista") }}
+
+      <div class="tabla-caja">
+        <table class="tabla tabla--tarjetas" id="tabla-productores">
+          <caption class="oculto">Productores registrados</caption>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Documento</th>
+              <th scope="col">Municipio</th>
+              <th scope="col">Teléfono</th>
+              <th scope="col" class="num">Fincas</th>
+              <th scope="col" class="num">Lotes activos</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="oculto">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="sec" id="estado-lista" role="status" hidden></p>
+    </section>
+
+    <section class="panel-lateral" aria-labelledby="titulo-form">
+      <h2 class="titulo-sec" id="titulo-form">Nuevo productor</h2>
+      {{ alerta("alerta-form") }}
+
+      <form class="pila" id="form-productor" novalidate>
+        <div class="campo">
+          <label class="campo__label" for="nombre">Nombre completo</label>
+          <input class="input" id="nombre" name="nombre" type="text" maxlength="80" autocomplete="off" required aria-describedby="error-nombre">
+          {{ error_campo("nombre") }}
+        </div>
+
+        <div class="campo">
+          <label class="campo__label" for="documento">Documento (cédula)</label>
+          <input class="input input--mono" id="documento" name="documento" type="text" inputmode="numeric" maxlength="14" autocomplete="off" aria-describedby="ayuda-documento error-documento">
+          <p class="campo__ayuda" id="ayuda-documento" hidden></p>
+          {{ error_campo("documento") }}
+        </div>
+
+        <div class="campo">
+          <label class="campo__label" for="municipio">Municipio</label>
+          <select class="select" id="municipio" name="municipio" required aria-describedby="error-municipio">
+            <option value="">Elige el municipio</option>
+            {% for municipio in municipios %}
+            <option value="{{ municipio }}">{{ municipio }}</option>
+            {% endfor %}
+          </select>
+          {{ error_campo("municipio") }}
+        </div>
+
+        <div class="campo">
+          <label class="campo__label" for="telefono">Teléfono</label>
+          <input class="input input--mono" id="telefono" name="telefono" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" required aria-describedby="ayuda-telefono error-telefono">
+          <p class="campo__ayuda" id="ayuda-telefono">Celular de 10 dígitos.</p>
+          {{ error_campo("telefono") }}
+        </div>
+
+        <button class="btn btn--principal btn--bloque" id="boton-guardar" type="submit">
+          {{ icono("chulo", "icono icono--sm") }}<span data-texto>Guardar productor</span>
+        </button>
+        <button class="btn btn--secundario btn--bloque" id="boton-cancelar" type="button" hidden>Cancelar edición</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -93,11 +93,13 @@ def token_csrf(cliente):
     return coincidencia.group(1)
 
 
-def enviar(cliente, ruta, datos=None, token=None, ip=None):
-    """POST JSON con el token CSRF en X-CSRFToken (lo obtiene si no se da)."""
+def enviar(cliente, ruta, datos=None, token=None, ip=None, metodo="POST"):
+    """Petición JSON (POST por defecto) con el token CSRF en X-CSRFToken (lo obtiene si no se da)."""
     extra = {"environ_base": {"REMOTE_ADDR": ip}} if ip else {}
     cabeceras = {"X-CSRFToken": token or token_csrf(cliente)}
-    return cliente.post(ruta, json=datos if datos is not None else {}, headers=cabeceras, **extra)
+    return cliente.open(
+        ruta, method=metodo, json=datos if datos is not None else {}, headers=cabeceras, **extra
+    )
 
 
 def iniciar(cliente, correo, contrasena=CONTRASENA_PRUEBA, ip=None):
@@ -120,4 +122,35 @@ def crear_usuario_prueba(bd, rol="catador", correo=None, contrasena=CONTRASENA_P
     )
     if not activo:
         bd.usuarios.update_one({"_id": usuario_id}, {"$set": {"activo": False}})
+    return usuario_id
+
+
+def crear_productor_prueba(bd, nombre="Rosa Elvira Chicangana", documento="34563307", municipio="Inzá",
+                           telefono="3216042285", activo=True):
+    """Inserta un productor y devuelve su _id."""
+    return bd.productores.insert_one(
+        {
+            "nombre": nombre,
+            "documento": documento,
+            "municipio": municipio,
+            "telefono": telefono,
+            "activo": activo,
+            "creado_en": datos_ejemplo.utc(2026, 6, 2),
+        }
+    ).inserted_id
+
+
+def crear_cuenta_de_productor(bd, productor_id, correo):
+    """Crea el usuario de un productor ya existente y devuelve su _id."""
+    return crear_usuario(
+        bd, nombre="Cuenta de productor", correo=correo, contrasena=CONTRASENA_PRUEBA,
+        rol="productor", productor_id=productor_id, debe_cambiar=False,
+    )
+
+
+@pytest.fixture
+def admin(cliente, bd_limpia):
+    """Un administrador con la sesión iniciada en `cliente`. Devuelve su _id."""
+    usuario_id = crear_usuario_prueba(bd_limpia, "administrador")
+    assert iniciar(cliente, "administrador@ejemplo.co").status_code == 200
     return usuario_id

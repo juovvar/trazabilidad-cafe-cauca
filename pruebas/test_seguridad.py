@@ -91,9 +91,7 @@ def test_cuerpo_de_mas_de_100_kb_se_rechaza(cliente):
 def test_404_de_la_api_en_json(cliente):
     respuesta = cliente.get("/api/no-existe")
     assert respuesta.status_code == 404
-    assert respuesta.get_json() == {
-        "error": "Puede que el enlace esté mal escrito o que el lote ya no esté registrado."
-    }
+    assert respuesta.get_json() == {"error": "No se encontró lo que buscas."}
 
 
 def test_404_de_pagina_en_html(cliente):
@@ -101,6 +99,7 @@ def test_404_de_pagina_en_html(cliente):
     assert respuesta.status_code == 404
     texto = respuesta.get_data(as_text=True)
     assert "Esta página no existe" in texto
+    assert "Puede que el enlace esté mal escrito o que el lote ya no esté registrado." in texto
     assert "Iniciar sesión" in texto
 
 

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import marca %}
+{# Página sin armazón: la usan las páginas de error cuando no hay sesión. #}
+
+{% block cuerpo %}
+<div class="pag-suelta">
+  {{ marca() }}
+  <main id="contenido">
+    {% block contenido %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

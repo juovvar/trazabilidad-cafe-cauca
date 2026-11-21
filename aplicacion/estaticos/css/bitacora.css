@@ -110,7 +110,6 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; }
   .app-main { padding: var(--sp-5); }
-  .col-ancha { grid-template-columns: 1fr; }
 }
 
 /* ---------- Layout celular ---------- */
@@ -467,12 +466,110 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
   .login__form .titulo { font-size: 30px; }
 }
 
-/* Página de error sin armazón (el armazón con barra lateral llega en el paso 4). */
+/* Página sin armazón (suelta.html): errores cuando no hay sesión. */
 .pag-suelta { min-height: 100vh; display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-8) var(--sp-12); }
 @media (max-width: 760px) {
   .pag-suelta { padding: var(--sp-6) var(--sp-5); gap: var(--sp-8); }
   .pag-error__codigo { font-size: 72px; }
 }
 
-/* Panel provisional */
-.panel-provisional { max-width: 640px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-5); }
+/* ---------- Armazón (armazon.html, js/armazon.js; capturas 05, 06, 42 y 48) ---------- */
+.armazon { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 100vh; }
+.saltar { position: absolute; left: var(--sp-2); top: -100px; z-index: 30; padding: var(--sp-2) var(--sp-4); background: var(--color-tinta); color: var(--color-pergamino); font-weight: 700; }
+.saltar:focus { top: var(--sp-2); color: var(--color-pergamino); }
+.armazon__main:focus { outline: 0; }
+/* El área principal es un contenedor de consultas: las rejillas de las pantallas
+   se acomodan al espacio que deja la barra lateral (expandida o contraída), no a la
+   ventana. Ojo: con container-type, un position: fixed dentro de main se ubicaría
+   respecto a main; por eso los diálogos se agregan a body. */
+.armazon__main { container-type: inline-size; container-name: principal; }
+
+/* Barra lateral en escritorio: fija al alto de la ventana, con su propio desplazamiento. */
+.armazon__lateral { position: sticky; top: 0; height: 100vh; min-height: 0; overflow-y: auto; }
+.armazon__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.armazon__contraer { align-self: flex-start; }
+.armazon__buscar { display: flex; flex-direction: column; gap: 6px; }
+.armazon__nav { width: 100%; }
+.armazon__sup, .armazon__inf, .armazon__cerrar-cajon, .armazon__lupa { display: none; }
+
+/* Submenú desplegable */
+.nav-grupo { position: relative; }
+.nav-grupo__chevron { transition: transform 0.15s ease; }
+.nav-item[aria-expanded="false"] .nav-grupo__chevron { transform: rotate(180deg); }
+.nav-sub__titulo { display: none; }
+
+/* Barra contraída: solo íconos; los submenús se abren como ventana flotante (captura 42). */
+.lateral.lateral--contraida { overflow: visible; }
+.lateral--contraida .marca__nombre,
+.lateral--contraida .armazon__buscar,
+.lateral--contraida .nav-grupo__chevron,
+.lateral--contraida .usuario__txt { display: none; }
+.lateral--contraida .armazon__lupa { display: flex; }
+.lateral--contraida .nav-item__txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lateral--contraida .armazon__contraer { align-self: center; }
+.lateral--contraida .armazon__salir { width: 48px; padding: 0; }
+.lateral--contraida .nav-grupo:has([aria-current="page"]) > .nav-item { background: var(--color-arena); border-left-color: var(--color-sello); }
+.lateral--contraida .nav-sub { position: absolute; top: 0; left: calc(100% + 6px); z-index: 20; min-width: 232px; display: flex; flex-direction: column; padding: 0 0 var(--sp-2); border: var(--borde-fuerte); background: var(--color-pergamino); }
+.lateral--contraida .nav-sub__titulo { display: block; }
+.lateral--contraida .nav-sub .nav-item { width: auto; justify-content: flex-start; min-height: var(--control-h); padding: 0 var(--sp-4); }
+
+/* Celular: barra superior, cajón con el menú y barra inferior fija. */
+button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid; border-color: transparent; background: transparent; font-size: var(--fs-xs); cursor: pointer; }
+@media (max-width: 760px) {
+  .armazon { display: block; min-height: 100dvh; padding-bottom: calc(72px + env(safe-area-inset-bottom)); font-size: var(--fs-movil); }
+  .armazon__sup { display: flex; position: sticky; top: 0; z-index: 5; background: var(--color-pergamino); }
+  .armazon__sup .barra-sup__titulo { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .armazon__sup .avatar { margin-right: var(--sp-2); }
+  .armazon__inf { display: grid; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+  .armazon__lateral { position: fixed; top: 0; bottom: 0; left: 0; z-index: 11; width: min(304px, 85vw); height: auto; border-right: 3px solid var(--color-tinta); transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s; }
+  .armazon--cajon-abierto .armazon__lateral { transform: none; visibility: visible; }
+  .armazon__cerrar-cajon { display: inline-flex; }
+  .armazon__contraer, .armazon__buscar .rotulo-campo { display: none; }
+}
+@media (min-width: 761px) {
+  .armazon__velo { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .armazon__lateral, .nav-grupo__chevron { transition: none; }
+}
+
+/* ---------- Pantallas del administrador (productores y usuarios) ---------- */
+.contenedor--ancho { max-width: 1320px; }
+.fila--acciones { justify-content: flex-end; gap: var(--sp-1) var(--sp-4); }
+.dialogo__titulo { font-size: var(--fs-xl); line-height: 1.25; }
+.dialogo .grupo > .input { min-width: 0; }
+/* position: relative es obligatorio: .oculto (caption y «Acciones» del encabezado) es
+   position: absolute. Sin un ancestro posicionado dentro de la caja, esos elementos no se
+   recortan con el desplazamiento y estiran la página hasta el ancho completo de la tabla. */
+.tabla-caja { position: relative; width: 100%; max-width: 100%; overflow-x: auto; }
+.input[readonly] { background: var(--color-arena); border-style: dashed; color: var(--color-tinta-suave); cursor: not-allowed; }
+
+/* Lista + formulario: pasan a una sola columna según el ancho del área principal.
+   min-width: 0 evita que la tabla (8 columnas sin cortes) ensanche la página:
+   la tabla se desplaza dentro de .tabla-caja. */
+.col-ancha > * { min-width: 0; }
+@container principal (max-width: 880px) {
+  .col-ancha { grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
+}
+/* Tablas de Productores y Usuarios en un área angosta: cada fila pasa a ser una tarjeta
+   y cada dato muestra su rótulo (data-etiqueta, lo pone el JS). Así no hay desplazamiento
+   horizontal ni en la tabla. */
+@container principal (max-width: 640px) {
+  .tabla--tarjetas, .tabla--tarjetas tbody, .tabla--tarjetas tr, .tabla--tarjetas td { display: block; }
+  .tabla--tarjetas thead { display: none; }
+  .tabla--tarjetas tr { padding: var(--sp-3) 0; border-bottom: var(--borde-regla); }
+  .tabla--tarjetas td { height: auto; padding: var(--sp-1) 0; border-bottom: 0; }
+  .tabla--tarjetas td:first-child { font-size: var(--fs-md); padding-bottom: var(--sp-2); }
+  .tabla--tarjetas td[data-etiqueta] { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-3); align-items: center; overflow-wrap: anywhere; }
+  .tabla--tarjetas td[data-etiqueta]::before { content: attr(data-etiqueta); font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; color: var(--color-tinta-suave); }
+  .tabla--tarjetas .num { text-align: left; }
+  .tabla--tarjetas .insignia { justify-self: start; }
+  .tabla--tarjetas td.acciones { padding-top: var(--sp-2); text-align: left; white-space: normal; }
+  .tabla--tarjetas .fila--acciones { justify-content: flex-start; }
+}
+/* Respaldo sin container queries: 272 (barra) + 96 (relleno) + 880. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 1250px) {
+    .col-ancha { grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
+  }
+}

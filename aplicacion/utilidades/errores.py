@@ -7,7 +7,7 @@ técnicos van solo al registro del servidor, nunca al usuario.
 import math
 import time
 
-from flask import jsonify, redirect, render_template, request, session, url_for
+from flask import g, jsonify, redirect, render_template, request, url_for
 from flask_limiter import RateLimitExceeded
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException
@@ -34,6 +34,9 @@ MENSAJES = {
     500: ("Algo salió mal", "Tuvimos un problema. Inténtalo otra vez en unos minutos."),
 }
 
+# El texto de la página 404 habla de lotes (es el del diseño); la API usa uno genérico.
+MENSAJE_404_API = "No se encontró lo que buscas."
+
 
 class ErrorApi(Exception):
     """Error controlado con su estado HTTP y un mensaje apto para el usuario."""
@@ -53,6 +56,8 @@ def es_api():
 def responder_error(estado, mensaje=None, codigo=None, extra=None):
     titulo, texto = MENSAJES.get(estado, MENSAJES[500])
     if es_api():
+        if estado == 404 and not mensaje:
+            texto = MENSAJE_404_API
         cuerpo = {"error": mensaje or texto}
         if codigo:
             cuerpo["codigo"] = codigo
@@ -65,9 +70,30 @@ def responder_error(estado, mensaje=None, codigo=None, extra=None):
         estado=estado,
         titulo=titulo,
         texto=mensaje or texto,
-        con_sesion="usuario_id" in session,
+        con_sesion=_usuario_para_la_pagina() is not None,
     )
     return pagina, estado
+
+
+def _usuario_para_la_pagina():
+    """El usuario con sesión válida, para dibujar el armazón en la página de error.
+
+    Si la vista ya lo cargó, está en g. Si no (por ejemplo, un 404 de una ruta
+    inexistente), se lee de la sesión. Cualquier falla, incluida una base caída
+    que provocó un 500, deja la página sin armazón en vez de romperla.
+    """
+    usuario = g.get("usuario")
+    if usuario is not None:
+        return usuario
+    try:
+        from aplicacion.seguridad.decoradores import usuario_de_la_sesion
+
+        usuario = usuario_de_la_sesion()
+    except Exception:
+        return None
+    if usuario is not None:
+        g.usuario = usuario
+    return usuario
 
 
 def segundos_para_reintentar():

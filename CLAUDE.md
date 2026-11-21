@@ -56,6 +56,13 @@
   - Clasificación automática: < 80 "No especial", 80–84,99 "Muy bueno", 85–89,99 "Excelente", 90–100 "Excepcional".
   - Notas de sabor: panela, cítrico, caramelo, chocolate, frutos rojos, floral.
   - Observaciones.
+  - La búsqueda del catador (`/buscar`) debe respetar la cata a ciegas: no muestra productor ni finca y usa `PROYECCION_CATA_CIEGA`.
+- **Productores y usuarios:**
+  - Desactivar o activar un productor también desactiva o activa su usuario, y viceversa. Desactivar cierra sus sesiones (`version_sesion` +1).
+  - La cédula del productor solo se corrige desde «Editar» si no tiene fincas ni lotes (`cedula_editable` en la lista). Con fincas o lotes, la API responde 409 y se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.4).
+  - Del usuario solo se editan el nombre y el correo; el rol no cambia nunca. Cambiar el correo cierra sus sesiones.
+  - La contraseña temporal la genera el sistema al crear o restablecer, se guarda solo como hash y se muestra una sola vez al administrador.
+  - El administrador no puede desactivarse ni restablecer su propia contraseña (usa «Cambiar contraseña»), y siempre queda al menos un administrador activo.
 - **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`.
 - **Sesión:** dura 8 horas.
 
@@ -102,10 +109,10 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 1: `documentacion/modelo_de_datos.md`.
   - Paso 2: validadores `$jsonSchema`, índices y sus pruebas.
   - Paso 3: base del backend con configuración, extensiones y seguridad transversal (CSP, cabeceras, CSRF, rate limit, validación, decoradores de sesión y rol), autenticación con bloqueo por correo y `version_sesion`, `crear_administrador`, CSS migrado y pantallas de inicio de sesión, cambio de contraseña, error y panel provisional.
+  - Despliegue temprano en Render.
+  - Paso 4a: armazón (`armazon.html`, `js/armazon.js`, menú por rol en `aplicacion/navegacion.py`), productores y usuarios (API, pantallas y pruebas). `error.html` usa el armazón solo con sesión. Las secciones que faltan tienen ya su ruta definitiva y muestran «Próximamente» (`SECCIONES_PROXIMAS`); cada pantalla nueva reemplaza esa vista con el mismo endpoint.
 - **Pendiente, en este orden:**
-  3. Backend de las entidades: usuarios, productores, fincas, lotes, catas y reportes.
-  4. Plantillas y JavaScript de cada pantalla, con el armazón (barra lateral e inferior). `error.html` y el panel pasan a heredarlo.
-  5. Pruebas.
-  6. Despliegue temprano en Render, con una pantalla funcionando.
-  7. README.
+  1. Backend y pantallas de fincas, lotes (con etapas), catas, reportes y el panel de cada rol, con sus pruebas.
+  2. Pruebas finales de extremo a extremo.
+  3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.
