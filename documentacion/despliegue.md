@@ -253,7 +253,7 @@ En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (la constan
 
 - Todo el tráfico pasa por **Cloudflare** y luego por el **balanceador de Render** antes de llegar a la app. Fuentes: [How Render handles DDoS attacks](https://render.com/articles/how-render-handles-ddos-attacks) y [Host PocketBase on Render](https://render.com/articles/host-pocketbase-on-render).
 - Cloudflare **agrega** su entrada a `X-Forwarded-For` en vez de reemplazar la cabecera. Por eso la entrada de más a la izquierda la controla el cliente.
-- Ningún documento oficial dice **cuántas** entradas agregan en total. Por eso `PROXIES_X_FOR = 1` es provisional y se verifica con el diagnóstico.
+- Ningún documento oficial dice **cuántas** entradas agregan en total. Por eso el valor se verifica con el diagnóstico. El 20 de noviembre de 2026 dio 3 entradas en una petición normal, y `PROXIES_X_FOR` pasó de 1 a 3. Falta confirmarlo en producción (5.2 y 5.3).
 
 #### 5.1 Activar el diagnóstico
 

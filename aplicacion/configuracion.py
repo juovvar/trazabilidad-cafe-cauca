@@ -22,9 +22,10 @@ LONGITUD_MINIMA_SECRET_KEY = 32
 DURACION_SESION = timedelta(hours=8)
 
 # Proxies de Render que agregan una entrada a X-Forwarded-For (lo usa ProxyFix).
-# Provisional: la documentación de Render no da el número; se verifica al desplegar
-# (documentacion/despliegue.md, «Verificar ProxyFix»).
-PROXIES_X_FOR = 1
+# La documentación de Render no da el número. Se verificó en Render el 20 de noviembre
+# de 2026 con el diagnóstico: 3 entradas en una petición normal (documentacion/despliegue.md,
+# «Verificar ProxyFix»). Falta confirmar en producción la prueba de falsificación.
+PROXIES_X_FOR = 3
 
 
 class ErrorConfiguracion(Exception):

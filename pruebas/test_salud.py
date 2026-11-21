@@ -5,6 +5,7 @@ import time
 import pytest
 
 from aplicacion import crear_app
+from aplicacion.configuracion import PROXIES_X_FOR
 from pruebas.conftest import NOMBRE_BD_PRUEBAS, crear_usuario_prueba, iniciar, nuevo_cliente
 from pruebas.test_seguridad import CSP_ESPERADA
 
@@ -96,7 +97,13 @@ def test_diagnostico_muestra_entradas_e_ip(app_diagnostico, bd_limpia):
 
 
 def test_en_produccion_proxyfix_toma_la_entrada_que_agrega_el_proxy(bd_limpia):
-    """Con x_for=1 se confía solo en la última entrada: la primera la puede inventar el cliente."""
+    """ProxyFix confía solo en las PROXIES_X_FOR entradas de la derecha (las que agregan los
+    proxies). La de más a la izquierda la inventa el cliente y debe ignorarse."""
+    # Lo que llega a la app: la entrada falsa del cliente, su IP real (la agrega Cloudflare)
+    # y una entrada por cada proxy restante.
+    ip_real = "203.0.113.7"
+    proxies_restantes = [f"198.51.100.{i}" for i in range(1, PROXIES_X_FOR)]
+    entradas = ["6.6.6.6", ip_real, *proxies_restantes]
     app = crear_app_diagnostico(ENTORNO="produccion", SECRET_KEY="x" * 64)
     usuario_id = crear_usuario_prueba(bd_limpia, rol="administrador")
     # La cookie es Secure en producción: el cliente de pruebas debe usar https.
@@ -107,12 +114,12 @@ def test_en_produccion_proxyfix_toma_la_entrada_que_agrega_el_proxy(bd_limpia):
     respuesta = cliente.get(
         RUTA_DIAGNOSTICO,
         base_url="https://localhost",
-        headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7", "CF-Connecting-IP": "203.0.113.7"},
+        headers={"X-Forwarded-For": ", ".join(entradas), "CF-Connecting-IP": ip_real},
     )
     assert respuesta.status_code == 200
     datos = respuesta.get_json()
-    assert datos["x_for_configurado"] == 1
-    assert datos["entradas_x_forwarded_for"] == 2
-    assert datos["ip_que_toma_la_app"] == "203.0.113.7"
+    assert datos["x_for_configurado"] == PROXIES_X_FOR == 3
+    assert datos["entradas_x_forwarded_for"] == PROXIES_X_FOR + 1
+    assert datos["ip_que_toma_la_app"] == ip_real
     assert datos["coincide_con_cf_connecting_ip"] is True
     app.extensions["mongo"].close()
