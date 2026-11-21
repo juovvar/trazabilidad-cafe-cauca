@@ -6,7 +6,7 @@ import mimetypes
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from aplicacion.configuracion import cargar_configuracion
+from aplicacion.configuracion import PROXIES_X_FOR, cargar_configuracion
 from aplicacion.extensiones import csrf, iniciar_mongo, limitador
 from aplicacion.rutas import registrar_rutas
 from aplicacion.seguridad.cabeceras import registrar_cabeceras
@@ -28,10 +28,10 @@ def crear_app(sobrescribir=None):
     app.logger.setLevel(logging.INFO)
 
     if app.config["PRODUCCION"]:
-        # Render pone un proxy delante: sin esto todos compartirían la IP del proxy
+        # Render pone proxies delante: sin esto todos compartirían la IP del proxy
         # en el rate limit. En local no se usa, porque permitiría falsear la IP.
-        # Revisar x_for al desplegar (ver documentacion/despliegue.md).
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+        # x_for se verifica al desplegar (ver PROXIES_X_FOR y documentacion/despliegue.md).
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=PROXIES_X_FOR, x_proto=1)
 
     iniciar_mongo(app)
     csrf.init_app(app)

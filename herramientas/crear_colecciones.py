@@ -95,8 +95,10 @@ def main(argumentos=None):
     uri = os.environ.get("MONGODB_URI")
     nombre_bd = os.environ.get("NOMBRE_BD")
     if not uri or not nombre_bd:
-        print("Faltan MONGODB_URI o NOMBRE_BD en el archivo .env (ver .env.ejemplo).")
+        print("Faltan MONGODB_URI o NOMBRE_BD en las variables de entorno o en .env (ver .env.ejemplo).")
         return 1
+    # Solo el nombre de la base, nunca la URI: sirve para confirmar el destino.
+    print(f"\nBase de datos: {nombre_bd}")
 
     cliente = MongoClient(uri, serverSelectionTimeoutMS=5000)
     try:

@@ -21,6 +21,11 @@ LONGITUD_MINIMA_SECRET_KEY = 32
 
 DURACION_SESION = timedelta(hours=8)
 
+# Proxies de Render que agregan una entrada a X-Forwarded-For (lo usa ProxyFix).
+# Provisional: la documentación de Render no da el número; se verifica al desplegar
+# (documentacion/despliegue.md, «Verificar ProxyFix»).
+PROXIES_X_FOR = 1
+
 
 class ErrorConfiguracion(Exception):
     """La configuración está incompleta o no es válida."""
@@ -59,6 +64,8 @@ def cargar_configuracion(sobrescribir=None):
         **valores,
         "PRODUCCION": produccion,
         "DEBUG": False,
+        # TEMPORAL: activa /api/diagnostico/proxy (ver rutas/diagnostico.py). Opcional.
+        "DIAGNOSTICO_PROXY": os.environ.get("DIAGNOSTICO_PROXY", "").strip() == "1",
         # Cookie de sesión
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SECURE": produccion,
