@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los seis primeros casos ya están construidos y probados (pasos 4a, 4b y 4c). Los tres últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
+Los siete primeros casos ya están construidos y probados (pasos 4a a 4d). Los dos últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Los seis primeros casos ya están construidos y probados (pasos 4a, 4b y 4c). Lo
 | 4 | [Gestionar usuarios](#4-gestionar-usuarios) | Administrador | Construido |
 | 5 | [Gestionar fincas](#5-gestionar-fincas) | Productor (administrador, solo consulta) | Construido |
 | 6 | [Gestionar lotes](#6-gestionar-lotes) | Productor (administrador, solo consulta) | Construido (paso 4c) |
-| 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado-en-4d) | Productor dueño del lote | En 4d |
+| 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado) | Productor dueño del lote | Construido (paso 4d) |
 | 8 | [Registrar la cata](#8-registrar-la-cata-por-construir) | Catador | Por construir |
 | 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor dueño del lote | Por construir |
 
@@ -362,28 +362,72 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E3. CSRF ausente o inválido.** Como en todas las escrituras, `POST` y `DELETE` responden 400 (ver «Convenciones»).
 - **E4. Demasiadas escrituras.** Más de 30 por minuto desde la misma IP responden 429.
 
-## 7. Registrar etapas: beneficio y secado *(en 4d)*
+## 7. Registrar etapas: beneficio y secado
 
-- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6).
-- **Lo decidido** (`modelo_de_datos.md`, secciones 2.4, 4 y 5.1). Los flujos completos se escriben al construirlo, en el paso 4d.
+- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6) y el catador no tiene acceso.
+- **Dónde está:** pantalla `/etapas/registrar` (con `?lote=<id>` desde el detalle) y API `PUT /api/lotes/<id>/etapas/<beneficio|secado>` (`aplicacion/servicios/etapas.py`).
+- **Idea clave, la transición atómica:** la condición completa va en el filtro del `update_one`: dueño, proceso, lote `en_proceso`, etapa anterior completada, orden de las fechas, y la etapa inexistente o en curso. Nunca se lee el lote para decidir y se escribe después (`modelo_de_datos.md`, sección 5.1).
 
 **Flujo normal**
-1. Elige el lote. La pantalla muestra el proceso, que no se puede cambiar.
-2. **Beneficio**, con campos según el proceso:
-   - **Lavado:** horas de fermentación, tipo de tanque, número de lavadas y % de flotes retirados.
-   - **Honey:** tipo (amarillo, rojo o negro) y % de mucílago conservado.
-   - **Natural:** días de secado en cereza y método (camas africanas, marquesina o patio).
-3. **Secado:** método (marquesina, patio o secador mecánico), días (de 1 a 60), humedad final y kg de pergamino seco.
-4. Cada etapa se puede «Guardar en curso» (campos opcionales) o «Completar etapa» (todos obligatorios).
-5. Al completar el secado, el lote pasa a `listo_para_cata`.
+1. El productor entra por «Registrar etapa» (menú o barra inferior) o por el botón del mismo nombre en el detalle del lote. Ese botón solo aparece para el dueño y si hay una etapa disponible (`etapa_registrable`).
+2. **Lote:** elige uno de sus lotes **en proceso**, que son justo los que tienen beneficio o secado por registrar. Cada tarjeta muestra el código, la finca, el proceso y «Sigue: Beneficio» o «En curso: Secado».
+3. **Etapa:** ve las cuatro etapas. Solo puede elegir la que toca; las demás aparecen inactivas con su motivo: «Completada · 17 nov 2026», «Pendiente · primero el beneficio», o para la Venta «Pendiente · primero la cata».
+4. **Datos:**
+   - El proceso aparece fijo, con un candado: «Proceso: Honey rojo · definido al registrar el lote».
+   - Elige «Sigue en curso» o «Ya terminó».
+   - Escribe la fecha de inicio (se sugiere el fin de la etapa anterior). Si eligió «Ya terminó», escribe también la fecha de fin.
+   - Llena los campos:
+     - **Lavado:** horas de fermentación, tipo de tanque, número de lavadas, % de flotes retirados y pergamino húmedo (opcional).
+     - **Honey:** tipo (amarillo, rojo o negro), % de mucílago conservado y pergamino húmedo (opcional).
+     - **Natural:** días de secado en cereza y método (camas africanas, marquesina o patio).
+     - **Secado:** método (marquesina, patio o secador mecánico), días (de 1 a 60), humedad final y kg de pergamino seco.
+5. **Confirmar:** ve un resumen y un solo botón, «Guardar en curso» o «Completar etapa», según lo que eligió.
+6. El sistema valida con la lista blanca de **esa etapa y ese proceso**, arma el subdocumento y lo escribe con `$set` en un `update_one` cuyo filtro lleva la condición completa. También actualiza `actualizado_en`.
+7. **Al completar el secado,** el lote pasa a `listo_para_cata` **en la misma escritura**.
+8. Lleva al detalle del lote, con la línea de trazabilidad actualizada.
 
-**Flujo alternativo:** A1, guardar en curso varias veces (por ejemplo, el secado en el día 15 con humedad de 13,4 %).
+*Por qué la elección va en «Datos» y no en «Confirmar»:* la fecha de fin solo existe si la etapa terminó. Elegir antes de llenar los datos permite mostrar ese campo y marcar todo como obligatorio en el mismo paso.
+
+*Por qué una lista blanca por proceso:* es el esquema flexible de MongoDB visto desde el backend. Un lote lavado no puede recibir `tipo_honey`. El `oneOf` del validador repite la regla como segunda defensa.
+
+*Por qué completar el secado cambia el estado en la misma escritura:* así nunca existe un instante con el secado completo y el lote todavía «en proceso».
+
+**Flujos alternativos**
+- **A1. Guardar en curso varias veces.** Por ejemplo, el secado en el día 15 con humedad de 13,4 %. Mientras la etapa está en curso, los campos propios son opcionales y la humedad puede ir de 0 a 100. Cada guardado reemplaza el subdocumento completo, y el asistente precarga lo ya guardado. *Por qué:* el productor registra lo que sabe a medida que avanza, sin esperar a que la etapa termine.
+- **A2. Completar sin pasar por «en curso».** Si la etapa ya terminó cuando la registra, la completa de una vez.
+- **A3. Llegar desde el detalle.** Con `?lote=<id>`, el lote llega elegido y el asistente abre el paso «Etapa». Si ese lote ya no tiene etapas por registrar (o no es suyo), avisa y deja elegir otro de la lista.
+- **A4. Sin lotes en proceso.** El primer paso muestra «No tienes lotes con etapas por registrar», con enlaces a «Mis lotes» y «Registrar lote».
 
 **Flujos excepcionales**
-- **E1. Orden incorrecto.** Si no se completó la etapa anterior, responde 409, por ejemplo con «Primero completa el beneficio». El `update_one` exige la etapa anterior en su filtro, y el validador lo respalda con `dependencies`.
-- **E2. Humedad fuera de 10 a 12 % al completar el secado.** Responde 400: el pergamino todavía no está seco.
-- **E3. Lote ajeno.** Responde 404, sin revelar que existe.
-- **E4. Etapa ya completada.** No vuelve a `en_curso` (409).
+- **E1. Orden incorrecto.** Por ejemplo, el secado sin el beneficio completado. Responde **409** con «Primero completa el beneficio.» y no escribe nada. El validador lo respalda con `dependencies`.
+- **E2. Etapa completada o lote fuera de proceso.** Responde **409**:
+  - si la etapa ya está completada: «Esta etapa ya está completada y no se puede cambiar.»;
+  - si el lote está `listo_para_cata` o más adelante: «El lote ya no está en proceso: sus etapas ya no se pueden cambiar.».
+
+  *Por qué:* una etapa completada es un registro de trazabilidad. Una corrección excepcional se hace por Compass con `bitacora_admin`, como el borrado de un lote con cata (`modelo_de_datos.md`, sección 5.3).
+- **E3. Fechas inválidas.** Responden **400** con el error en el campo:
+  - fecha futura según la hora de Colombia, o que no existe;
+  - fecha de fin anterior a la de inicio;
+  - fecha de fin al guardar en curso («La fecha de fin solo va al completar la etapa.»);
+  - falta la fecha de fin al completar;
+  - inicio anterior al fin de la etapa anterior («Debe ser igual o posterior al fin de la cosecha (17 nov 2026).»).
+
+  *Por qué:* la línea de trazabilidad debe ser cronológica. La condición del orden también va en el filtro (`fecha_fin` de la etapa anterior `$lte` el nuevo inicio).
+- **E4. Humedad fuera de 10 a 12 % al completar el secado.** Responde **400**: el pergamino todavía no está seco. En curso sí se acepta.
+- **E5. Kilos incoherentes.** Responden **400** si:
+  - el pergamino húmedo supera los kg de cereza;
+  - el pergamino seco supera al húmedo o, si no hay húmedo, a la cereza.
+
+  Se revisa también en curso, siempre que el dato venga. *Por qué no va en el filtro:* los valores con los que se compara no pueden cambiar entre la lectura y la escritura (la cosecha no se edita y el secado exige el beneficio completado).
+- **E6. Datos inválidos.** Responden **400** con el error en cada campo:
+  - un campo de otro proceso o de otra etapa («Campo no permitido.»);
+  - completar sin un campo obligatorio («Este campo es obligatorio.»);
+  - un valor fuera de rango, de otro tipo o con más de 2 decimales;
+  - campos que pone el backend (`estado`, `productor_id`, `proceso`, `etapas`, `actualizado_en`);
+  - claves con `$` o `.`.
+- **E7. Lote ajeno o inexistente.** Responde **404** con el mismo cuerpo («No se encontró el lote.»), sin revelar que existe. El nombre de etapa `cosecha`, `venta` o cualquier otro también da 404.
+- **E8. Lectura desactualizada o peticiones simultáneas.** Si el lote cambió entre la lectura previa y la escritura (otra pestaña, dos clics), el filtro ya no coincide y no se escribe nada. Una segunda lectura solo elige la respuesta: 404 o 409 con el motivo. Con cinco «Completar» simultáneos, exactamente uno gana. El asistente muestra el aviso y vuelve a cargar los lotes.
+- **E9. Rol no autorizado.** El administrador y el catador reciben 403, tanto en la API como en la página `/etapas/registrar`. Sin sesión, la API responde 401 y la página lleva al inicio de sesión.
 
 ## 8. Registrar la cata *(por construir)*
 

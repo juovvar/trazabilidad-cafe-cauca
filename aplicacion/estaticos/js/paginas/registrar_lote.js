@@ -5,7 +5,7 @@
 
 import { irA, pedir } from "../api.js";
 import { crearAsistente } from "../asistente.js";
-import { buscar, crear, icono, mostrar, ocultar, ponerTexto } from "../dom.js";
+import { buscar, crear, mostrar, ocultar, ponerTexto } from "../dom.js";
 import {
   DESCRIPCIONES_PROCESO,
   ETIQUETAS_PROCESO,
@@ -23,6 +23,7 @@ import {
   mostrarErroresCampos,
   textoDeError,
 } from "../formularios.js";
+import { elegido as elegidoEn, opcion } from "../opciones.js";
 
 const PASO_CONFIRMAR = 3;
 const MAXIMO_KG = 100000;
@@ -43,32 +44,11 @@ const campos = {
 };
 
 let fincas = [];
+
+const elegido = (nombre) => elegidoEn(formulario, nombre);
 let guardando = false;
 
 // ---------- Opciones tipo tarjeta ----------
-
-function opcion(nombre, valor, titulo, detalle, nombreIcono) {
-  const entrada = crear("input", { atributos: { type: "radio", name: nombre, value: valor } });
-  entrada.addEventListener("change", () => ocultar(buscar(`#error-${nombre}`)));
-  const texto = crear(
-    "span",
-    { clase: "opcion__texto" },
-    crear("span", { clase: "opcion__titulo", texto: titulo }),
-    ...(detalle ? [crear("span", { clase: "opcion__det", texto: detalle })] : []),
-  );
-  return crear(
-    "label",
-    { clase: "opcion" },
-    entrada,
-    ...(nombreIcono ? [icono(nombreIcono)] : []),
-    texto,
-    icono("chulo", "icono opcion__ok"),
-  );
-}
-
-function elegido(nombre) {
-  return formulario.querySelector(`input[name="${nombre}"]:checked`)?.value ?? "";
-}
 
 function detalleFinca(finca) {
   return `vereda ${finca.vereda} · ${finca.municipio} · ${formatearNumero(finca.altura_msnm)} msnm`;

@@ -63,6 +63,15 @@ export function hoyColombia() {
     .format(new Date());
 }
 
+/** Fecha ISO (UTC) → «AAAA-MM-DD» del día de Colombia (para precargar un input date). */
+export function diaColombia(iso) {
+  if (!iso) return "";
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(fecha);
+}
+
 /** «AAAA-MM-DD» → «18 nov 2026», sin pasar por zonas horarias. */
 export function formatearDia(texto) {
   const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? "");
@@ -138,6 +147,18 @@ export const ETIQUETAS_METODO_SECADO = {
   secador_mecanico: "Secador mecánico",
   camas_africanas: "Camas africanas",
 };
+
+// Descripciones de las opciones de «Registrar etapa» (capturas 12, 16 y 18).
+export const DESCRIPCIONES_METODO_SECADO = {
+  camas_africanas: "Elevadas, con buena ventilación",
+  marquesina: "Techo plástico, protege de la lluvia",
+  patio: "Sobre piso de cemento",
+  secador_mecanico: "Con calor controlado",
+};
+
+export const ETIQUETAS_TIPO_HONEY = { amarillo: "Amarillo", rojo: "Rojo", negro: "Negro" };
+
+export const DESCRIPCIONES_TIPO_HONEY = { amarillo: "Poco mucílago", rojo: "Mucílago medio", negro: "Casi todo" };
 
 /** «Honey rojo», «Lavado». */
 export function formatearProceso(proceso, tipoHoney) {

@@ -122,6 +122,14 @@ def detalle_lote(lote_id):
     )
 
 
+@bp.get("/etapas/registrar")
+@requiere_rol(ROL_PRODUCTOR)
+def registrar_etapa():
+    # ?lote=<id> (desde el detalle) lo lee el JS; si el lote no está entre los
+    # disponibles, el asistente lo avisa y se queda en el primer paso.
+    return render_template("registrar_etapa.html")
+
+
 @bp.get("/buscar")
 @requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 def buscar():

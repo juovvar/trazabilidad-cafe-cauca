@@ -1,0 +1,177 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{#
+  Registrar etapa (capturas 12 a 18). Solo el productor dueño del lote.
+  Asistente de 4 pasos: Lote, Etapa, Datos y Confirmar. Los lotes, las etapas
+  y las opciones las arma paginas/registrar_etapa.js. Los campos de cada
+  proceso y del secado están todos aquí; el JS muestra solo los que tocan.
+  Con ?lote=<id> (botón del detalle) el lote llega ya elegido.
+#}
+
+{% block titulo %}Registrar etapa{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/registrar_etapa.js') }}"></script>
+{% endblock %}
+
+{% macro numero(id, rotulo, unidad, maximo, ayuda=None, modo="decimal") -%}
+<div class="campo">
+  <label class="campo__label" for="{{ id }}">{{ rotulo }}</label>
+  {% set entrada -%}
+    <input class="input input--mono" id="{{ id }}" name="{{ id }}" type="text" inputmode="{{ modo }}" maxlength="{{ maximo }}" autocomplete="off" aria-describedby="{% if ayuda %}ayuda-{{ id }} {% endif %}error-{{ id }}">
+  {%- endset %}
+  {% if unidad %}
+  <div class="grupo">{{ entrada }}<span class="grupo__u" aria-hidden="true">{{ unidad }}</span></div>
+  {% else %}
+  {{ entrada }}
+  {% endif %}
+  {% if ayuda %}<p class="campo__ayuda" id="ayuda-{{ id }}">{{ ayuda }}</p>{% endif %}
+  {{ error_campo(id) }}
+</div>
+{%- endmacro %}
+
+{% macro grupo_radios(id, rotulo, clase="opciones") -%}
+<fieldset class="fieldset" id="{{ id }}" aria-describedby="error-{{ id }}">
+  <legend class="campo__label">{{ rotulo }}</legend>
+  <div class="{{ clase }}" id="opciones-{{ id }}"></div>
+  {{ error_campo(id) }}
+</fieldset>
+{%- endmacro %}
+
+{% block contenido %}
+<div class="contenedor contenedor--form" id="asistente-etapa">
+  <div class="pila pila--2">
+    <nav class="migas" aria-label="Ruta">
+      <a href="{{ url_for('paginas.lotes') }}">Mis lotes</a><span aria-hidden="true">/</span><span aria-current="page">Registrar etapa</span>
+    </nav>
+    <h1 class="titulo">Registrar etapa</h1>
+  </div>
+
+  <div class="pasos">
+    <p class="pasos__texto"><span>Paso <strong data-paso-numero>1</strong> de <strong>4</strong></span><strong data-paso-nombre>Lote</strong></p>
+    <ol class="pasos__barra" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
+    <div class="pasos__nombres" aria-hidden="true"><span>Lote</span><span>Etapa</span><span>Datos</span><span>Confirmar</span></div>
+  </div>
+
+  {{ alerta("alerta-form") }}
+
+  <form class="pila pila--6" id="form-etapa" novalidate>
+    {# ---------- 1. Lote ---------- #}
+    <section class="pila pila--6" data-paso data-nombre="Lote" aria-labelledby="titulo-paso-lote">
+      <h2 class="texto-lg" id="titulo-paso-lote" tabindex="-1" data-titulo-paso>¿A qué lote le agregas una etapa?</h2>
+      <p class="sec" id="cargando-lotes">Cargando tus lotes…</p>
+      <fieldset class="fieldset" id="lote_id" aria-describedby="error-lote_id" hidden>
+        <legend class="oculto">Lote</legend>
+        <div class="opciones" id="opciones-lote"></div>
+        {{ error_campo("lote_id") }}
+      </fieldset>
+      <div class="vacio" id="sin-lotes" hidden>
+        {{ icono("lotes", "vacio__icono") }}
+        <p class="texto-lg fuerte">No tienes lotes con etapas por registrar</p>
+        <p class="sec">Aquí aparecen los lotes en proceso. Los que ya están listos para cata no tienen beneficio ni secado pendientes.</p>
+        <div class="fila">
+          <a class="btn btn--secundario" href="{{ url_for('paginas.lotes') }}">Ver mis lotes</a>
+          <a class="btn btn--principal" href="{{ url_for('paginas.registrar_lote') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar lote</span></a>
+        </div>
+      </div>
+    </section>
+
+    {# ---------- 2. Etapa ---------- #}
+    <section class="pila pila--6" data-paso data-nombre="Etapa" aria-labelledby="titulo-paso-etapa" hidden>
+      <p class="contexto" data-contexto></p>
+      <h2 class="texto-lg" id="titulo-paso-etapa" tabindex="-1" data-titulo-paso>¿Qué etapa vas a registrar?</h2>
+      <fieldset class="fieldset" id="etapa" aria-describedby="error-etapa">
+        <legend class="oculto">Etapa</legend>
+        <div class="opciones" id="opciones-etapa"></div>
+        {{ error_campo("etapa") }}
+      </fieldset>
+    </section>
+
+    {# ---------- 3. Datos ---------- #}
+    <section class="pila pila--6" data-paso data-nombre="Datos" id="paso-datos" aria-labelledby="titulo-paso-datos" hidden>
+      <p class="contexto" data-contexto></p>
+      <p class="dato-fijo" id="proceso-fijo">{{ icono("candado") }}<span>Proceso: <strong id="proceso-fijo-nombre"></strong> · definido al registrar el lote</span></p>
+      <h2 class="texto-lg" id="titulo-paso-datos" tabindex="-1" data-titulo-paso>Datos</h2>
+
+      <fieldset class="fieldset" id="accion" aria-describedby="ayuda-accion error-accion">
+        <legend class="campo__label">¿Cómo queda la etapa?</legend>
+        <div class="opciones opciones--2" id="opciones-accion"></div>
+        <p class="campo__ayuda" id="ayuda-accion">Una etapa completada ya no se puede cambiar.</p>
+        {{ error_campo("accion") }}
+      </fieldset>
+
+      <div class="rejilla-2">
+        <div class="campo">
+          <label class="campo__label" for="fecha_inicio">Fecha de inicio</label>
+          <input class="input input--mono" id="fecha_inicio" name="fecha_inicio" type="date" required aria-describedby="ayuda-fecha-inicio error-fecha_inicio">
+          <p class="campo__ayuda" id="ayuda-fecha-inicio"></p>
+          {{ error_campo("fecha_inicio") }}
+        </div>
+        <div class="campo" id="campo-fecha-fin" hidden>
+          <label class="campo__label" for="fecha_fin">Fecha de fin</label>
+          <input class="input input--mono" id="fecha_fin" name="fecha_fin" type="date" aria-describedby="error-fecha_fin">
+          {{ error_campo("fecha_fin") }}
+        </div>
+      </div>
+
+      <div class="pila pila--6" data-grupo="lavado" hidden>
+        {{ numero("horas_fermentacion", "Horas de fermentación", "h", 3, "De 1 a 120.", "numeric") }}
+        <div class="campo">
+          <label class="campo__label" for="tipo_tanque">Tipo de tanque</label>
+          <select class="select" id="tipo_tanque" name="tipo_tanque" aria-describedby="error-tipo_tanque">
+            <option value="">Elige el tanque</option>
+            <option value="baldosa">Baldosa</option>
+            <option value="plastico">Plástico</option>
+            <option value="acero_inoxidable">Acero inoxidable</option>
+          </select>
+          {{ error_campo("tipo_tanque") }}
+        </div>
+        <div class="rejilla-2">
+          {{ numero("numero_lavadas", "Lavadas", "", 2, None, "numeric") }}
+          {{ numero("porcentaje_flotes", "Flotes retirados", "%", 6) }}
+        </div>
+      </div>
+
+      <div class="pila pila--6" data-grupo="honey" hidden>
+        {{ grupo_radios("tipo_honey", "Tipo de honey", "opciones opciones--3") }}
+        {{ numero("porcentaje_mucilago", "Mucílago conservado", "%", 6, "Guía: amarillo hasta 50 %, rojo de 50 a 80 %, negro más de 80 %.") }}
+      </div>
+
+      <div class="pila pila--6" data-grupo="natural" hidden>
+        {{ numero("dias_secado_cereza", "Días de secado en cereza", "días", 2, "De 1 a 60.", "numeric") }}
+        {{ grupo_radios("metodo_secado_cereza", "Método") }}
+      </div>
+
+      <div class="pila pila--6" data-grupo="humedo" hidden>
+        {{ numero("kg_pergamino_humedo", "Pergamino húmedo (opcional)", "kg", 9, "Pésalo al terminar el beneficio. No puede pasar de los kg de cereza.") }}
+      </div>
+
+      <div class="pila pila--6" data-grupo="secado" hidden>
+        {{ grupo_radios("metodo", "Método") }}
+        {{ numero("dias", "Días de secado", "días", 2, "De 1 a 60.", "numeric") }}
+        {{ numero("humedad_final", "Humedad final", "%", 6, "Pergamino seco: entre 10 y 12 %. En curso puedes guardar la humedad que lleva.") }}
+        {{ numero("kg_pergamino_seco", "Pergamino seco", "kg", 9, "Son los kilos disponibles para vender.") }}
+      </div>
+    </section>
+
+    {# ---------- 4. Confirmar ---------- #}
+    <section class="pila pila--6" data-paso data-nombre="Confirmar" aria-labelledby="titulo-paso-confirmar" hidden>
+      <h2 class="texto-lg" id="titulo-paso-confirmar" tabindex="-1" data-titulo-paso>Revisa y guarda</h2>
+      <div class="sello">
+        <p class="sello__rotulo">LOTE · ETAPA QUE REGISTRAS</p>
+        <p class="sello__codigo" id="confirmar-codigo"></p>
+        <p class="sello__lugar" id="confirmar-lugar"></p>
+        <dl class="datos" id="resumen-etapa"></dl>
+      </div>
+      <p class="campo__ayuda" id="aviso-completar" hidden>Al completarla, la etapa ya no se puede cambiar.</p>
+      <button class="btn btn--texto a-inicio" id="boton-cambiar" type="button">{{ icono("editar", "icono icono--sm") }}<span>Cambiar algún dato</span></button>
+    </section>
+
+    <div class="form-acciones">
+      <a class="btn btn--secundario" id="boton-cancelar" href="{{ url_for('paginas.lotes') }}">Cancelar</a>
+      <button class="btn btn--secundario" id="boton-atras" type="button" hidden>{{ icono("flecha-izq", "icono icono--sm") }}<span>Atrás</span></button>
+      <button class="btn btn--principal" id="boton-siguiente" type="submit" disabled><span data-texto>Siguiente</span><span class="fila" data-icono-siguiente>{{ icono("flecha-der", "icono icono--sm") }}</span><span class="fila" data-icono-guardar hidden>{{ icono("chulo", "icono icono--sm") }}</span></button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -28,8 +28,6 @@ class Seccion:
 
 # endpoint (dentro del blueprint «paginas») → sección provisional
 SECCIONES_PROXIMAS = {
-    # Las etapas las registra solo el productor dueño (paso 4d).
-    "registrar_etapa": Seccion("/etapas/registrar", "Registrar etapa", (ROL_PRODUCTOR,)),
     "catas": Seccion("/catas", "Catas", (ROL_ADMINISTRADOR,)),
     "catas_pendientes": Seccion("/catas/pendientes", "Catas pendientes", (ROL_CATADOR,)),
     "catas_realizadas": Seccion("/catas/realizadas", "Catas realizadas", (ROL_CATADOR,)),

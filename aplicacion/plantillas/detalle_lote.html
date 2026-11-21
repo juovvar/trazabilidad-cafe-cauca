@@ -2,8 +2,9 @@
 {% from "_macros.html" import icono, alerta %}
 {#
   Detalle del lote (capturas 01 y 02): sello con el origen, línea de
-  trazabilidad y, si existe, la cata. El productor dueño puede eliminarlo
-  mientras no tenga cata ni venta; el administrador solo lo consulta.
+  trazabilidad y, si existe, la cata. El productor dueño puede registrar la
+  etapa que sigue (beneficio o secado) y eliminarlo mientras no tenga cata ni
+  venta; el administrador solo lo consulta.
   Los datos los trae paginas/detalle_lote.js.
 #}
 
@@ -20,7 +21,10 @@
       <a href="{{ url_for('paginas.lotes') }}">{% if es_administrador %}Lotes{% else %}Mis lotes{% endif %}</a><span aria-hidden="true">/</span><span class="mono" aria-current="page" id="migas-codigo">Lote</span>
     </nav>
     {% if not es_administrador %}
-    <button class="btn btn--peligro" id="boton-eliminar" type="button" hidden>{{ icono("basura", "icono icono--sm") }}<span>Eliminar lote</span></button>
+    <div class="fila">
+      <button class="btn btn--peligro" id="boton-eliminar" type="button" hidden>{{ icono("basura", "icono icono--sm") }}<span>Eliminar lote</span></button>
+      <a class="btn btn--principal" id="boton-registrar-etapa" href="{{ url_for('paginas.registrar_etapa', lote=lote_id) }}" hidden>{{ icono("registrar-etapa", "icono icono--sm") }}<span>Registrar etapa</span></a>
+    </div>
     {% endif %}
   </div>
 

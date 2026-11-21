@@ -1,18 +1,20 @@
 """API de lotes.
 
-- Productor: lista, consulta, registra y elimina solo sus lotes.
+- Productor: lista, consulta, registra y elimina solo sus lotes, y registra
+  sus etapas Beneficio y Secado.
 - Administrador: solo consulta (todos, con filtros).
 - Catador: sin acceso (403). Su búsqueda llegará con la cata a ciegas.
 """
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_PRODUCTOR
+from aplicacion.catalogos import ACCION_COMPLETAR, ETAPAS_REGISTRABLES, ROL_ADMINISTRADOR, ROL_PRODUCTOR
 from aplicacion.extensiones import obtener_bd
 from aplicacion.seguridad.decoradores import requiere_rol
 from aplicacion.seguridad.limites import limite_escritura
 from aplicacion.seguridad.validacion import a_object_id, leer_json
-from aplicacion.servicios import lotes
+from aplicacion.servicios import etapas, lotes
+from aplicacion.utilidades.errores import ErrorApi
 
 bp = Blueprint("lotes", __name__, url_prefix="/api/lotes")
 
@@ -57,3 +59,18 @@ def eliminar(lote_id):
     lotes.eliminar(obtener_bd(), g.usuario, lote_id)
     _registrar("eliminó", lote_id)
     return "", 204
+
+
+@bp.put("/<lote_id>/etapas/<etapa>")
+@limite_escritura
+@requiere_rol(ROL_PRODUCTOR)
+def registrar_etapa(lote_id, etapa):
+    """Guarda en curso o completa el beneficio o el secado. Otro nombre de etapa: 404."""
+    lote_id = a_object_id(lote_id)
+    if etapa not in ETAPAS_REGISTRABLES:
+        raise ErrorApi(404)
+    datos = leer_json()
+    lote = etapas.registrar(obtener_bd(), g.usuario, lote_id, etapa, datos)
+    accion = "completó" if datos.get("accion") == ACCION_COMPLETAR else "guardó en curso"
+    _registrar(f"{accion} el {etapa} en", lote_id, lote["codigo"])
+    return jsonify(lote=lote)

@@ -486,6 +486,7 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **Orden de las etapas** | Cada cambio de etapa es un `update_one` atómico cuyo filtro exige la etapa anterior completada (sección 5.1). Si `matched_count == 0`, se responde 409 con «Primero completa el beneficio». | `dependencies` en `etapas`: `beneficio` exige `cosecha`, `secado` exige `beneficio` y `venta` exige `secado`. |
 | **La cata va antes de la venta** | El filtro para iniciar la venta exige `estado: "catado"`. | No se valida. |
 | **kg vendidos ≤ kg disponibles** | Se valida al recibir el formulario y se repite en el filtro del `update_one`: `"etapas.secado.kg_pergamino_seco": {"$gte": kg}`. | `$expr` junto al `$jsonSchema`: si existe `venta.kg_vendidos`, debe ser ≤ `secado.kg_pergamino_seco`. |
+| **Coherencia de kilos** | `kg_pergamino_humedo` ≤ `cosecha.kg_cereza`, y `kg_pergamino_seco` ≤ `kg_pergamino_humedo` si existe; si no (natural, o lavado y honey sin el dato), ≤ `kg_cereza`. Se usa ≤ y no <: rechaza lo absurdo sin inventar rendimientos. Se revisa siempre que el dato llegue, también en curso, y responde 400 con el error en el campo. **No va en el filtro:** los valores con los que se compara no cambian entre la lectura y la escritura (no hay «Editar lote» y el secado exige el beneficio completado). | No se valida: es una regla de rendimiento que una corrección legítima por Compass podría necesitar saltar. |
 | **Total de la venta** | `round(kg × precio)`. Nunca se acepta del cliente. | Entero ≥ 0. |
 | **Escala SCA** | Número entre 0 y 100, redondeado con `round(x, 2)`. Se rechazan valores con más de 2 decimales. La clasificación se calcula en el servidor. | `minimum: 0`, `maximum: 100` y `enum` en `clasificacion`. No se usa `multipleOf: 0.01`, porque con decimales binarios falla en valores válidos como 84,57. |
 | **Humedad final del secado** | En curso, de 0 a 100. Para completarlo, de 10 a 12: si el pergamino no está en ese rango, el secado no ha terminado. | La rama `completada` del secado exige de 10 a 12. |
@@ -499,7 +500,7 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **La finca solo la edita su dueño, y `productor_id` no cambia** | `update_one({_id, productor_id de la sesión}, {"$set": campos de la lista blanca})`, nunca `replace_one`. Si `matched_count == 0`, se responde 404, exista o no la finca. `productor_id` y `creado_en` no están en la lista blanca: si llegan en el cuerpo, se responde 400. | No se valida (requiere comparar con la versión anterior del documento). |
 | **Editar una finca no cambia sus lotes** | Ninguna ruta copia los cambios de la finca a `lotes.origen` (sección 3.4). | No aplica. |
 | **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404, con el mismo cuerpo exista o no la finca. | No se valida (requiere comparar dos colecciones). |
-| **Fechas de las etapas** | `AAAA-MM-DD`, guardadas a las 05:00 UTC. Ninguna puede ser futura (hora de Colombia), `fecha_fin` ≥ `fecha_inicio`, y `fecha_fin` solo llega al completar la etapa. Desde el paso 4d, el `fecha_inicio` de cada etapa debe ser ≥ el `fecha_fin` de la anterior, condición que también va en el filtro del `update_one`. | No se valida (requiere comparar campos y la hora actual). |
+| **Fechas de las etapas** | `AAAA-MM-DD`, guardadas a las 05:00 UTC. Ninguna puede ser futura (hora de Colombia), `fecha_fin` ≥ `fecha_inicio`, y `fecha_fin` solo llega al completar la etapa (en «guardar en curso» responde 400). El `fecha_inicio` de cada etapa debe ser ≥ el `fecha_fin` de la anterior: se revisa con la lectura previa (400 con el error en el campo) y se repite en el filtro del `update_one` (sección 5.1). | No se valida (requiere comparar campos y la hora actual). |
 | **Kilos y porcentajes con hasta 2 decimales** | Igual que las hectáreas: se rechaza (400) un valor con más de 2 decimales y se guarda como `double`. | Rangos `minimum`/`maximum`, sin `multipleOf`. |
 
 ### 5.1 Transiciones del lote
@@ -507,22 +508,26 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | Acción | Condición en el filtro del `update_one` | Qué escribe | Estado del lote |
 |---|---|---|---|
 | Registrar lote | No aplica (es un `insert_one`). | Lote con `cosecha` completada. | `en_proceso` |
-| Iniciar o completar el beneficio | `etapas.cosecha.estado: "completada"` y beneficio inexistente o en curso. | `etapas.beneficio` | `en_proceso` |
-| Iniciar o completar el secado | `etapas.beneficio.estado: "completada"` y secado inexistente o en curso. | `etapas.secado` | `en_proceso`, o `listo_para_cata` al completarlo. |
+| Guardar en curso o completar el beneficio | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.cosecha.estado: "completada"`, `etapas.cosecha.fecha_fin` ≤ inicio y beneficio inexistente o en curso. | `etapas.beneficio` | `en_proceso` |
+| Guardar en curso o completar el secado | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.beneficio.estado: "completada"`, `etapas.beneficio.fecha_fin` ≤ inicio y secado inexistente o en curso. | `etapas.secado` | `en_proceso`, o `listo_para_cata` al completarlo (misma escritura). |
 | Registrar la cata | `estado: "listo_para_cata"` y `cata` inexistente. | `cata` | `catado` |
 | Iniciar la venta | `estado: "catado"` y `kg_pergamino_seco ≥ kg`. | `etapas.venta` en curso | `en_venta` |
 | Completar la venta | `estado` en `catado` o `en_venta` y `kg_pergamino_seco ≥ kg`. | `etapas.venta` completada | `vendido` |
 
 Cada transición actualiza también `actualizado_en`. Una etapa completada ya no vuelve a `en_curso`.
 
-Ejemplo, completar el secado:
+Guardar y completar usan **el mismo filtro**; lo que cambia es el `$set`. Ejemplo, completar el secado (`aplicacion/servicios/etapas.py`):
 
 ```python
+inicio = a_fecha_utc(fecha_inicio)                          # 05:00Z del día de Colombia
 resultado = db.lotes.update_one(
     {
         "_id": lote_id,
         "productor_id": productor_id,                       # siempre el de la sesión
+        "proceso": proceso,                                 # el de la lectura previa
+        "estado": "en_proceso",                             # descarta listo_para_cata, catado...
         "etapas.beneficio.estado": "completada",
+        "etapas.beneficio.fecha_fin": {"$lte": inicio},     # orden de las fechas
         "$or": [
             {"etapas.secado": {"$exists": False}},
             {"etapas.secado.estado": "en_curso"},
@@ -530,15 +535,27 @@ resultado = db.lotes.update_one(
     },
     {"$set": {
         "etapas.secado": secado_validado,                   # dict armado con la lista blanca
-        "estado": "listo_para_cata",
+        "estado": "listo_para_cata",                        # solo al completar el secado
         "actualizado_en": ahora,
     }},
 )
 if resultado.matched_count == 0:
-    ...  # 404 si no existe o es ajeno; 409 si no le toca esta etapa
+    ...  # segunda lectura {_id, productor_id}: 404 si no existe o es ajeno; 409 con el motivo
 ```
 
-**Consecuencia para las pantallas:** «Registrar etapa» necesita una forma de elegir entre «Guardar en curso» y «Completar etapa». Se resuelve en el paso 4, «Confirmar».
+Para el beneficio, el filtro es el mismo con `cosecha` en lugar de `beneficio` y `beneficio` en lugar de `secado`, y el `$set` no cambia `estado`.
+
+**Antes del `update_one`** hay una lectura previa `{_id, productor_id}`. Sirve para dos cosas: saber el `proceso` (qué lista blanca aplicar) y dar errores 400 por campo (fechas y kilos). **No decide la transición:** si el lote cambió entre la lectura y la escritura, el filtro ya no coincide y no se escribe nada (409).
+
+Volver a guardar una etapa en curso **reemplaza el subdocumento completo**. Por eso el asistente precarga lo ya guardado.
+
+**Mensajes del 409**, elegidos con la segunda lectura, en este orden:
+- «El lote ya no está en proceso: sus etapas ya no se pueden cambiar.»
+- «Esta etapa ya está completada y no se puede cambiar.»
+- «Primero completa la cosecha.» o «Primero completa el beneficio.»
+- «La etapa anterior cambió. Recarga e inténtalo otra vez.» (la fecha de fin de la etapa anterior cambió entre la lectura y la escritura)
+
+**Consecuencia para las pantallas:** «Registrar etapa» elige entre «Sigue en curso» y «Ya terminó» en el paso «Datos», porque la fecha de fin solo aparece al completar. «Confirmar» muestra solo el botón que corresponde: «Guardar en curso» o «Completar etapa». El detalle del lote envía `etapa_registrable` (`"beneficio"`, `"secado"` o `null`; distinto de `null` solo para el dueño con el lote `en_proceso`) para mostrar el botón «Registrar etapa».
 
 ### 5.2 Generación del código del lote
 

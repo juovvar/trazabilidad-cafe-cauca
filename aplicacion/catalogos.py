@@ -79,6 +79,14 @@ ETAPA_EN_CURSO = "en_curso"
 ETAPA_COMPLETADA = "completada"
 ESTADOS_ETAPA = (ETAPA_EN_CURSO, ETAPA_COMPLETADA)
 
+# Etapas que se registran con «Registrar etapa» (paso 4d). La cosecha nace con
+# el lote y la venta llega después de la cata.
+ETAPAS_REGISTRABLES = ("beneficio", "secado")
+# «Guardar en curso» (datos parciales) o «Completar etapa» (todos los datos).
+ACCION_GUARDAR = "guardar"
+ACCION_COMPLETAR = "completar"
+ACCIONES_ETAPA = (ACCION_GUARDAR, ACCION_COMPLETAR)
+
 METODOS_SECADO = ("marquesina", "patio", "secador_mecanico")
 METODOS_SECADO_CEREZA = ("camas_africanas", "marquesina", "patio")
 TIPOS_TANQUE = ("baldosa", "plastico", "acero_inoxidable")

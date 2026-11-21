@@ -2,6 +2,7 @@
 // y la cata si ya existe. Todo se pinta con createElement y textContent.
 // El botón «Eliminar lote» solo aparece si la API dice se_puede_eliminar
 // (productor dueño, sin cata ni venta); la API vuelve a exigirlo al borrar.
+// «Registrar etapa» aparece si hay etapa_registrable (dueño, lote en proceso).
 
 import { irA, pedir } from "../api.js";
 import { confirmar } from "../dialogos.js";
@@ -30,6 +31,7 @@ const pagina = buscar("#pagina-lote");
 const loteId = pagina.dataset.loteId;
 const alertaLote = buscar("#alerta-lote");
 const botonEliminar = document.getElementById("boton-eliminar");
+const botonRegistrarEtapa = document.getElementById("boton-registrar-etapa");
 
 let codigoLote = "";
 
@@ -61,7 +63,8 @@ function datosDeEtapa(nombre, etapa, lote) {
   } else if (nombre === "secado") {
     agregar("Método", etapa.metodo, (m) => ETIQUETAS_METODO_SECADO[m] ?? m, false);
     agregar("Días de secado", etapa.dias);
-    agregar("Humedad final", etapa.humedad_final, porcentaje);
+    // En curso es la humedad que lleva; «final» solo cuando terminó.
+    agregar(etapa.estado === "completada" ? "Humedad final" : "Humedad", etapa.humedad_final, porcentaje);
     agregar("Pergamino seco", etapa.kg_pergamino_seco, kilos);
   } else if (nombre === "venta") {
     agregar("Comprador", etapa.comprador, null, false);
@@ -245,6 +248,7 @@ async function cargar() {
     mostrar(buscar("#sello-lote"));
     mostrar(buscar("#seccion-traza"));
     if (botonEliminar && lote.se_puede_eliminar) mostrar(botonEliminar);
+    if (botonRegistrarEtapa && lote.etapa_registrable) mostrar(botonRegistrarEtapa);
   } catch (error) {
     if (error.estado === 401) return;
     ocultar(buscar("#cargando-lote"));

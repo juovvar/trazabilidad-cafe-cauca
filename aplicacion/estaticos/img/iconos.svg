@@ -224,4 +224,20 @@
     <path d="m16.5 6.5 2.5 2.5"/>
     <path d="m14 9 2 2"/>
   </symbol>
+
+  <!-- Tipo de honey: un vaso con más o menos mucílago (captura 16). Colores fijos: van en .nivel, no en .icono -->
+  <symbol id="honey-amarillo" viewBox="0 0 32 32">
+    <rect x="2" y="2" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5"/>
+    <rect x="5" y="20" width="22" height="7" fill="currentColor"/>
+  </symbol>
+
+  <symbol id="honey-rojo" viewBox="0 0 32 32">
+    <rect x="2" y="2" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5"/>
+    <rect x="5" y="12" width="22" height="15" fill="currentColor"/>
+  </symbol>
+
+  <symbol id="honey-negro" viewBox="0 0 32 32">
+    <rect x="2" y="2" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5"/>
+    <rect x="5" y="5" width="22" height="22" fill="currentColor"/>
+  </symbol>
 </svg>

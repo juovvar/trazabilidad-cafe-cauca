@@ -6,7 +6,8 @@ en cada petición), nunca del cuerpo ni de la URL. Un lote ajeno responde igual
 que uno inexistente (404), para no revelar qué lotes existen.
 
 El administrador solo los consulta: ve todos, con filtros, pero no registra,
-no registra etapas y no elimina (flujos.md, caso 6).
+no registra etapas y no elimina (flujos.md, caso 6). Las etapas Beneficio y
+Secado se registran en `aplicacion/servicios/etapas.py`.
 
 `origen` es una copia de la finca y del productor en el momento de registrar
 el lote: editar la finca después no cambia los lotes ya registrados.
@@ -26,6 +27,7 @@ from aplicacion.catalogos import (
     ESTADO_EN_PROCESO,
     ESTADO_VENDIDO,
     ESTADOS_LOTE,
+    ETAPAS_REGISTRABLES,
     FILTRO_ACTIVOS,
     MUNICIPIOS_CAUCA,
     PROCESOS,
@@ -121,6 +123,22 @@ def etapa_actual(lote):
     if ultima == "secado":
         return {"etapa": "venta", "estado": "pendiente"}
     return {"etapa": "venta", "estado": ETAPA_COMPLETADA}
+
+
+def etapa_registrable(lote):
+    """La etapa que el dueño puede registrar ahora: "beneficio", "secado" o None.
+
+    Solo con el lote en proceso: la primera de las registrables que no esté
+    completada (pendiente o en curso). Con el secado completado, el lote ya
+    espera la cata y no hay nada que registrar aquí.
+    """
+    if lote.get("estado") != ESTADO_EN_PROCESO:
+        return None
+    etapas = lote.get("etapas", {})
+    for nombre in ETAPAS_REGISTRABLES:
+        if etapas.get(nombre, {}).get("estado") != ETAPA_COMPLETADA:
+            return nombre
+    return None
 
 
 def etapas_completadas(lote):
@@ -256,15 +274,16 @@ def obtener(bd, usuario, lote_id):
 
     `se_puede_eliminar` solo es verdadero para el productor dueño (el único que
     llega hasta aquí con ese rol) y si el lote no tiene cata ni venta.
+    `etapa_registrable` es None para cualquiera que no sea el dueño.
     """
     lote = buscar(bd, usuario, lote_id)
     if lote is None:
         raise ErrorApi(404, MENSAJE_NO_ENCONTRADO)
     lote["etapa_actual"] = etapa_actual(lote)
     lote["etapas_completadas"] = etapas_completadas(lote)
-    lote["se_puede_eliminar"] = (
-        usuario["rol"] == ROL_PRODUCTOR and "cata" not in lote and "venta" not in lote["etapas"]
-    )
+    es_dueno = usuario["rol"] == ROL_PRODUCTOR
+    lote["se_puede_eliminar"] = es_dueno and "cata" not in lote and "venta" not in lote["etapas"]
+    lote["etapa_registrable"] = etapa_registrable(lote) if es_dueno else None
     return lote
 
 

@@ -31,3 +31,18 @@ def anio_colombia():
 def a_fecha_utc(dia):
     """Un día de Colombia (date) → su medianoche en UTC (las 05:00Z de ese día)."""
     return datetime(dia.year, dia.month, dia.day, tzinfo=ZONA_COLOMBIA).astimezone(timezone.utc)
+
+
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def a_dia_colombia(fecha):
+    """Una fecha guardada (datetime UTC, con o sin zona) → el día de Colombia (date)."""
+    if fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha.astimezone(ZONA_COLOMBIA).date()
+
+
+def formatear_dia(dia):
+    """date → «17 nov 2026», como lo muestran las pantallas."""
+    return f"{dia.day:02d} {MESES[dia.month - 1]} {dia.year}"

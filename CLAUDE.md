@@ -72,9 +72,15 @@
 - **Lotes:**
   - Solo el productor los registra, en sus fincas. `productor_id` sale de la sesión y `origen` se copia de la finca y del productor leídos de la base. Una finca o un lote ajenos responden igual que uno inexistente: 404.
   - La cosecha nace completada con el lote: fecha de inicio, fecha de fin opcional (si falta, igual al inicio), kg de cereza (> 0 y ≤ 100.000) y % de madura (0 a 100).
-  - Fechas `AAAA-MM-DD` guardadas a las 05:00Z (medianoche en Colombia), nunca futuras según la hora de Colombia, y fin ≥ inicio. Desde 4d: el inicio de cada etapa ≥ el fin de la anterior, y `fecha_fin` solo al completar.
+  - Fechas `AAAA-MM-DD` guardadas a las 05:00Z (medianoche en Colombia), nunca futuras según la hora de Colombia, y fin ≥ inicio. El inicio de cada etapa ≥ el fin de la anterior (400 por campo y repetido en el filtro), y `fecha_fin` solo al completar.
   - Kilos y porcentajes con hasta 2 decimales, guardados como `double`.
-  - No hay «Editar lote». Una etapa en curso se puede volver a guardar; una completada no cambia.
+  - No hay «Editar lote». Una etapa en curso se puede volver a guardar (reemplaza el subdocumento completo); una completada no cambia.
+- **Etapas Beneficio y Secado** (`aplicacion/servicios/etapas.py`, `PUT /api/lotes/<id>/etapas/<beneficio|secado>`):
+  - Solo el productor dueño; admin y catador 403. Otro nombre de etapa (cosecha, venta…) → 404. `accion` es `guardar` (en curso, datos parciales) o `completar` (todos los datos).
+  - Lista blanca por etapa y por proceso; `kg_pergamino_humedo` es opcional en lavado y honey, también al completar. Humedad de 10 a 12 % solo para completar el secado.
+  - La condición completa va en el filtro del `update_one` (dueño, proceso, lote `en_proceso`, etapa anterior completada, `fecha_fin` anterior ≤ inicio, etapa inexistente o en curso). La lectura previa solo da el proceso y los 400 por campo; si el filtro no coincide, una segunda lectura elige 404 o 409. Completar el secado pone `listo_para_cata` en la misma escritura.
+  - Kilos: húmedo ≤ cereza y seco ≤ húmedo (o ≤ cereza si no hay húmedo), también en curso; 400. Ni en el filtro ni en el validador (`modelo_de_datos.md`, sección 5).
+  - El detalle envía `etapa_registrable` (`beneficio`, `secado` o `null`; solo el dueño con el lote en proceso) para el botón «Registrar etapa». En el asistente, «Sigue en curso / Ya terminó» se elige en «Datos».
   - Solo el dueño elimina un lote, y solo sin cata ni venta: la condición va en el filtro del `delete_one` (si no coincide, 409). `se_puede_eliminar` es falso para cualquiera que no sea el dueño. Lo excepcional se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
 - **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409).
 - **Sesión:** dura 8 horas.
@@ -126,9 +132,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 4a: armazón (`armazon.html`, `js/armazon.js`, menú por rol en `aplicacion/navegacion.py`), productores y usuarios (API, pantallas y pruebas). `error.html` usa el armazón solo con sesión. Las secciones que faltan tienen ya su ruta definitiva y muestran «Próximamente» (`SECCIONES_PROXIMAS`); cada pantalla nueva reemplaza esa vista con el mismo endpoint.
   - Paso 4b: fincas (API, pantallas «Mis fincas», registrar y editar, vista de solo lectura del administrador y pruebas). `Campo` admite listas (`list`) y `decimales`. El índice de fincas usa `collation es`, y `preparar_base` recrea un índice cuando cambian sus opciones.
   - Paso 4c: lotes (API, «Mis lotes» y la lista del administrador con filtros, asistente «Registrar lote», detalle con la línea de trazabilidad, eliminar y pruebas). `Campo` admite fechas (`date`) y `mayor_que`; las fechas de Colombia están en `aplicacion/utilidades/fechas.py`, y el asistente de pasos en `js/asistente.js`. `/buscar` lleva a `/lotes` para admin y productor.
+  - Paso 4d: etapas Beneficio y Secado (API, asistente «Registrar etapa» en `/etapas/registrar` con `?lote=`, botón en el detalle y `pruebas/test_etapas.py`). Las tarjetas de opción están en `js/opciones.js` y los íconos `honey-*` en el sprite.
 - **Pendiente, en este orden:**
-  1. Paso 4d: etapas Beneficio y Secado (`registrar_etapa` sigue en «Próximamente»). Queda por decidir si `kg_pergamino_seco` ≤ `kg_cereza`.
-  2. Catas (con `/buscar` del catador), venta, reportes y el panel de cada rol, con sus pruebas.
-  3. Pruebas finales de extremo a extremo.
-  4. README.
+  1. Catas (con `/buscar` del catador), venta, reportes y el panel de cada rol, con sus pruebas.
+  2. Pruebas finales de extremo a extremo.
+  3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.
