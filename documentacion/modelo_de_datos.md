@@ -152,12 +152,12 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 | Campo | Tipo | Obl. | Regla |
 |---|---|---|---|
 | `_id` | objectId | sí | |
-| `productor_id` | objectId | sí | Dueño de la finca. |
-| `nombre` | string | sí | De 2 a 80 caracteres y único entre las fincas del mismo productor. |
+| `productor_id` | objectId | sí | Dueño de la finca. Lo pone el backend desde la sesión y no cambia nunca. |
+| `nombre` | string | sí | De 2 a 80 caracteres y único entre las fincas del mismo productor, sin distinguir mayúsculas ni tildes (la ñ sí cuenta: «Peña» ≠ «Pena»). Los espacios internos sí cuentan: «Finca 1» y «Finca1» son nombres distintos (los de los extremos y los repetidos se normalizan antes de guardar). |
 | `vereda` | string | sí | De 2 a 80 caracteres. |
 | `municipio` | string | sí | Del catálogo. |
 | `altura_msnm` | entero | sí | Entre 1.200 y 2.300. |
-| `hectareas_cafe` | decimal | sí | De 0,1 a 50. |
+| `hectareas_cafe` | decimal | sí | De 0,1 a 50, con hasta 2 decimales. Se guarda siempre como `double`, aunque llegue como entero. |
 | `variedades` | array de string | sí | Del catálogo; al menos 1, como máximo 5 y sin repetidas. |
 | `creado_en` | date | sí | |
 
@@ -174,6 +174,8 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
   creado_en: ISODate("2026-06-03T15:00:00Z")
 }
 ```
+
+Antes de guardar, el backend recorta los espacios de los extremos del nombre y de la vereda y deja uno solo entre palabras («  La   Esperanza » queda «La Esperanza»). Solo el productor dueño registra y edita sus fincas; el administrador las consulta todas, pero no las crea ni las edita (`flujos.md`, caso 5).
 
 ### 2.4 `lotes`
 
@@ -492,6 +494,10 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **Una sola cata, solo con el lote listo** | Filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. | Esquema de `cata`. |
 | **`productor_id` según el rol** | Se valida al crear el usuario. | `anyOf` según `rol` (sección 6.1). |
 | **La cédula no cambia si hay fincas o lotes** | Al editar, si llega una cédula distinta y el productor tiene al menos una finca o un lote (de cualquier estado, también vendido), se responde 409 con «La cédula no se puede cambiar porque el productor ya tiene fincas o lotes». La lista de productores envía `cedula_editable` para que el formulario bloquee el campo. | No se valida (requiere comparar con otras colecciones y con la versión anterior del documento). |
+| **Nombre de finca único por productor** | Se normalizan los espacios antes de guardar. Si el índice rechaza el nombre, se responde 409 con «Ya tienes una finca con ese nombre.». | Índice único `fincas_productor_nombre_unico` con intercalación española de nivel 1: no distingue mayúsculas ni tildes, pero sí la ñ (sección 7). |
+| **Hectáreas con hasta 2 decimales** | Se rechaza (400) un valor con más de 2 decimales. Se cuentan los decimales de la representación más corta del número (`repr`), así que no influye el ruido binario: 1,15 pasa y 1,234 no. | `minimum: 0.1`, `maximum: 50`. Por la misma razón que en el puntaje SCA, no se usa `multipleOf`. |
+| **La finca solo la edita su dueño, y `productor_id` no cambia** | `update_one({_id, productor_id de la sesión}, {"$set": campos de la lista blanca})`, nunca `replace_one`. Si `matched_count == 0`, se responde 404, exista o no la finca. `productor_id` y `creado_en` no están en la lista blanca: si llegan en el cuerpo, se responde 400. | No se valida (requiere comparar con la versión anterior del documento). |
+| **Editar una finca no cambia sus lotes** | Ninguna ruta copia los cambios de la finca a `lotes.origen` (sección 3.4). | No aplica. |
 | **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404. | No se valida (requiere comparar dos colecciones). |
 
 ### 5.1 Transiciones del lote
@@ -556,7 +562,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 
 - **Eliminar lote:** es un borrado físico (`delete_one`). La confirmación del diseño dice «no se puede deshacer». Lo puede hacer el administrador. El productor dueño también puede, pero solo mientras el lote no tenga cata ni venta: `{_id, productor_id, cata: {$exists: false}, "etapas.venta": {$exists: false}}`.
 - **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
-- **Fincas:** los diseños no tienen opción de borrarlas, solo de editarlas.
+- **Fincas:** los diseños no tienen opción de borrarlas ni de desactivarlas, solo de editarlas, y la app no lo implementa. Una finca con lotes es parte de la historia de esos lotes.
 
 ### 5.4 Corregir una cédula cuando el productor ya tiene fincas o lotes
 
@@ -920,7 +926,7 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `usuarios` | `usuarios_correo_unico` | `{correo: 1}` | único | Inicio de sesión; no puede haber correos repetidos. |
 | `usuarios` | `usuarios_productor_unico` | `{productor_id: 1}` | único y parcial: `{productor_id: {$exists: true}}` | Cada productor tiene como máximo una cuenta. Los administradores y catadores no tienen el campo y no chocan entre sí. |
 | `productores` | `productores_documento_unico` | `{documento: 1}` | único | Cédulas sin repetir; búsqueda exacta por documento. |
-| `fincas` | `fincas_productor_nombre_unico` | `{productor_id: 1, nombre: 1}` | único | «Mis fincas» y la lista de fincas al registrar un lote. Un productor no puede tener dos fincas con el mismo nombre. |
+| `fincas` | `fincas_productor_nombre_unico` | `{productor_id: 1, nombre: 1}` | único, `collation: {locale: "es", strength: 1}` | «Mis fincas» y la lista de fincas al registrar un lote. Un productor no puede tener dos fincas con el mismo nombre, sin distinguir mayúsculas ni tildes («La Esperanza» = «la esperanza» = «La Ésperanza»). En la intercalación española la ñ es otra letra, así que «Peña» y «Pena» no chocan. La lista se ordena con la misma intercalación. |
 | `lotes` | `lotes_codigo_unico` | `{codigo: 1}` | único | Búsqueda por código y defensa final del consecutivo. |
 | `lotes` | `lotes_productor_actividad` | `{productor_id: 1, actualizado_en: -1}` | | «Mis lotes» y panel del productor, ordenados por última actividad. |
 | `lotes` | `lotes_estado_actividad` | `{estado: 1, actualizado_en: -1}` | | Filtro por estado de la lista del administrador, catas pendientes y lotes activos. |
@@ -928,7 +934,7 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `lotes` | `lotes_proceso` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
 | `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
 
-Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`.
+Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`. Si un índice ya existe con otras opciones (por ejemplo, `fincas_productor_nombre_unico` sin `collation`, como estaba antes del paso 4b), el script lo borra y lo vuelve a crear, y lo informa como «recreado». Si en ese momento hubiera dos fincas del mismo productor cuyo nombre solo difiere en mayúsculas o tildes, la recreación fallaría por duplicado, y habría que corregir una de las dos antes.
 
 Con el volumen esperado (cientos de lotes), MongoDB respondería rápido aun sin índices. Los índices de apoyo siguen los patrones de consulta reales de las pantallas, como pide la sección 4.10 de la propuesta. Los **únicos** sí son indispensables, porque garantizan reglas de negocio.
 
@@ -1142,6 +1148,7 @@ Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a ma
 |---|---|---|
 | `PROYECCION_USUARIO` | Lista de usuarios y usuario en sesión. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. |
 | `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale. La lista agrega `cedula_editable` (sin fincas ni lotes): solo entonces el administrador puede escribir una cédula nueva; si no, ver la sección 5.4. |
+| `PROYECCION_FINCA` | Lista y detalle de fincas. | Es de inclusión: `productor_id`, `nombre`, `vereda`, `municipio`, `altura_msnm`, `hectareas_cafe` y `variedades`. Para el administrador, la lista agrega el nombre del productor, que se lee de `productores` con una sola consulta `$in`. |
 | `PROYECCION_CATA_CIEGA` | Todas las rutas del catador. | Ver la sección 9.3. |
 
 El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con una consulta propia que nunca se serializa a JSON.

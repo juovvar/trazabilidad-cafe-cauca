@@ -8,6 +8,7 @@ se usa directamente como filtro ni como $set.
 
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 
 from bson import ObjectId
 from flask import request
@@ -29,7 +30,10 @@ class ErrorValidacion(Exception):
 class Campo:
     """Regla de un campo.
 
-    `minimo` y `maximo` son longitudes para los textos y valores para los números.
+    `minimo` y `maximo` son longitudes para los textos, valores para los números
+    y cantidad de elementos para las listas. En una lista, `opciones` se aplica
+    a cada elemento (textos sin repetir). `decimales` limita los decimales de un
+    `float`.
     """
 
     tipo: type
@@ -38,6 +42,7 @@ class Campo:
     maximo: float | None = None
     opciones: tuple | None = None
     recortar: bool = True
+    decimales: int | None = None
 
 
 def clave_peligrosa(clave):
@@ -130,12 +135,40 @@ def _convertir(valor, regla):
         if not math.isfinite(valor):
             raise ValueError("Debe ser un número.")
         _revisar_rango(valor, regla)
+        if regla.decimales is not None and _cantidad_decimales(valor) > regla.decimales:
+            raise ValueError(f"Puede tener como máximo {regla.decimales} decimales.")
+    elif regla.tipo is list:
+        if not isinstance(valor, list):
+            raise ValueError("Debe ser una lista.")
+        if not valor and regla.obligatorio:
+            raise ValueError("Este campo es obligatorio.")
+        if regla.minimo is not None and len(valor) < regla.minimo:
+            raise ValueError(f"Elige al menos {regla.minimo:g}.")
+        if regla.maximo is not None and len(valor) > regla.maximo:
+            raise ValueError(f"Puedes elegir como máximo {regla.maximo:g}.")
+        if any(not isinstance(elemento, str) for elemento in valor):
+            raise ValueError("Los valores deben ser textos.")
+        if regla.opciones is not None and any(elemento not in regla.opciones for elemento in valor):
+            raise ValueError("Hay un valor que no está permitido.")
+        if len(set(valor)) != len(valor):
+            raise ValueError("Hay valores repetidos.")
+        return list(valor)
     else:
         raise TypeError(f"Tipo no soportado en la lista blanca: {regla.tipo!r}")
 
     if regla.opciones is not None and valor not in regla.opciones:
         raise ValueError("El valor no está permitido.")
     return valor
+
+
+def _cantidad_decimales(valor):
+    """Decimales de un float tal como se escribió.
+
+    `repr` da la representación decimal más corta que reproduce el float
+    (1.15 → «1.15», no 1.149999…), así que no depende del ruido binario.
+    """
+    exponente = Decimal(repr(valor)).as_tuple().exponent
+    return max(0, -exponente)
 
 
 def _revisar_rango(medida, regla, unidad=None):

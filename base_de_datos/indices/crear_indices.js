@@ -10,7 +10,7 @@ db.usuarios.createIndex({"productor_id": 1}, {"name": "usuarios_productor_unico"
 db.productores.createIndex({"documento": 1}, {"name": "productores_documento_unico", "unique": true});
 
 // fincas
-db.fincas.createIndex({"productor_id": 1, "nombre": 1}, {"name": "fincas_productor_nombre_unico", "unique": true});
+db.fincas.createIndex({"productor_id": 1, "nombre": 1}, {"name": "fincas_productor_nombre_unico", "unique": true, "collation": {"locale": "es", "strength": 1}});
 
 // lotes
 db.lotes.createIndex({"codigo": 1}, {"name": "lotes_codigo_unico", "unique": true});

@@ -4,6 +4,9 @@ Cada índice es (colección, nombre, claves, opciones). Los nombres son
 explícitos para que el script pueda reconocerlos al volver a correrlo.
 """
 
+# Intercalación española de nivel 1: compara solo la letra base.
+COLLATION_NOMBRES = {"locale": "es", "strength": 1}
+
 INDICES = [
     ("usuarios", "usuarios_correo_unico", [("correo", 1)], {"unique": True}),
     (
@@ -17,7 +20,8 @@ INDICES = [
         "fincas",
         "fincas_productor_nombre_unico",
         [("productor_id", 1), ("nombre", 1)],
-        {"unique": True},
+        # Sin distinguir mayúsculas ni tildes; en español la ñ es otra letra («Peña» ≠ «Pena»).
+        {"unique": True, "collation": COLLATION_NOMBRES},
     ),
     ("lotes", "lotes_codigo_unico", [("codigo", 1)], {"unique": True}),
     ("lotes", "lotes_productor_actividad", [("productor_id", 1), ("actualizado_en", -1)], {}),

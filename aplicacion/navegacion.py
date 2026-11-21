@@ -31,7 +31,6 @@ SECCIONES_PROXIMAS = {
     "lotes": Seccion("/lotes", "Lotes", ADMIN_Y_PRODUCTOR),
     "registrar_lote": Seccion("/lotes/registrar", "Registrar lote", ADMIN_Y_PRODUCTOR),
     "registrar_etapa": Seccion("/etapas/registrar", "Registrar etapa", ADMIN_Y_PRODUCTOR),
-    "fincas": Seccion("/fincas", "Fincas", ADMIN_Y_PRODUCTOR),
     "catas": Seccion("/catas", "Catas", (ROL_ADMINISTRADOR,)),
     "catas_pendientes": Seccion("/catas/pendientes", "Catas pendientes", (ROL_CATADOR,)),
     "catas_realizadas": Seccion("/catas/realizadas", "Catas realizadas", (ROL_CATADOR,)),
@@ -107,6 +106,12 @@ BARRAS_INFERIORES = {
     ),
 }
 
+# Páginas internas de una sección: el menú marca como actual a la sección.
+SECCION_DE_ENDPOINT = {
+    "paginas.registrar_finca": "paginas.fincas",
+    "paginas.editar_finca": "paginas.fincas",
+}
+
 # Roles con el buscador «Buscar lote · Código o productor» en la barra lateral.
 # El catador no: buscar por productor rompería la cata a ciegas.
 ROLES_CON_BUSCADOR = ADMIN_Y_PRODUCTOR
@@ -138,7 +143,7 @@ def datos_del_armazon():
         },
         "menu": MENUS[rol],
         "barra_inferior": BARRAS_INFERIORES[rol],
-        "endpoint_actual": request.endpoint,
+        "endpoint_actual": SECCION_DE_ENDPOINT.get(request.endpoint, request.endpoint),
     }
 
 

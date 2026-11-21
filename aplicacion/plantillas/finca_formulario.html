@@ -1,0 +1,86 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{#
+  Registrar y editar finca (capturas 37 y 39). Solo el productor, sobre sus
+  fincas. Las variedades las arma paginas/finca_formulario.js con las
+  etiquetas de formato.js; en edición, los datos llegan de la API.
+#}
+
+{% block titulo %}{% if finca_id %}Editar finca{% else %}Registrar finca{% endif %}{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/finca_formulario.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--form">
+  <div class="pila pila--2">
+    <nav class="migas" aria-label="Ruta">
+      <a href="{{ url_for('paginas.fincas') }}">Mis fincas</a><span aria-hidden="true">/</span><span aria-current="page">{{ self.titulo() }}</span>
+    </nav>
+    <h1 class="titulo">{{ self.titulo() }}</h1>
+  </div>
+
+  {{ alerta("alerta-form") }}
+
+  <form class="pila pila--6" id="form-finca" novalidate{% if finca_id %} data-finca-id="{{ finca_id }}"{% endif %}>
+    <div class="campo">
+      <label class="campo__label" for="nombre">Nombre de la finca</label>
+      <input class="input" id="nombre" name="nombre" type="text" maxlength="80" autocomplete="off" required aria-describedby="error-nombre">
+      {{ error_campo("nombre") }}
+    </div>
+
+    <div class="campo">
+      <label class="campo__label" for="vereda">Vereda</label>
+      <input class="input" id="vereda" name="vereda" type="text" maxlength="80" autocomplete="off" required aria-describedby="error-vereda">
+      {{ error_campo("vereda") }}
+    </div>
+
+    <div class="campo">
+      <label class="campo__label" for="municipio">Municipio</label>
+      <select class="select" id="municipio" name="municipio" required aria-describedby="error-municipio">
+        <option value="">Elige el municipio</option>
+        {% for municipio in municipios %}
+        <option value="{{ municipio }}">{{ municipio }}</option>
+        {% endfor %}
+      </select>
+      {{ error_campo("municipio") }}
+    </div>
+
+    <div class="rejilla-2">
+      <div class="campo">
+        <label class="campo__label" for="altura_msnm">Altura</label>
+        <div class="grupo">
+          <input class="input input--mono" id="altura_msnm" name="altura_msnm" type="text" inputmode="numeric" maxlength="6" autocomplete="off" required aria-describedby="ayuda-altura error-altura_msnm">
+          <span class="grupo__u" aria-hidden="true">msnm</span>
+        </div>
+        <p class="campo__ayuda" id="ayuda-altura">Entre 1.200 y 2.300.</p>
+        {{ error_campo("altura_msnm") }}
+      </div>
+      <div class="campo">
+        <label class="campo__label" for="hectareas_cafe">Hectáreas en café</label>
+        <div class="grupo">
+          <input class="input input--mono" id="hectareas_cafe" name="hectareas_cafe" type="text" inputmode="decimal" maxlength="6" autocomplete="off" required aria-describedby="ayuda-hectareas error-hectareas_cafe">
+          <span class="grupo__u" aria-hidden="true">ha</span>
+        </div>
+        <p class="campo__ayuda" id="ayuda-hectareas">De 0,1 a 50, hasta 2 decimales.</p>
+        {{ error_campo("hectareas_cafe") }}
+      </div>
+    </div>
+
+    <fieldset class="fieldset" id="variedades" aria-describedby="ayuda-variedades error-variedades">
+      <legend class="campo__label">Variedades</legend>
+      <div class="etiquetas" id="opciones-variedades"></div>
+      <p class="campo__ayuda" id="ayuda-variedades">Puedes elegir varias.</p>
+      {{ error_campo("variedades") }}
+    </fieldset>
+
+    <div class="fila fila--entre">
+      <a class="btn btn--secundario" href="{{ url_for('paginas.fincas') }}">Cancelar</a>
+      <button class="btn btn--principal" id="boton-guardar" type="submit">
+        {{ icono("chulo", "icono icono--sm") }}<span>{% if finca_id %}Guardar cambios{% else %}Guardar finca{% endif %}</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}

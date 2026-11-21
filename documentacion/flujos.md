@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los cuatro primeros casos ya están construidos y probados (paso 4a). Los cuatro últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
+Los cinco primeros casos ya están construidos y probados (pasos 4a y 4b). Los cuatro últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -13,10 +13,11 @@ Los cuatro primeros casos ya están construidos y probados (paso 4a). Los cuatro
 | 2 | [Cambiar la contraseña temporal](#2-cambiar-la-contraseña-temporal) | Todos | Construido |
 | 3 | [Gestionar productores](#3-gestionar-productores) | Administrador | Construido |
 | 4 | [Gestionar usuarios](#4-gestionar-usuarios) | Administrador | Construido |
-| 5 | [Registrar lote](#5-registrar-lote-por-construir) | Productor, administrador | Por construir |
-| 6 | [Registrar etapas](#6-registrar-etapas-beneficio-y-secado-por-construir) | Productor, administrador | Por construir |
-| 7 | [Registrar la cata](#7-registrar-la-cata-por-construir) | Catador | Por construir |
-| 8 | [Registrar la venta](#8-registrar-la-venta-por-construir) | Productor, administrador | Por construir |
+| 5 | [Gestionar fincas](#5-gestionar-fincas) | Productor (administrador, solo consulta) | Construido |
+| 6 | [Registrar lote](#6-registrar-lote-por-construir) | Productor, administrador | Por construir |
+| 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado-por-construir) | Productor, administrador | Por construir |
+| 8 | [Registrar la cata](#8-registrar-la-cata-por-construir) | Catador | Por construir |
+| 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor, administrador | Por construir |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
@@ -185,7 +186,65 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ---
 
-## 5. Registrar lote *(por construir)*
+## 5. Gestionar fincas
+
+- **Actores:** el productor, sobre sus propias fincas, y el administrador, solo para consultar. El catador no tiene acceso: ni la pantalla ni la API (403).
+- **Dónde está:** pantallas `/fincas`, `/fincas/registrar` y `/fincas/<id>/editar`, API `/api/fincas` (`aplicacion/rutas/fincas.py`, `aplicacion/servicios/fincas.py`).
+- **Idea clave, la propiedad:** el `productor_id` de la finca sale **siempre** del usuario en sesión, que se vuelve a leer de la base en cada petición. Nunca viene del cuerpo ni de la URL. Todas las consultas del productor llevan ese campo en el filtro.
+
+*Por qué el administrador solo consulta:* la propuesta dice que el productor es quien «registra sus fincas» y que la cooperativa «ve toda la información». Así, la regla de propiedad no tiene excepciones: ninguna petición puede decidir de quién es una finca.
+
+### 5.1 Registrar una finca (productor)
+
+**Flujo normal**
+1. En «Mis fincas», el productor pulsa «Registrar finca».
+2. Llena el nombre, la vereda, el municipio (del catálogo del Cauca), la altura en msnm, las hectáreas en café y las variedades (de una a cinco).
+3. El sistema valida con lista blanca:
+   - nombre y vereda de 2 a 80 caracteres;
+   - municipio del catálogo;
+   - altura entera de 1.200 a 2.300;
+   - hectáreas de 0,1 a 50, con hasta 2 decimales;
+   - variedades del catálogo, sin repetir.
+4. Recorta los espacios de los extremos y deja uno solo entre palabras («  La   Esperanza » queda «La Esperanza»).
+5. Guarda la finca con el `productor_id` de la sesión y la fecha de creación. Las hectáreas se guardan siempre como decimal (`double`), aunque lleguen como entero.
+6. Vuelve a «Mis fincas», donde aparece la finca nueva.
+
+### 5.2 Editar una finca (productor)
+
+**Flujo normal**
+1. En «Mis fincas», el productor pulsa «Editar» en una de sus fincas.
+2. El formulario se llena con los datos actuales.
+3. El sistema aplica las mismas validaciones del registro.
+4. Actualiza con un `update_one` cuyo filtro es `{_id, productor_id de la sesión}` y cuyo `$set` lleva solo los campos de la lista blanca. Nunca reemplaza el documento, así que `productor_id` y `creado_en` no cambian.
+
+*Por qué editar no cambia los lotes:* cada lote guarda en `origen` una copia de la finca (nombre, vereda, municipio y altura) del momento en que se registró (`modelo_de_datos.md`, sección 3.4). Si se corrige la altura de la finca, los lotes ya registrados conservan la que tenían, como pide la trazabilidad (EUDR).
+
+*Por qué no se pueden borrar:* los diseños solo permiten editarlas (`modelo_de_datos.md`, sección 5.3), y una finca con lotes es parte de su historia.
+
+### 5.3 Listar
+
+**Flujo normal del productor.** «Mis fincas» muestra solo sus fincas, ordenadas por nombre, con la vereda, el municipio, la altura, las hectáreas y las variedades. Arriba, la cuenta: «2 fincas · 5,5 ha en café». En el celular, la tabla se ve como tarjetas.
+
+**Flujo normal del administrador.** «Fincas» muestra las de todos los productores, con una columna «Productor». No tiene «Registrar finca» ni «Editar». Puede filtrar por productor; el selector incluye a todos, también a los inactivos, marcados con «(inactivo)».
+
+**Flujos alternativos**
+- **A1. Productor sin fincas.** En lugar de la tabla aparece «Todavía no tienes fincas» con el botón «Registrar mi primera finca».
+- **A2. Filtro del administrador sin resultados.** Si el productor elegido no tiene fincas, la API responde 200 con la lista vacía, y la pantalla dice «Este productor no tiene fincas».
+
+### 5.4 Flujos excepcionales
+
+- **E1. Datos inválidos.** Responde 400 con el error en cada campo, por ejemplo «Puede tener como máximo 2 decimales.» o «Elige al menos 1.». La pantalla los marca debajo de cada campo.
+- **E2. Campos extra.** Cualquier campo fuera de la lista blanca, incluidos `productor_id`, `creado_en` y `_id`, responde 400 con «Campo no permitido.» y no se guarda nada. Las claves que empiezan con `$` o tienen `.` también se rechazan (inyección NoSQL). Al productor no se le acepta ningún parámetro en la lista: `?productor_id=` responde 400.
+- **E3. Nombre repetido.** Responde 409 con «Ya tienes una finca con ese nombre.». La comparación no distingue mayúsculas ni tildes: «El Mirador», «el mirador» y «El Miradór» son la misma finca. La ñ sí cuenta como otra letra: «Peña» y «Pena» son distintas. Los espacios internos también cuentan: «Finca 1» y «Finca1» son distintas (los de los extremos y los repetidos ya se normalizaron en el paso 4). Dos productores sí pueden tener fincas con el mismo nombre. *Por qué:* la defensa final es el índice único `fincas_productor_nombre_unico`, con intercalación española de nivel 1.
+- **E4. Finca ajena o inexistente.** `GET` y `PUT` responden **404** con el mismo cuerpo («No se encontró la finca.»), y la página de edición muestra el mismo 404. *Por qué:* así un productor no puede averiguar qué fincas existen cambiando el id en la URL.
+- **E5. Identificador mal formado.** En la API responde 400 sin consultar la base. En la página de edición responde 404, como cualquier enlace que no existe.
+- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
+- **E7. Rol no autorizado.** El catador recibe 403 en las pantallas y en la API. El administrador recibe 403 al registrar o editar, tanto en la API (`POST` y `PUT`) como en las páginas de los formularios.
+- **E8. CSRF ausente o inválido.** Como en todas las escrituras, responde 400 (ver «Convenciones»).
+
+---
+
+## 6. Registrar lote *(por construir)*
 
 - **Actor:** productor (en sus propias fincas) y administrador.
 - **Lo decidido** (`modelo_de_datos.md`, secciones 2.4 y 5).
@@ -203,7 +262,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 **Flujos excepcionales:** E1, la finca no existe o es de otro productor (404). E2, datos de cosecha fuera de rango (400).
 
-## 6. Registrar etapas: beneficio y secado *(por construir)*
+## 7. Registrar etapas: beneficio y secado *(por construir)*
 
 - **Actor:** productor dueño del lote y administrador.
 
@@ -225,7 +284,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 - **E3. Lote ajeno.** Responde 404, sin revelar que existe.
 - **E4. Etapa ya completada.** No vuelve a `en_curso` (409).
 
-## 7. Registrar la cata *(por construir)*
+## 8. Registrar la cata *(por construir)*
 
 - **Actor:** catador.
 
@@ -239,7 +298,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 **Flujos excepcionales:** E1, el lote ya tiene cata o no está listo (409). E2, el puntaje está fuera de rango o tiene más de dos decimales (400).
 
-## 8. Registrar la venta *(por construir)*
+## 9. Registrar la venta *(por construir)*
 
 - **Actor:** productor dueño del lote y administrador.
 

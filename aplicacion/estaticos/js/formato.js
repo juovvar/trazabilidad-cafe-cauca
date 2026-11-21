@@ -38,3 +38,26 @@ export function formatearFecha(iso) {
 export function contar(cantidad, singular, plural) {
   return `${cantidad} ${cantidad === 1 ? singular : plural}`;
 }
+
+// Etiquetas de las variedades, en el orden del catálogo (aplicacion/catalogos.py, VARIEDADES).
+export const ETIQUETAS_VARIEDAD = {
+  castillo: "Castillo",
+  colombia: "Colombia",
+  caturra: "Caturra",
+  tabi: "Tabi",
+  cenicafe_1: "Cenicafé 1",
+};
+
+/** ["castillo", "cenicafe_1"] → «Castillo, Cenicafé 1». */
+export function formatearVariedades(variedades) {
+  return (variedades ?? []).map((codigo) => ETIQUETAS_VARIEDAD[codigo] ?? codigo).join(", ");
+}
+
+/** Número con separadores de Colombia: 1780 → «1.780»; 3.5 con minimo 1 → «3,5». */
+export function formatearNumero(numero, minimo = 0, maximo = minimo) {
+  if (!Number.isFinite(numero)) return "";
+  return new Intl.NumberFormat("es-CO", {
+    minimumFractionDigits: minimo,
+    maximumFractionDigits: Math.max(minimo, maximo),
+  }).format(numero);
+}

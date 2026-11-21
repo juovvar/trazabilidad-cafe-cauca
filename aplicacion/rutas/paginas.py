@@ -1,11 +1,15 @@
 """Páginas HTML. Los datos de cada pantalla los trae su JavaScript desde la API."""
 
+from bson import ObjectId
 from flask import Blueprint, g, redirect, render_template, request, url_for
 
-from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR
+from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_PRODUCTOR
+from aplicacion.extensiones import obtener_bd
 from aplicacion.navegacion import SECCIONES_PROXIMAS
 from aplicacion.seguridad.decoradores import requiere_rol, requiere_sesion, usuario_de_la_sesion
+from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios.usuarios import ETIQUETAS_ROL
+from aplicacion.utilidades.errores import ErrorApi
 
 bp = Blueprint("paginas", __name__)
 
@@ -59,6 +63,31 @@ def productores():
 @requiere_rol(ROL_ADMINISTRADOR)
 def usuarios():
     return render_template("usuarios.html")
+
+
+# Texto de la página 404 de una finca: el genérico habla de lotes.
+TEXTO_FINCA_NO_ENCONTRADA = "Puede que el enlace esté mal escrito."
+
+
+@bp.get("/fincas")
+@requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR)
+def fincas():
+    return render_template("fincas.html", es_administrador=g.usuario["rol"] == ROL_ADMINISTRADOR)
+
+
+@bp.get("/fincas/registrar")
+@requiere_rol(ROL_PRODUCTOR)
+def registrar_finca():
+    return render_template("finca_formulario.html", municipios=MUNICIPIOS_CAUCA, finca_id=None)
+
+
+@bp.get("/fincas/<finca_id>/editar")
+@requiere_rol(ROL_PRODUCTOR)
+def editar_finca(finca_id):
+    # Un id mal formado, una finca inexistente o una ajena dan la misma página 404.
+    if not ObjectId.is_valid(finca_id) or servicio_fincas.buscar(obtener_bd(), g.usuario, ObjectId(finca_id)) is None:
+        raise ErrorApi(404, TEXTO_FINCA_NO_ENCONTRADA)
+    return render_template("finca_formulario.html", municipios=MUNICIPIOS_CAUCA, finca_id=finca_id)
 
 
 # ---------- Secciones que todavía no existen ----------

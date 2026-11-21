@@ -232,3 +232,37 @@ def test_validador_exportado_al_dia(nombre):
 
 def test_indices_exportados_al_dia():
     assert ARCHIVO_INDICES.read_text(encoding="utf-8") == texto_indices_js()
+
+
+# ---------- Nombre de finca único sin distinguir mayúsculas ni tildes ----------
+
+
+def test_indice_de_fincas_usa_collation_espanola(bd):
+    indice = bd.fincas.index_information()["fincas_productor_nombre_unico"]
+    assert indice["unique"] is True
+    assert indice["collation"]["locale"] == "es"
+    assert indice["collation"]["strength"] == 1
+
+
+def test_nombres_de_finca_que_solo_difieren_en_mayusculas_o_tildes_chocan(bd_limpia):
+    bd_limpia.fincas.insert_one(ej.finca_la_esperanza())
+    for nombre in ("la esperanza", "LA ESPERANZÁ"):
+        with pytest.raises(DuplicateKeyError):
+            bd_limpia.fincas.insert_one(_con_id_nuevo(ej.finca_la_esperanza(), nombre=nombre))
+
+
+def test_la_enie_es_otra_letra(bd_limpia):
+    bd_limpia.fincas.insert_one(_con_id_nuevo(ej.finca_la_esperanza(), nombre="Peña"))
+    bd_limpia.fincas.insert_one(_con_id_nuevo(ej.finca_la_esperanza(), nombre="Pena"))
+    assert bd_limpia.fincas.count_documents({}) == 2
+
+
+def test_preparar_base_recrea_el_indice_viejo_sin_collation(bd):
+    bd.fincas.drop_index("fincas_productor_nombre_unico")
+    bd.fincas.create_index([("productor_id", 1), ("nombre", 1)], name="fincas_productor_nombre_unico", unique=True)
+
+    acciones = {nombre: accion for _, nombre, accion in preparar_base(bd)["indices"]}
+    assert acciones["fincas_productor_nombre_unico"] == "recreado"
+    acciones = {nombre: accion for _, nombre, accion in preparar_base(bd)["indices"]}
+    assert acciones["fincas_productor_nombre_unico"] == "sin cambios"
+    assert bd.fincas.index_information()["fincas_productor_nombre_unico"]["collation"]["strength"] == 1

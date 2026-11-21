@@ -138,3 +138,39 @@ def test_login_rechaza_inyeccion(cliente, datos):
 def test_login_con_cuerpo_que_no_es_objeto(cliente):
     assert enviar(cliente, "/api/sesion/iniciar", ["a", "b"]).status_code == 400
     assert iniciar(cliente, "", "").status_code == 400
+
+
+# ---------- Listas y decimales ----------
+
+ESQUEMA_LISTA = {"variedades": Campo(list, minimo=1, maximo=3, opciones=("a", "b", "c", "d"))}
+
+
+def test_lista_valida():
+    assert validar({"variedades": ["a", "c"]}, ESQUEMA_LISTA) == {"variedades": ["a", "c"]}
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [[], "a", ["a", "a"], ["a", "b", "c", "d"], ["z"], [1], [{"x": 1}], None],
+    ids=["vacia", "texto", "repetida", "demasiados", "fuera del catalogo", "numero", "objeto", "ausente"],
+)
+def test_lista_invalida(valor):
+    datos = {} if valor is None else {"variedades": valor}
+    with pytest.raises(ErrorValidacion) as error:
+        validar(datos, ESQUEMA_LISTA)
+    assert "variedades" in error.value.campos
+
+
+ESQUEMA_DECIMALES = {"ha": Campo(float, minimo=0, maximo=100, decimales=2)}
+
+
+@pytest.mark.parametrize("valor", [1.15, 0.07, 2.35, 50, 50.0, 0.1, 49.99, 3])
+def test_decimales_permitidos(valor):
+    assert validar({"ha": valor}, ESQUEMA_DECIMALES) == {"ha": float(valor)}
+
+
+@pytest.mark.parametrize("valor", [1.234, 0.001, 2.355, 1e-05])
+def test_demasiados_decimales(valor):
+    with pytest.raises(ErrorValidacion) as error:
+        validar({"ha": valor}, ESQUEMA_DECIMALES)
+    assert error.value.campos == {"ha": "Puede tener como máximo 2 decimales."}

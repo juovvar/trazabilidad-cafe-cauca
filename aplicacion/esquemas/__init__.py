@@ -89,4 +89,12 @@ def _mismo_indice(actual, claves, opciones):
         list(actual["key"]) == list(claves)
         and actual.get("unique", False) == opciones.get("unique", False)
         and actual.get("partialFilterExpression") == opciones.get("partialFilterExpression")
+        and _misma_collation(actual.get("collation"), opciones.get("collation"))
     )
+
+
+def _misma_collation(actual, esperada):
+    """MongoDB devuelve la intercalación completa: se comparan solo las claves declaradas."""
+    if esperada is None:
+        return actual is None
+    return actual is not None and all(actual.get(clave) == valor for clave, valor in esperada.items())

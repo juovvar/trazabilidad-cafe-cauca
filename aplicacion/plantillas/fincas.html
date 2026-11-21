@@ -1,0 +1,70 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Fincas (capturas 36 y 38). El productor ve «Mis fincas» y puede registrar y
+  editar. El administrador ve todas, con su productor y un filtro, solo en
+  lectura. Los datos los trae paginas/fincas.js.
+#}
+
+{% block titulo %}{% if es_administrador %}Fincas{% else %}Mis fincas{% endif %}{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/fincas.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-fincas" data-rol="{{ 'administrador' if es_administrador else 'productor' }}">
+  <div class="encabezado">
+    <div class="pila pila--1">
+      <h1 class="titulo">{{ self.titulo() }}</h1>
+      <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+    </div>
+    {% if not es_administrador %}
+    <a class="btn btn--principal" href="{{ url_for('paginas.registrar_finca') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar finca</span></a>
+    {% endif %}
+  </div>
+
+  <section class="pila pila--6" aria-label="Lista de fincas">
+    {% if es_administrador %}
+    <form class="filtros" id="form-filtros" role="search">
+      <div class="campo">
+        <label class="oculto" for="filtro-productor">Productor</label>
+        <select class="select" id="filtro-productor" name="productor_id">
+          <option value="">Todos los productores</option>
+        </select>
+      </div>
+    </form>
+    {% endif %}
+
+    {{ alerta("alerta-lista") }}
+
+    <div class="tabla-caja" id="caja-tabla">
+      <table class="tabla tabla--tarjetas" id="tabla-fincas">
+        <caption class="oculto">Fincas registradas</caption>
+        <thead>
+          <tr>
+            <th scope="col">Finca</th>
+            {% if es_administrador %}<th scope="col">Productor</th>{% endif %}
+            <th scope="col">Vereda</th>
+            <th scope="col">Municipio</th>
+            <th scope="col" class="num">Altura</th>
+            <th scope="col" class="num">Ha en café</th>
+            <th scope="col">Variedades</th>
+            {% if not es_administrador %}<th scope="col"><span class="oculto">Acciones</span></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="vacio" id="estado-vacio" hidden>
+      {{ icono("fincas", "vacio__icono") }}
+      <p class="texto-lg fuerte" id="vacio-titulo"></p>
+      <p class="sec" id="vacio-texto"></p>
+      {% if not es_administrador %}
+      <a class="btn btn--principal" id="vacio-boton" href="{{ url_for('paginas.registrar_finca') }}" hidden>{{ icono("mas", "icono icono--sm") }}<span>Registrar mi primera finca</span></a>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

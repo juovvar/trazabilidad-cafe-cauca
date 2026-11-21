@@ -35,7 +35,7 @@
 
 | Rol | Permisos |
 |---|---|
-| **Administrador** (cooperativa) | Ve y gestiona todo: usuarios, productores, fincas, lotes y reportes. |
+| **Administrador** (cooperativa) | Ve y gestiona todo: usuarios, productores, lotes y reportes. Las fincas solo las consulta (todas, con filtro por productor); no las crea ni las edita. |
 | **Productor** | Solo sus propias fincas y lotes, y los reportes de su producción. |
 | **Catador** | Solo ve los lotes listos para cata y registra la cata. La cata es a ciegas: no ve productor ni finca. |
 
@@ -63,6 +63,12 @@
   - Del usuario solo se editan el nombre y el correo; el rol no cambia nunca. Cambiar el correo cierra sus sesiones.
   - La contraseña temporal la genera el sistema al crear o restablecer, se guarda solo como hash y se muestra una sola vez al administrador.
   - El administrador no puede desactivarse ni restablecer su propia contraseña (usa «Cambiar contraseña»), y siempre queda al menos un administrador activo.
+- **Fincas:**
+  - Solo el productor registra y edita las suyas. Su `productor_id` sale siempre de la sesión, nunca del cuerpo ni de la URL, y no cambia al editar (`$set` con la lista blanca, nunca `replace_one`).
+  - Una finca ajena responde igual que una inexistente: 404.
+  - Nombre único por productor sin distinguir mayúsculas ni tildes (índice con `collation es`, nivel 1; la ñ sí cuenta). Los espacios internos sí cuentan («Finca 1» ≠ «Finca1»); los de los extremos y los repetidos se normalizan antes de guardar.
+  - Hectáreas con hasta 2 decimales, guardadas como `double`.
+  - Editar una finca no cambia los lotes ya registrados, porque `lotes.origen` es una copia. Las fincas no se borran ni se desactivan.
 - **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`.
 - **Sesión:** dura 8 horas.
 
@@ -111,8 +117,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 3: base del backend con configuración, extensiones y seguridad transversal (CSP, cabeceras, CSRF, rate limit, validación, decoradores de sesión y rol), autenticación con bloqueo por correo y `version_sesion`, `crear_administrador`, CSS migrado y pantallas de inicio de sesión, cambio de contraseña, error y panel provisional.
   - Despliegue temprano en Render.
   - Paso 4a: armazón (`armazon.html`, `js/armazon.js`, menú por rol en `aplicacion/navegacion.py`), productores y usuarios (API, pantallas y pruebas). `error.html` usa el armazón solo con sesión. Las secciones que faltan tienen ya su ruta definitiva y muestran «Próximamente» (`SECCIONES_PROXIMAS`); cada pantalla nueva reemplaza esa vista con el mismo endpoint.
+  - Paso 4b: fincas (API, pantallas «Mis fincas», registrar y editar, vista de solo lectura del administrador y pruebas). `Campo` admite listas (`list`) y `decimales`. El índice de fincas usa `collation es`, y `preparar_base` recrea un índice cuando cambian sus opciones.
 - **Pendiente, en este orden:**
-  1. Backend y pantallas de fincas, lotes (con etapas), catas, reportes y el panel de cada rol, con sus pruebas.
+  1. Backend y pantallas de lotes (con etapas), catas, reportes y el panel de cada rol, con sus pruebas.
   2. Pruebas finales de extremo a extremo.
   3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.
