@@ -32,6 +32,21 @@ def politica_csp(produccion):
     return "; ".join(directivas)
 
 
+def registrar_limpieza_retry_after(app):
+    """flask-limiter pone Retry-After en toda respuesta con límite, aunque sea 200.
+
+    Solo tiene sentido en un 429. Flask corre los `after_request` en orden inverso al
+    registro, así que esta función debe registrarse ANTES de `limitador.init_app`
+    para correr después de que el limitador agregue la cabecera.
+    """
+
+    @app.after_request
+    def quitar_retry_after(respuesta):
+        if respuesta.status_code != 429:
+            respuesta.headers.pop("Retry-After", None)
+        return respuesta
+
+
 def registrar_cabeceras(app):
     produccion = app.config["PRODUCCION"]
     csp = politica_csp(produccion)

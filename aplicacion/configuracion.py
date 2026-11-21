@@ -22,9 +22,10 @@ LONGITUD_MINIMA_SECRET_KEY = 32
 DURACION_SESION = timedelta(hours=8)
 
 # Proxies de Render que agregan una entrada a X-Forwarded-For (lo usa ProxyFix).
-# La documentación de Render no da el número. Se verificó en Render el 20 de noviembre
-# de 2026 con el diagnóstico: 3 entradas en una petición normal (documentacion/despliegue.md,
-# «Verificar ProxyFix»). Falta confirmar en producción la prueba de falsificación.
+# Verificado en Render el 20 de noviembre de 2026, también con una IP falsa en la cabecera:
+# Cloudflare (con la IP del cliente), un nodo de Cloudflare y el balanceador de Render.
+# Si Render cambia su infraestructura, hay que volver a medirlo (documentacion/despliegue.md,
+# «ProxyFix»).
 PROXIES_X_FOR = 3
 
 
@@ -65,8 +66,6 @@ def cargar_configuracion(sobrescribir=None):
         **valores,
         "PRODUCCION": produccion,
         "DEBUG": False,
-        # TEMPORAL: activa /api/diagnostico/proxy (ver rutas/diagnostico.py). Opcional.
-        "DIAGNOSTICO_PROXY": os.environ.get("DIAGNOSTICO_PROXY", "").strip() == "1",
         # Cookie de sesión
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SECURE": produccion,

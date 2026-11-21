@@ -118,6 +118,14 @@ def test_el_429_del_limite_por_ip_trae_los_segundos(cliente, bd_limpia):
     assert "Retry-After" in respuesta.headers
 
 
+def test_retry_after_solo_va_en_el_429(cliente, bd_limpia):
+    crear_usuario_prueba(bd_limpia)
+    for respuesta in (cliente.get("/iniciar-sesion"), iniciar(cliente, "catador@ejemplo.co")):
+        assert respuesta.status_code == 200
+        assert "X-RateLimit-Limit" in respuesta.headers
+        assert "Retry-After" not in respuesta.headers
+
+
 # ---------- Cambiar la contraseña ----------
 
 

@@ -240,69 +240,11 @@ Abre `https://<tu-servicio>.onrender.com` con las herramientas de desarrollador 
 5. **Cookie:** en *Application → Cookies*, la cookie `session` tiene marcadas **HttpOnly** y **Secure**, y `SameSite` es **Lax**.
 6. **Bloqueo:** con un correo inventado, falla el ingreso 5 veces seguidas. El siguiente intento debe responder «Demasiados intentos» y el formulario queda bloqueado unos minutos. Esta prueba también gasta el límite por IP del inicio de sesión (5 por minuto y 20 por hora): espera unos minutos antes de volver a entrar con tu usuario.
 7. **CSP:** en *Console*, recarga cada pantalla (inicio de sesión, cambio de contraseña y panel). No debe aparecer ningún aviso de `Content Security Policy` ni de recursos bloqueados.
-8. **ProxyFix:** sigue el paso 5.
+8. **ProxyFix:** el valor ya está verificado (paso 5).
 
-### 5. Verificar ProxyFix (temporal)
+### 5. ProxyFix
 
-En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (la constante está en `aplicacion/configuracion.py`). `x_for` es la cantidad de proxies **de confianza** que agregan una entrada a `X-Forwarded-For`. ProxyFix toma como IP del usuario la entrada número `x_for` contando desde la derecha. De esa IP depende el rate limit:
+En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (constante en `aplicacion/configuracion.py`). ProxyFix toma como IP del usuario la entrada número `x_for` de `X-Forwarded-For`, contando desde la derecha, y de esa IP depende el rate limit.
 
-- **Si `x_for` es menor que el número real de proxies:** la app toma la IP de un proxy, y todos los usuarios comparten el mismo límite.
-- **Si `x_for` es mayor:** la app toma una entrada que el propio usuario puede escribir en la cabecera. Así podría falsear su IP y saltarse el límite.
-
-**Qué dice Render (consultado en noviembre de 2026):**
-
-- Todo el tráfico pasa por **Cloudflare** y luego por el **balanceador de Render** antes de llegar a la app. Fuentes: [How Render handles DDoS attacks](https://render.com/articles/how-render-handles-ddos-attacks) y [Host PocketBase on Render](https://render.com/articles/host-pocketbase-on-render).
-- Cloudflare **agrega** su entrada a `X-Forwarded-For` en vez de reemplazar la cabecera. Por eso la entrada de más a la izquierda la controla el cliente.
-- Ningún documento oficial dice **cuántas** entradas agregan en total. Por eso el valor se verifica con el diagnóstico. El 20 de noviembre de 2026 dio 3 entradas en una petición normal, y `PROXIES_X_FOR` pasó de 1 a 3. Falta confirmarlo en producción (5.2 y 5.3).
-
-#### 5.1 Activar el diagnóstico
-
-1. En Render, **Environment → Add Environment Variable**: `DIAGNOSTICO_PROXY` = `1`. Guardar vuelve a desplegar el servicio.
-2. Inicia sesión como administrador y abre `https://<tu-servicio>.onrender.com/api/diagnostico/proxy`.
-   - Si la variable no vale `1`, la ruta no existe (404).
-   - Sin sesión responde 401, y a un productor o un catador, 403.
-
-La respuesta tiene esta forma:
-
-```json
-{
-  "x_for_configurado": 1,
-  "entradas_x_forwarded_for": 2,
-  "x_forwarded_for": ["<tu IP>", "<IP de Cloudflare>"],
-  "ip_que_toma_la_app": "...",
-  "coincide_con_cf_connecting_ip": true
-}
-```
-
-#### 5.2 Interpretar el resultado
-
-En una petición normal desde el navegador, sin cabeceras inventadas, **`entradas_x_forwarded_for` es el número de proxies que agregan entrada**, y ese es el valor correcto de `x_for`.
-
-- **Si da 1, `ip_que_toma_la_app` es tu IP pública** (compárala con la que muestra un buscador al escribir «cuál es mi IP») y `coincide_con_cf_connecting_ip` es `true`: el valor actual es correcto.
-- **Si da 2 o más**, y `ip_que_toma_la_app` no es tu IP (será la de un nodo de Cloudflare): cambia `PROXIES_X_FOR` en `aplicacion/configuracion.py` por ese número y vuelve a desplegar. Repite hasta que `ip_que_toma_la_app` sea tu IP y `coincide_con_cf_connecting_ip` sea `true`.
-
-#### 5.3 Prueba de falsificación
-
-Comprueba que un usuario no puede elegir su IP enviando la cabecera él mismo.
-
-1. En *Application → Cookies*, copia el valor de la cookie `session`.
-2. En PowerShell:
-
-   ```powershell
-   curl.exe -s -H "Cookie: session=<valor>" -H "X-Forwarded-For: 6.6.6.6" https://<tu-servicio>.onrender.com/api/diagnostico/proxy
-   ```
-
-`x_forwarded_for` debe empezar por `6.6.6.6` (con una entrada más que antes), pero `ip_que_toma_la_app` debe seguir siendo **tu IP**, no `6.6.6.6`. Al terminar, **cierra sesión** en el navegador: eso incrementa `version_sesion` e invalida la cookie copiada.
-
-#### 5.4 Quitar el diagnóstico
-
-Cuando `x_for` esté verificado:
-
-1. En Render, borra la variable `DIAGNOSTICO_PROXY`.
-2. En el código, borra:
-   - `aplicacion/rutas/diagnostico.py`.
-   - Su registro en `aplicacion/rutas/__init__.py`.
-   - La clave `DIAGNOSTICO_PROXY` en `aplicacion/configuracion.py`.
-   - Las pruebas de la sección «Diagnóstico de ProxyFix» en `pruebas/test_salud.py`.
-   - Las líneas de `DIAGNOSTICO_PROXY` en `.env.ejemplo`.
-3. En este documento, reemplaza el paso 5 por una nota con el valor verificado de `PROXIES_X_FOR` y la fecha. Actualiza también el comentario de la constante en `configuracion.py`.
+- **Valor verificado:** `PROXIES_X_FOR = 3` (20 de noviembre de 2026). Una petición normal trae 3 entradas: la que agrega Cloudflare con la IP del cliente, la de un nodo de Cloudflare y la del balanceador de Render. La app toma la IP real, que coincide con `CF-Connecting-IP`; con `X-Forwarded-For: 6.6.6.6` llegan 4 entradas y la app sigue tomando la IP real.
+- **Si Render cambia su infraestructura, hay que volver a medirlo.** Un valor menor haría que todos los usuarios compartan la IP de un proxy en el rate limit; uno mayor permitiría falsear la IP escribiendo la cabecera.

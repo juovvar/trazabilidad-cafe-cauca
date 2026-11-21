@@ -1,12 +1,10 @@
-"""Health check /salud y diagnóstico temporal de ProxyFix."""
+"""Health check /salud y ProxyFix."""
 
-import time
-
-import pytest
+from flask import request
 
 from aplicacion import crear_app
 from aplicacion.configuracion import PROXIES_X_FOR
-from pruebas.conftest import NOMBRE_BD_PRUEBAS, crear_usuario_prueba, iniciar, nuevo_cliente
+from pruebas.conftest import NOMBRE_BD_PRUEBAS, nuevo_cliente
 from pruebas.test_seguridad import CSP_ESPERADA
 
 
@@ -48,78 +46,26 @@ def test_salud_no_consulta_la_base(app):
     assert nuevo_cliente(app).get("/salud").status_code == 200
 
 
-# ---------- Diagnóstico de ProxyFix (TEMPORAL: se borra junto con rutas/diagnostico.py) ----------
-
-RUTA_DIAGNOSTICO = "/api/diagnostico/proxy"
+# ---------- ProxyFix ----------
 
 
-def crear_app_diagnostico(**extra):
-    return crear_app({"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True, "DIAGNOSTICO_PROXY": True, **extra})
-
-
-@pytest.fixture
-def app_diagnostico(bd_limpia):
-    aplicacion = crear_app_diagnostico()
-    yield aplicacion
-    aplicacion.extensions["mongo"].close()
-
-
-def test_sin_la_variable_el_diagnostico_no_existe(cliente, bd_limpia):
-    crear_usuario_prueba(bd_limpia, rol="administrador")
-    iniciar(cliente, "administrador@ejemplo.co")
-    assert cliente.get(RUTA_DIAGNOSTICO).status_code == 404
-
-
-def test_diagnostico_sin_sesion_responde_401(app_diagnostico):
-    assert nuevo_cliente(app_diagnostico).get(RUTA_DIAGNOSTICO).status_code == 401
-
-
-@pytest.mark.parametrize("rol", ["productor", "catador"])
-def test_diagnostico_solo_para_administrador(app_diagnostico, bd_limpia, rol):
-    crear_usuario_prueba(bd_limpia, rol=rol)
-    cliente = nuevo_cliente(app_diagnostico)
-    iniciar(cliente, f"{rol}@ejemplo.co")
-    assert cliente.get(RUTA_DIAGNOSTICO).status_code == 403
-
-
-def test_diagnostico_muestra_entradas_e_ip(app_diagnostico, bd_limpia):
-    crear_usuario_prueba(bd_limpia, rol="administrador")
-    cliente = nuevo_cliente(app_diagnostico)
-    iniciar(cliente, "administrador@ejemplo.co")
-    respuesta = cliente.get(RUTA_DIAGNOSTICO, headers={"X-Forwarded-For": "1.1.1.1, 2.2.2.2"})
-    assert respuesta.status_code == 200
-    datos = respuesta.get_json()
-    assert datos["entradas_x_forwarded_for"] == 2
-    assert datos["x_forwarded_for"] == ["1.1.1.1", "2.2.2.2"]
-    # En desarrollo no hay ProxyFix: la app toma la IP de la conexión.
-    assert datos["ip_que_toma_la_app"] == "10.0.0.1"
-    assert datos["coincide_con_cf_connecting_ip"] is None
-
-
-def test_en_produccion_proxyfix_toma_la_entrada_que_agrega_el_proxy(bd_limpia):
+def test_en_produccion_proxyfix_ignora_la_ip_falsa_de_la_izquierda(bd_limpia):
     """ProxyFix confía solo en las PROXIES_X_FOR entradas de la derecha (las que agregan los
     proxies). La de más a la izquierda la inventa el cliente y debe ignorarse."""
+    app = crear_app({"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True, "ENTORNO": "produccion", "SECRET_KEY": "x" * 64})
+    # Ruta solo de esta prueba: devuelve la IP que ve la app (la misma que usa el rate limit).
+    app.add_url_rule("/prueba/ip", "prueba_ip", lambda: request.remote_addr)
+    cliente = app.test_client()
+
     # Lo que llega a la app: la entrada falsa del cliente, su IP real (la agrega Cloudflare)
     # y una entrada por cada proxy restante.
     ip_real = "203.0.113.7"
     proxies_restantes = [f"198.51.100.{i}" for i in range(1, PROXIES_X_FOR)]
-    entradas = ["6.6.6.6", ip_real, *proxies_restantes]
-    app = crear_app_diagnostico(ENTORNO="produccion", SECRET_KEY="x" * 64)
-    usuario_id = crear_usuario_prueba(bd_limpia, rol="administrador")
-    # La cookie es Secure en producción: el cliente de pruebas debe usar https.
-    cliente = app.test_client()
-    with cliente.session_transaction(base_url="https://localhost") as sesion:
-        sesion.update(usuario_id=str(usuario_id), rol="administrador", version_sesion=0, inicio=time.time())
-
-    respuesta = cliente.get(
-        RUTA_DIAGNOSTICO,
-        base_url="https://localhost",
-        headers={"X-Forwarded-For": ", ".join(entradas), "CF-Connecting-IP": ip_real},
-    )
-    assert respuesta.status_code == 200
-    datos = respuesta.get_json()
-    assert datos["x_for_configurado"] == PROXIES_X_FOR == 3
-    assert datos["entradas_x_forwarded_for"] == PROXIES_X_FOR + 1
-    assert datos["ip_que_toma_la_app"] == ip_real
-    assert datos["coincide_con_cf_connecting_ip"] is True
+    assert PROXIES_X_FOR == 3
+    for falsa in ("6.6.6.6", "7.7.7.7"):
+        entradas = [falsa, ip_real, *proxies_restantes]
+        respuesta = cliente.get(
+            "/prueba/ip", base_url="https://localhost", headers={"X-Forwarded-For": ", ".join(entradas)}
+        )
+        assert respuesta.get_data(as_text=True) == ip_real
     app.extensions["mongo"].close()
