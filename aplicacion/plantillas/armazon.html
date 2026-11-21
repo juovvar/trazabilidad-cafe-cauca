@@ -42,7 +42,8 @@
         <input id="buscar-lote" name="q" type="search" maxlength="40" placeholder="Código o productor" autocomplete="off">
       </div>
     </form>
-    <a class="nav-item armazon__lupa" href="{{ url_for('paginas.lotes') }}" title="Buscar lote">{{ icono("lupa") }}<span class="nav-item__txt">Buscar lote</span></a>
+    {# Con la barra contraída, la lupa expande la barra y pone el foco en «Buscar lote». #}
+    <button class="nav-item armazon__lupa" type="button" title="Buscar lote" aria-controls="buscar-lote" data-abrir-buscador>{{ icono("lupa") }}<span class="nav-item__txt">Buscar lote</span></button>
     {% endif %}
 
     <nav class="armazon__nav" aria-label="Secciones">

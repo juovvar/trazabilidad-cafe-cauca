@@ -213,8 +213,8 @@ El backend arma `origen` leyendo la finca y el productor desde la base. Nunca lo
 | Campo | Tipo | Obl. | Regla |
 |---|---|---|---|
 | `estado` | string | sí | `en_curso` o `completada`. |
-| `fecha_inicio` | date | sí | |
-| `fecha_fin` | date | al completar | Debe ser igual o posterior a `fecha_inicio` (lo revisa el backend). |
+| `fecha_inicio` | date | sí | Llega como `AAAA-MM-DD` y se guarda a las 05:00 UTC (medianoche en Colombia). No puede ser futura según la hora de Colombia. |
+| `fecha_fin` | date | al completar | Igual o posterior a `fecha_inicio` y no futura (lo revisa el backend). |
 
 Mientras una etapa está **en curso**, sus campos propios son opcionales. Por ejemplo, el secado puede ir en el día 15 con una humedad parcial de 13,4 %. Para **completarla** se exigen todos.
 
@@ -222,8 +222,8 @@ Mientras una etapa está **en curso**, sus campos propios son opcionales. Por ej
 
 | Etapa | Campo | Tipo | Regla |
 |---|---|---|---|
-| `cosecha` | `kg_cereza` | decimal | Mayor que 0 y como máximo 100.000. |
-| | `porcentaje_madura` | decimal | De 0 a 100. |
+| `cosecha` | `kg_cereza` | decimal | Mayor que 0 y como máximo 100.000, con hasta 2 decimales. |
+| | `porcentaje_madura` | decimal | De 0 a 100, con hasta 2 decimales. |
 | `beneficio` | según el proceso | | Ver la sección 4. |
 | `secado` | `metodo` | string | `marquesina`, `patio` o `secador_mecanico`. |
 | | `dias` | entero | De 1 a 60. |
@@ -234,7 +234,7 @@ Mientras una etapa está **en curso**, sus campos propios son opcionales. Por ej
 | | `precio_kg` | entero | COP por kg, de 1 a 1.000.000. Mientras la venta está en curso es el «precio ofrecido». |
 | | `total` | entero | `round(kg_vendidos × precio_kg)`. Lo calcula el backend. |
 
-La cosecha se registra junto con el lote, en los pasos 3 y 4 de «Registrar lote», y queda **completada** de una vez.
+La cosecha se registra junto con el lote, en los pasos 3 y 4 de «Registrar lote», y queda **completada** de una vez. La fecha de fin es opcional en el formulario: si no llega, se guarda igual a la de inicio (cosecha de un solo día). Los kilos y porcentajes llegan con hasta 2 decimales (mismo criterio `repr` que las hectáreas) y se guardan como `double`, aunque se escriban como enteros.
 
 #### `cata`
 
@@ -482,7 +482,7 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 
 | Regla | Backend | Validador de MongoDB |
 |---|---|---|
-| **El proceso es fijo** | Se elige al crear el lote. La lista blanca de «Editar lote» (variedad y datos de la cosecha) no incluye `proceso`, `codigo`, `finca_id` ni `productor_id`, y ninguna ruta los modifica. | **Parcial.** El `oneOf` impide un `proceso` que no coincida con los campos del beneficio ya guardado. Un validador revisa cada documento por separado y no compara con su versión anterior, así que la inmutabilidad completa solo la puede garantizar el backend. |
+| **El proceso es fijo** | Se elige al crear el lote. No hay «Editar lote»: ninguna ruta modifica `proceso`, `codigo`, `finca_id`, `productor_id` ni `origen` después de crearlo. | **Parcial.** El `oneOf` impide un `proceso` que no coincida con los campos del beneficio ya guardado. Un validador revisa cada documento por separado y no compara con su versión anterior, así que la inmutabilidad completa solo la puede garantizar el backend. |
 | **Orden de las etapas** | Cada cambio de etapa es un `update_one` atómico cuyo filtro exige la etapa anterior completada (sección 5.1). Si `matched_count == 0`, se responde 409 con «Primero completa el beneficio». | `dependencies` en `etapas`: `beneficio` exige `cosecha`, `secado` exige `beneficio` y `venta` exige `secado`. |
 | **La cata va antes de la venta** | El filtro para iniciar la venta exige `estado: "catado"`. | No se valida. |
 | **kg vendidos ≤ kg disponibles** | Se valida al recibir el formulario y se repite en el filtro del `update_one`: `"etapas.secado.kg_pergamino_seco": {"$gte": kg}`. | `$expr` junto al `$jsonSchema`: si existe `venta.kg_vendidos`, debe ser ≤ `secado.kg_pergamino_seco`. |
@@ -498,7 +498,9 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **Hectáreas con hasta 2 decimales** | Se rechaza (400) un valor con más de 2 decimales. Se cuentan los decimales de la representación más corta del número (`repr`), así que no influye el ruido binario: 1,15 pasa y 1,234 no. | `minimum: 0.1`, `maximum: 50`. Por la misma razón que en el puntaje SCA, no se usa `multipleOf`. |
 | **La finca solo la edita su dueño, y `productor_id` no cambia** | `update_one({_id, productor_id de la sesión}, {"$set": campos de la lista blanca})`, nunca `replace_one`. Si `matched_count == 0`, se responde 404, exista o no la finca. `productor_id` y `creado_en` no están en la lista blanca: si llegan en el cuerpo, se responde 400. | No se valida (requiere comparar con la versión anterior del documento). |
 | **Editar una finca no cambia sus lotes** | Ninguna ruta copia los cambios de la finca a `lotes.origen` (sección 3.4). | No aplica. |
-| **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404. | No se valida (requiere comparar dos colecciones). |
+| **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404, con el mismo cuerpo exista o no la finca. | No se valida (requiere comparar dos colecciones). |
+| **Fechas de las etapas** | `AAAA-MM-DD`, guardadas a las 05:00 UTC. Ninguna puede ser futura (hora de Colombia), `fecha_fin` ≥ `fecha_inicio`, y `fecha_fin` solo llega al completar la etapa. Desde el paso 4d, el `fecha_inicio` de cada etapa debe ser ≥ el `fecha_fin` de la anterior, condición que también va en el filtro del `update_one`. | No se valida (requiere comparar campos y la hora actual). |
+| **Kilos y porcentajes con hasta 2 decimales** | Igual que las hectáreas: se rechaza (400) un valor con más de 2 decimales y se guarda como `double`. | Rangos `minimum`/`maximum`, sin `multipleOf`. |
 
 ### 5.1 Transiciones del lote
 
@@ -519,7 +521,7 @@ Ejemplo, completar el secado:
 resultado = db.lotes.update_one(
     {
         "_id": lote_id,
-        "productor_id": productor_id,                       # solo si es un productor
+        "productor_id": productor_id,                       # siempre el de la sesión
         "etapas.beneficio.estado": "completada",
         "$or": [
             {"etapas.secado": {"$exists": False}},
@@ -556,11 +558,25 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 - **Nunca se reutiliza un número.** Si se borra un lote, su número queda como hueco. Así un código impreso en un saco nunca puede apuntar a otro lote.
 - **Defensa final:** el índice único sobre `codigo`.
 - **Paso «Confirmar» de «Registrar lote»:** la pantalla muestra «Código que se asignará» leyendo `valor + 1` sin incrementar el contador. El código definitivo se asigna al guardar; si otro lote se guardó en medio, puede ser el siguiente número.
-- **Límite:** 9.999 lotes por año, de sobra para una cooperativa.
+- **Carrera al crear el contador:** si dos registros del primer lote del año llegan a la vez, los dos `upsert` intentan insertar `lotes-AAAA` y uno falla con `DuplicateKeyError` sobre `_id`. Ese reintenta una vez: el documento ya existe y el `$inc` le da el número siguiente.
+- **El número se pide después de validar.** Un registro rechazado (datos inválidos o finca ajena) no gasta número.
+- **Límite:** 9.999 lotes por año, de sobra para una cooperativa. El validador de `contadores` impide pasar de ahí, y el backend responde 409 («Se alcanzó el máximo de 9.999 lotes de este año.»).
 
 ### 5.3 Borrado y desactivación
 
-- **Eliminar lote:** es un borrado físico (`delete_one`). La confirmación del diseño dice «no se puede deshacer». Lo puede hacer el administrador. El productor dueño también puede, pero solo mientras el lote no tenga cata ni venta: `{_id, productor_id, cata: {$exists: false}, "etapas.venta": {$exists: false}}`.
+- **Eliminar lote:** es un borrado físico (`delete_one`). La confirmación del diseño dice «no se puede deshacer». **Solo lo hace el productor dueño**, y solo mientras el lote no tenga cata ni venta. La condición completa va en el filtro, para que el borrado sea atómico (nunca se lee y luego se borra):
+
+  ```python
+  resultado = db.lotes.delete_one({
+      "_id": lote_id,
+      "productor_id": usuario["productor_id"],
+      "cata": {"$exists": False},
+      "etapas.venta": {"$exists": False},
+  })
+  ```
+
+  Si `deleted_count == 0`, se busca `{_id, productor_id}` solo para elegir la respuesta: 404 si no existe o es ajeno, 409 («Este lote ya tiene cata o venta y no se puede eliminar.») si existe. El detalle envía `se_puede_eliminar`, que es falso para el administrador y para cualquiera que no sea el dueño.
+- **El administrador no elimina lotes** (403): su acceso a lotes es de solo lectura. Un caso excepcional (por ejemplo, un lote con cata registrado por error) lo corrige la cooperativa por Compass con el usuario `bitacora_admin`, como la cédula (sección 5.4), dejando constancia de qué se borró y por qué.
 - **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
 - **Fincas:** los diseños no tienen opción de borrarlas ni de desactivarlas, solo de editarlas, y la app no lo implementa. Una finca con lotes es parte de la historia de esos lotes.
 
@@ -1149,6 +1165,8 @@ Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a ma
 | `PROYECCION_USUARIO` | Lista de usuarios y usuario en sesión. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. |
 | `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale. La lista agrega `cedula_editable` (sin fincas ni lotes): solo entonces el administrador puede escribir una cédula nueva; si no, ver la sección 5.4. |
 | `PROYECCION_FINCA` | Lista y detalle de fincas. | Es de inclusión: `productor_id`, `nombre`, `vereda`, `municipio`, `altura_msnm`, `hectareas_cafe` y `variedades`. Para el administrador, la lista agrega el nombre del productor, que se lee de `productores` con una sola consulta `$in`. |
+| `PROYECCION_LOTE` | Detalle del lote (productor dueño y administrador). | Es de inclusión: `codigo`, `origen`, `variedad`, `proceso`, `estado`, `etapas`, `cata`, `creado_en` y `actualizado_en`. No envía `productor_id` ni `finca_id`. El backend agrega `etapa_actual`, `etapas_completadas` y `se_puede_eliminar`. |
+| `PROYECCION_LOTE_LISTA` | Listas de lotes. | Solo lo que muestran las filas: código, finca y municipio de `origen`, proceso, tipo de honey, estado, el estado de cada etapa (para calcular la etapa actual) y `actualizado_en`. El nombre del productor (`origen.productor`) solo sale en la respuesta del administrador. |
 | `PROYECCION_CATA_CIEGA` | Todas las rutas del catador. | Ver la sección 9.3. |
 
 El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con una consulta propia que nunca se serializa a JSON.
@@ -1163,7 +1181,7 @@ El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con u
   ```
 
   Si el lote existe pero es de otro productor, la consulta no lo encuentra y se responde **404**. Así no se revela que existe.
-- **Creación:** `productor_id` lo pone el backend. Al crear un lote se comprueba primero la finca con `find_one({"_id": finca_id, "productor_id": ...})`. Si el que registra es el administrador, el `productor_id` del lote se toma de la finca elegida.
+- **Creación:** `productor_id` lo pone el backend. Al crear un lote se comprueba primero la finca con `find_one({"_id": finca_id, "productor_id": ...})`. Solo el productor registra lotes: el administrador los consulta, sin crearlos ni modificarlos.
 - **El administrador** consulta sin filtro de propietario, pero con las mismas proyecciones.
 
 ### 9.3 Cata a ciegas

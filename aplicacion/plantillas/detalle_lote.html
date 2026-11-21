@@ -1,0 +1,67 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Detalle del lote (capturas 01 y 02): sello con el origen, línea de
+  trazabilidad y, si existe, la cata. El productor dueño puede eliminarlo
+  mientras no tenga cata ni venta; el administrador solo lo consulta.
+  Los datos los trae paginas/detalle_lote.js.
+#}
+
+{% block titulo %}Detalle del lote{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/detalle_lote.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-lote" data-lote-id="{{ lote_id }}">
+  <div class="encabezado">
+    <nav class="migas" aria-label="Ruta">
+      <a href="{{ url_for('paginas.lotes') }}">{% if es_administrador %}Lotes{% else %}Mis lotes{% endif %}</a><span aria-hidden="true">/</span><span class="mono" aria-current="page" id="migas-codigo">Lote</span>
+    </nav>
+    {% if not es_administrador %}
+    <button class="btn btn--peligro" id="boton-eliminar" type="button" hidden>{{ icono("basura", "icono icono--sm") }}<span>Eliminar lote</span></button>
+    {% endif %}
+  </div>
+
+  {{ alerta("alerta-lote") }}
+  <p class="sec" id="cargando-lote">Cargando el lote…</p>
+
+  <section class="sello sello--cabecera" id="sello-lote" aria-labelledby="codigo-lote" hidden>
+    <div class="pila pila--2">
+      <p class="sello__rotulo" id="rotulo-lote"></p>
+      <h1 class="sello__codigo" id="codigo-lote"></h1>
+      <p class="sello__lugar" id="lugar-lote"></p>
+      <div class="fila" id="insignias-lote"></div>
+    </div>
+    <dl class="datos datos--filas" id="datos-lote"></dl>
+  </section>
+
+  <section class="pila pila--6" id="seccion-traza" aria-labelledby="titulo-traza" hidden>
+    <div class="titulo-fila">
+      <h2 id="titulo-traza">Línea de trazabilidad</h2>
+      <p class="cuenta" id="cuenta-etapas"></p>
+    </div>
+    <ol class="traza" id="traza"></ol>
+  </section>
+
+  <section class="cata" id="seccion-cata" aria-labelledby="titulo-cata" hidden>
+    <div class="pila pila--2">
+      <h2 class="texto-lg" id="titulo-cata">Cata</h2>
+      <p class="cata__puntaje"><span class="cata__n" id="cata-puntaje"></span><span class="mono sec">/ 100 · SCA</span></p>
+      <p><strong id="cata-clasificacion"></strong></p>
+      <p class="sec" id="cata-catador"></p>
+    </div>
+    <div class="pila pila--6">
+      <div class="pila pila--2">
+        <p class="peq sec">Notas de sabor</p>
+        <div class="etiquetas" id="cata-notas"></div>
+      </div>
+      <div class="pila pila--2" id="cata-obs-caja">
+        <p class="peq sec">Observaciones</p>
+        <p class="cata__obs" id="cata-obs"></p>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

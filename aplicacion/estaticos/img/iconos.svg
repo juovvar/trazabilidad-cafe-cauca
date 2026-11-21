@@ -74,6 +74,12 @@
     <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2 2.2"/>
   </symbol>
 
+  <!-- Etapa en curso: aro con punto (el color lo da la clase nodo de curso, en bitacora.css) -->
+  <symbol id="nodo-curso" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>
+  </symbol>
+
   <!-- ===== Armazón: menú y barras ===== -->
 
   <!-- Lotes: saco o caja con tapa -->
@@ -184,6 +190,26 @@
   <symbol id="prohibido" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="8.5"/>
     <path d="m6 6 12 12"/>
+  </symbol>
+
+  <!-- Eliminar lote: caneca -->
+  <symbol id="basura" viewBox="0 0 24 24">
+    <path d="M4 6.5h16"/>
+    <path d="M9.5 6.5V4h5v2.5"/>
+    <path d="M6.5 6.5 7.5 20h9l1-13.5"/>
+    <path d="M10.5 10.5v6"/>
+    <path d="M13.5 10.5v6"/>
+  </symbol>
+
+  <!-- Siguiente y Atrás en los asistentes -->
+  <symbol id="flecha-der" viewBox="0 0 24 24">
+    <path d="M4.5 12h15"/>
+    <path d="m13.5 6 6 6-6 6"/>
+  </symbol>
+
+  <symbol id="flecha-izq" viewBox="0 0 24 24">
+    <path d="M19.5 12h-15"/>
+    <path d="m10.5 6-6 6 6 6"/>
   </symbol>
 
   <symbol id="copiar" viewBox="0 0 24 24">

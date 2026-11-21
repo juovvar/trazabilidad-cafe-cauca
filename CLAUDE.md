@@ -35,7 +35,7 @@
 
 | Rol | Permisos |
 |---|---|
-| **Administrador** (cooperativa) | Ve y gestiona todo: usuarios, productores, lotes y reportes. Las fincas solo las consulta (todas, con filtro por productor); no las crea ni las edita. |
+| **Administrador** (cooperativa) | Gestiona usuarios y productores, y ve los reportes. Las fincas y los lotes solo los consulta (todos, con filtros): no registra lotes ni etapas ni elimina lotes (403). |
 | **Productor** | Solo sus propias fincas y lotes, y los reportes de su producción. |
 | **Catador** | Solo ve los lotes listos para cata y registra la cata. La cata es a ciegas: no ve productor ni finca. |
 
@@ -69,7 +69,14 @@
   - Nombre único por productor sin distinguir mayúsculas ni tildes (índice con `collation es`, nivel 1; la ñ sí cuenta). Los espacios internos sí cuentan («Finca 1» ≠ «Finca1»); los de los extremos y los repetidos se normalizan antes de guardar.
   - Hectáreas con hasta 2 decimales, guardadas como `double`.
   - Editar una finca no cambia los lotes ya registrados, porque `lotes.origen` es una copia. Las fincas no se borran ni se desactivan.
-- **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`.
+- **Lotes:**
+  - Solo el productor los registra, en sus fincas. `productor_id` sale de la sesión y `origen` se copia de la finca y del productor leídos de la base. Una finca o un lote ajenos responden igual que uno inexistente: 404.
+  - La cosecha nace completada con el lote: fecha de inicio, fecha de fin opcional (si falta, igual al inicio), kg de cereza (> 0 y ≤ 100.000) y % de madura (0 a 100).
+  - Fechas `AAAA-MM-DD` guardadas a las 05:00Z (medianoche en Colombia), nunca futuras según la hora de Colombia, y fin ≥ inicio. Desde 4d: el inicio de cada etapa ≥ el fin de la anterior, y `fecha_fin` solo al completar.
+  - Kilos y porcentajes con hasta 2 decimales, guardados como `double`.
+  - No hay «Editar lote». Una etapa en curso se puede volver a guardar; una completada no cambia.
+  - Solo el dueño elimina un lote, y solo sin cata ni venta: la condición va en el filtro del `delete_one` (si no coincide, 409). `se_puede_eliminar` es falso para cualquiera que no sea el dueño. Lo excepcional se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
+- **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409).
 - **Sesión:** dura 8 horas.
 
 ## Seguridad
@@ -118,8 +125,10 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Despliegue temprano en Render.
   - Paso 4a: armazón (`armazon.html`, `js/armazon.js`, menú por rol en `aplicacion/navegacion.py`), productores y usuarios (API, pantallas y pruebas). `error.html` usa el armazón solo con sesión. Las secciones que faltan tienen ya su ruta definitiva y muestran «Próximamente» (`SECCIONES_PROXIMAS`); cada pantalla nueva reemplaza esa vista con el mismo endpoint.
   - Paso 4b: fincas (API, pantallas «Mis fincas», registrar y editar, vista de solo lectura del administrador y pruebas). `Campo` admite listas (`list`) y `decimales`. El índice de fincas usa `collation es`, y `preparar_base` recrea un índice cuando cambian sus opciones.
+  - Paso 4c: lotes (API, «Mis lotes» y la lista del administrador con filtros, asistente «Registrar lote», detalle con la línea de trazabilidad, eliminar y pruebas). `Campo` admite fechas (`date`) y `mayor_que`; las fechas de Colombia están en `aplicacion/utilidades/fechas.py`, y el asistente de pasos en `js/asistente.js`. `/buscar` lleva a `/lotes` para admin y productor.
 - **Pendiente, en este orden:**
-  1. Backend y pantallas de lotes (con etapas), catas, reportes y el panel de cada rol, con sus pruebas.
-  2. Pruebas finales de extremo a extremo.
-  3. README.
+  1. Paso 4d: etapas Beneficio y Secado (`registrar_etapa` sigue en «Próximamente»). Queda por decidir si `kg_pergamino_seco` ≤ `kg_cereza`.
+  2. Catas (con `/buscar` del catador), venta, reportes y el panel de cada rol, con sus pruebas.
+  3. Pruebas finales de extremo a extremo.
+  4. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

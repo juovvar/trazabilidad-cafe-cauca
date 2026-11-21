@@ -2,7 +2,8 @@
 // - barra lateral que se contrae en escritorio (el estado se recuerda en el navegador);
 // - submenús que se pliegan, o se abren como ventana flotante con la barra contraída;
 // - cajón lateral con el menú hamburguesa en el celular;
-// - «Cerrar sesión» en el pie de la barra.
+// - «Cerrar sesión» en el pie de la barra;
+// - con la barra contraída, la lupa la expande y enfoca «Buscar lote».
 
 import { buscar } from "./dom.js";
 import { conectarCerrarSesion } from "./sesion.js";
@@ -89,6 +90,14 @@ botonContraer.addEventListener("click", () => {
   const contraida = !estaContraida();
   guardarContraida(contraida);
   aplicarContraida(contraida);
+});
+
+// Lupa de la barra contraída: expande la barra (y lo recuerda, como el botón
+// de expandir) y pone el foco en «Buscar lote». Solo existe para admin y productor.
+document.querySelector("[data-abrir-buscador]")?.addEventListener("click", () => {
+  guardarContraida(false);
+  aplicarContraida(false);
+  buscar("#buscar-lote").focus();
 });
 
 ESCRITORIO.addEventListener("change", () => {

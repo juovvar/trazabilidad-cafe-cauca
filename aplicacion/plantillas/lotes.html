@@ -1,0 +1,118 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Lotes (capturas 26 a 29). El productor ve «Mis lotes» y puede registrar.
+  El administrador ve todos, con su productor, solo en lectura. Los filtros
+  dependen del rol: municipio para el administrador y finca para el productor.
+  Los datos los trae paginas/lotes.js.
+#}
+
+{% block titulo %}{% if es_administrador %}Lotes{% else %}Mis lotes{% endif %}{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/lotes.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-lotes" data-rol="{{ 'administrador' if es_administrador else 'productor' }}">
+  <div class="encabezado">
+    <div class="pila pila--1">
+      <h1 class="titulo">{{ self.titulo() }}</h1>
+      <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+    </div>
+    {% if not es_administrador %}
+    <a class="btn btn--principal" href="{{ url_for('paginas.registrar_lote') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar lote</span></a>
+    {% endif %}
+  </div>
+
+  {{ alerta("alerta-ok", "alerta--ok") }}
+
+  <section class="pila pila--6" aria-label="Lista de lotes">
+    <form class="filtros" id="form-filtros" role="search">
+      <div class="campo">
+        <label class="campo__label" for="filtro-q">Buscar</label>
+        <div class="buscador">
+          {{ icono("lupa") }}
+          <input id="filtro-q" name="q" type="search" maxlength="40" autocomplete="off" value="{{ q }}"
+                 placeholder="{% if es_administrador %}Código o productor{% else %}Código del lote{% endif %}">
+        </div>
+      </div>
+      {% if es_administrador %}
+      <div class="campo">
+        <label class="campo__label" for="filtro-municipio">Municipio</label>
+        <select class="select" id="filtro-municipio" name="municipio">
+          <option value="">Todos</option>
+          {% for municipio in municipios %}
+          <option value="{{ municipio }}">{{ municipio }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% else %}
+      <div class="campo">
+        <label class="campo__label" for="filtro-finca">Finca</label>
+        <select class="select" id="filtro-finca" name="finca_id">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      {% endif %}
+      <div class="campo">
+        <label class="campo__label" for="filtro-proceso">Proceso</label>
+        <select class="select" id="filtro-proceso" name="proceso">
+          <option value="">Todos</option>
+          <option value="lavado">Lavado</option>
+          <option value="honey">Honey</option>
+          <option value="natural">Natural</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label class="campo__label" for="filtro-estado">Estado</label>
+        <select class="select" id="filtro-estado" name="estado">
+          <option value="">Todos</option>
+          <option value="activos">Activos (sin vender)</option>
+          <option value="en_proceso">En proceso</option>
+          <option value="listo_para_cata">Listo para cata</option>
+          <option value="catado">Catado</option>
+          <option value="en_venta">En venta</option>
+          <option value="vendido">Vendido</option>
+        </select>
+      </div>
+    </form>
+
+    <div class="chips" id="chips" hidden>
+      <span class="peq sec">Filtros activos:</span>
+      <span class="chips" id="lista-chips"></span>
+      <button class="btn btn--texto" id="quitar-todos" type="button">Quitar todos</button>
+    </div>
+
+    {{ alerta("alerta-lista") }}
+
+    <div class="tabla-caja" id="caja-tabla">
+      <table class="tabla tabla--tarjetas" id="tabla-lotes">
+        <caption class="oculto">Lotes registrados</caption>
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Finca</th>
+            {% if es_administrador %}<th scope="col">Productor</th>{% endif %}
+            <th scope="col">Proceso</th>
+            <th scope="col">Etapa actual</th>
+            <th scope="col" class="num">Última actividad</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="vacio" id="estado-vacio" hidden>
+      <span id="vacio-icono-lotes">{{ icono("lotes", "vacio__icono") }}</span>
+      <span id="vacio-icono-buscar" hidden>{{ icono("lupa", "vacio__icono") }}</span>
+      <p class="texto-lg fuerte" id="vacio-titulo"></p>
+      <p class="sec" id="vacio-texto"></p>
+      {% if not es_administrador %}
+      <a class="btn btn--principal" id="vacio-registrar" href="{{ url_for('paginas.registrar_lote') }}" hidden>{{ icono("mas", "icono icono--sm") }}<span>Registrar mi primer lote</span></a>
+      {% endif %}
+      <button class="btn btn--secundario" id="vacio-quitar" type="button" hidden>Quitar filtros</button>
+    </div>
+  </section>
+</div>
+{% endblock %}

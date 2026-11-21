@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los cinco primeros casos ya están construidos y probados (pasos 4a y 4b). Los cuatro últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
+Los seis primeros casos ya están construidos y probados (pasos 4a, 4b y 4c). Los tres últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -14,10 +14,10 @@ Los cinco primeros casos ya están construidos y probados (pasos 4a y 4b). Los c
 | 3 | [Gestionar productores](#3-gestionar-productores) | Administrador | Construido |
 | 4 | [Gestionar usuarios](#4-gestionar-usuarios) | Administrador | Construido |
 | 5 | [Gestionar fincas](#5-gestionar-fincas) | Productor (administrador, solo consulta) | Construido |
-| 6 | [Registrar lote](#6-registrar-lote-por-construir) | Productor, administrador | Por construir |
-| 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado-por-construir) | Productor, administrador | Por construir |
+| 6 | [Gestionar lotes](#6-gestionar-lotes) | Productor (administrador, solo consulta) | Construido (paso 4c) |
+| 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado-en-4d) | Productor dueño del lote | En 4d |
 | 8 | [Registrar la cata](#8-registrar-la-cata-por-construir) | Catador | Por construir |
-| 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor, administrador | Por construir |
+| 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor dueño del lote | Por construir |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
@@ -244,27 +244,128 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ---
 
-## 6. Registrar lote *(por construir)*
+## 6. Gestionar lotes
 
-- **Actor:** productor (en sus propias fincas) y administrador.
-- **Lo decidido** (`modelo_de_datos.md`, secciones 2.4 y 5).
+- **Actores:** el productor, sobre sus propios lotes, y el administrador, solo para consultar. El catador no tiene acceso: ni las pantallas ni la API (403). Su búsqueda (`/buscar`) llegará con la cata, a ciegas.
+- **Dónde está:** pantallas `/lotes`, `/lotes/registrar` y `/lotes/<id>`, API `/api/lotes` (`aplicacion/rutas/lotes.py`, `aplicacion/servicios/lotes.py`).
+- **Idea clave, la propiedad:** igual que en las fincas, el `productor_id` del lote sale **siempre** del usuario en sesión, releído de la base en cada petición. Nunca viene del cuerpo ni de la URL. Todas las consultas del productor llevan ese campo en el filtro.
+
+*Por qué el administrador solo consulta:* la propuesta dice que el productor «registra sus fincas y sus lotes» y que la cooperativa «ve toda la información». Así, la regla de propiedad no tiene excepciones: ninguna petición puede decidir de quién es un lote. Por eso el menú del administrador no tiene «Registrar lote» ni «Registrar etapa».
+
+### 6.1 Registrar un lote (productor)
 
 **Flujo normal**
-1. Elige la finca. El productor solo ve las suyas: el filtro por `productor_id` sale de la sesión, nunca del formulario.
-2. Elige la variedad (del catálogo) y el **proceso**: lavado, honey o natural.
-3. Registra la cosecha: `kg_cereza` (mayor que 0 y como máximo 100.000) y `% madura` (de 0 a 100).
-4. En «Confirmar» ve el código que se asignará (`valor + 1` del contador, sin incrementarlo).
-5. Al guardar, el sistema asigna el código `CAU-AAAA-NNNN` con un contador atómico por año, copia el `origen` (finca, vereda, municipio, altura y nombre del productor) leyéndolo de la base, y crea el lote `en_proceso` con la cosecha completada.
+1. En «Mis lotes», el productor pulsa «Registrar lote». Se abre un asistente de cuatro pasos.
+2. **Finca:** elige una de sus fincas. La lista sale de `GET /api/fincas`, que ya filtra por la sesión.
+3. **Variedad y proceso:** elige la variedad (del catálogo) y el **proceso**: lavado, honey o natural.
+4. **Cosecha:**
+   - fecha de inicio y fecha de fin (opcional; si se deja vacía, la cosecha fue de un solo día);
+   - kg de cereza (más de 0 y hasta 100.000, con hasta 2 decimales);
+   - % de cereza madura (de 0 a 100, con hasta 2 decimales).
+5. **Confirmar:** ve un resumen y el «Código que se asignará», que es `valor + 1` del contador, leído sin incrementarlo (`GET /api/lotes/siguiente-codigo`).
+6. Al guardar (`POST /api/lotes`), el sistema:
+   - valida con lista blanca;
+   - comprueba que la finca sea suya (`{_id, productor_id de la sesión}`);
+   - asigna el código `CAU-AAAA-NNNN` con un contador atómico por año (el año de Colombia);
+   - copia el `origen` (finca, vereda, municipio, altura y nombre del productor) leyéndolo de la base;
+   - crea el lote `en_proceso`, con la cosecha **completada**.
+7. Lleva al detalle del lote nuevo.
 
 *Por qué el proceso es fijo:* define qué campos lleva el Beneficio, que es el esquema flexible de MongoDB. Cambiarlo dejaría datos que no corresponden. Ninguna ruta lo modifica, y el `oneOf` del validador lo respalda.
 
-**Flujo alternativo:** A1, otro lote se guardó en medio y el código final es el siguiente número. La pantalla muestra el código asignado de verdad.
+*Por qué `origen` es una copia:* si mañana se corrige la altura o el nombre de la finca, los lotes ya registrados conservan lo que tenían, como pide la trazabilidad (EUDR). Un lote nuevo sí toma los datos actuales de la finca.
 
-**Flujos excepcionales:** E1, la finca no existe o es de otro productor (404). E2, datos de cosecha fuera de rango (400).
+**Flujos alternativos**
+- **A1. Productor sin fincas.** El primer paso muestra «Primero registra una finca» y el botón «Registrar mi primera finca», en lugar de la lista. No se puede avanzar. *Por qué:* todo lote sale de una finca; sin ella no hay origen que copiar.
+- **A2. Otro lote se guardó en medio.** El código de «Confirmar» era una vista previa. Si otro productor guardó antes, este lote recibe el número siguiente, y el detalle muestra el código asignado de verdad.
+- **A3. Cosecha de un solo día.** Sin fecha de fin, la fecha de fin es igual a la de inicio.
 
-## 7. Registrar etapas: beneficio y secado *(por construir)*
+**Flujos excepcionales**
+- **E1. Finca ajena o inexistente.** Responde **404** con el mismo cuerpo en los dos casos («No se encontró la finca.»), y no se gasta ningún número del contador. *Por qué:* así un productor no puede averiguar qué fincas existen probando identificadores.
+- **E2. Datos inválidos.** Responde 400 con el error en cada campo, y el asistente vuelve al paso donde está el campo. Por ejemplo:
+  - kilos en 0 («Debe ser mayor que 0.»), más de 100.000 o con más de 2 decimales;
+  - porcentaje fuera de 0 a 100 (en pantalla: «Va de 0 a 100. Escribiste 120.»);
+  - proceso o variedad fuera del catálogo;
+  - una fecha futura («La fecha no puede ser futura.»), una fecha que no existe (`2026-02-30`) o una fecha de fin anterior a la de inicio;
+  - un `finca_id` mal formado («Elige una de tus fincas.»).
+- **E3. Campos que pone el backend.** `productor_id`, `codigo`, `estado`, `origen`, `etapas`, `_id` o `creado_en` en el cuerpo responden 400 con «Campo no permitido.». Las claves que empiezan con `$` o tienen `.` también se rechazan (inyección NoSQL). *Por qué:* nadie puede registrar un lote a nombre de otro productor ni inventar su código.
+- **E4. Peticiones simultáneas.** Si dos productores guardan a la vez, el `find_one_and_update` con `$inc` les da números distintos. Si el contador del año todavía no existe, los dos intentan crearlo y uno puede fallar por clave duplicada: ese reintenta una vez y recibe el número siguiente. El índice único `lotes_codigo_unico` es la defensa final.
+- **E5. Se llegó a 9.999 lotes en el año.** El validador del contador lo impide y la respuesta es 409 con «Se alcanzó el máximo de 9.999 lotes de este año.».
 
-- **Actor:** productor dueño del lote y administrador.
+### 6.2 Listar y buscar
+
+**Flujo normal del productor.** «Mis lotes» muestra solo sus lotes, del más reciente al más antiguo por «Última actividad». Cada fila tiene:
+- el código, con enlace al detalle;
+- la finca y su municipio;
+- el proceso («Honey rojo»);
+- la etapa actual («Beneficio · pendiente», «Secado · en curso»…);
+- la fecha de la última actividad.
+
+Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, la tabla se ve como tarjetas.
+
+**Flujo normal del administrador.** «Lotes» muestra los de todos, con una columna «Productor», y no tiene «Registrar lote».
+- Puede filtrar por municipio, proceso y estado (incluido «Activos», que son los que no se han vendido) y buscar por código o por nombre del productor.
+- El buscador «Buscar lote» de la barra lateral lleva aquí con la búsqueda escrita, y la opción «Buscar» de la barra inferior también lleva a esta lista.
+
+**En las dos listas:**
+- Arriba aparece la cuenta, por ejemplo «6 lotes con estos filtros · 76 en total».
+- Los filtros activos se ven como etiquetas que se quitan una por una o con «Quitar todos».
+- Los filtros quedan en la dirección, así que recargar la página los conserva.
+
+**Flujos alternativos**
+- **A1. Productor sin lotes.** En lugar de la tabla aparece «Aún no tienes lotes registrados» con el botón «Registrar mi primer lote».
+- **A2. Filtros sin resultados.** La API responde 200 con la lista vacía, y la pantalla dice «Ningún lote coincide con estos filtros» con el botón «Quitar filtros».
+- **A3. Administrador sin lotes en el sistema.** «Todavía no hay lotes. Cada productor registra sus lotes desde su cuenta.».
+
+**Flujos excepcionales**
+- **E1. Filtros inválidos.** Un estado, proceso o municipio fuera del catálogo, o un texto de más de 40 caracteres, responde 400. Al productor no se le aceptan `municipio` ni `productor_id`, y al administrador no se le acepta `finca_id`: también 400. *Por qué:* lista blanca de parámetros, igual que en los cuerpos.
+- **E2. Búsqueda con caracteres especiales.** El texto se escapa con `re.escape()` antes de usarlo en `$regex`: buscar `.*` no lista todos los lotes.
+- **E3. Filtro por una finca ajena.** El filtro de propiedad sigue en la consulta: la lista sale vacía, sin revelar nada de esa finca.
+
+### 6.3 Ver el detalle
+
+**Flujo normal.** El detalle (`/lotes/<id>`) muestra:
+- el sello del lote: código, «Cosecha oct 2026», finca, vereda y municipio, y el estado;
+- los datos del origen: productor, municipio, variedad, altura, proceso y, cuando exista, el pergamino seco;
+- la **línea de trazabilidad** con las cuatro etapas (completada, en curso o pendiente), sus fechas y sus datos, con «Ver todo» cuando una etapa tiene muchos datos, y la cuenta «1 de 4 etapas completadas»;
+- la cata, cuando exista.
+
+**Flujo alternativo A1: lote recién registrado.** Solo la cosecha está completada. El Beneficio aparece como etapa actual, «Pendiente», y el Secado y la Venta como pendientes.
+
+**Flujos excepcionales**
+- **E1. Lote ajeno o inexistente.** La API responde **404** con el mismo cuerpo («No se encontró el lote.»), y la página muestra el mismo 404. *Por qué:* así un productor no puede averiguar qué lotes existen cambiando el id en la URL.
+- **E2. Identificador mal formado.** En la API responde 400 sin consultar la base. En la página responde 404, como cualquier enlace que no existe.
+
+### 6.4 Eliminar un lote (productor dueño)
+
+**Flujo normal**
+1. En el detalle, el productor dueño ve «Eliminar lote» solo si el lote **no tiene cata ni venta** (la API envía `se_puede_eliminar`).
+2. Confirma en el diálogo «¿Eliminar el lote CAU-2026-0158? Se borran la cosecha y todas las etapas registradas del lote. No se puede deshacer.».
+3. El sistema hace un `delete_one` cuyo filtro lleva la condición completa: `{_id, productor_id de la sesión, cata: {$exists: false}, "etapas.venta": {$exists: false}}`.
+4. Vuelve a «Mis lotes» con el aviso «Se eliminó el lote …».
+
+*Por qué la condición va en el filtro:* el borrado es atómico. Si la cata se registra en el mismo instante, el filtro ya no coincide y el lote no se borra; nunca se lee primero y se borra después.
+
+*Por qué el número no se reutiliza:* el código eliminado queda como hueco en el consecutivo. Así un código impreso en un saco nunca puede apuntar a otro lote.
+
+**Flujos excepcionales**
+- **E1. El lote ya tiene cata o venta.** Responde **409** con «Este lote ya tiene cata o venta y no se puede eliminar.», y no se borra nada. Si de verdad hay que retirarlo, es un caso excepcional que corrige la cooperativa por Compass con `bitacora_admin`, dejando registro (`modelo_de_datos.md`, sección 5.3).
+- **E2. Lote ajeno, inexistente o ya eliminado.** Responde 404, igual en los tres casos.
+- **E3. El administrador o el catador intentan eliminar.** Responde 403. El administrador ve el detalle, pero nunca el botón: para él `se_puede_eliminar` es siempre falso.
+
+### 6.5 Excepcionales comunes
+
+- **E1. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
+- **E2. Rol no autorizado.**
+  - El catador recibe 403 en todas las pantallas y en toda la API de lotes.
+  - El administrador recibe 403 al registrar o eliminar (`POST` y `DELETE`), en `siguiente-codigo` y en la página `/lotes/registrar`.
+- **E3. CSRF ausente o inválido.** Como en todas las escrituras, `POST` y `DELETE` responden 400 (ver «Convenciones»).
+- **E4. Demasiadas escrituras.** Más de 30 por minuto desde la misma IP responden 429.
+
+## 7. Registrar etapas: beneficio y secado *(en 4d)*
+
+- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6).
+- **Lo decidido** (`modelo_de_datos.md`, secciones 2.4, 4 y 5.1). Los flujos completos se escriben al construirlo, en el paso 4d.
 
 **Flujo normal**
 1. Elige el lote. La pantalla muestra el proceso, que no se puede cambiar.
@@ -300,7 +401,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ## 9. Registrar la venta *(por construir)*
 
-- **Actor:** productor dueño del lote y administrador.
+- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6).
 
 **Flujo normal**
 1. Con el lote `catado`, registra el comprador, los kg vendidos y el precio por kg en COP.

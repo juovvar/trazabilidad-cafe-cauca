@@ -7,7 +7,9 @@ se usa directamente como filtro ni como $set.
 """
 
 import math
+import re
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from bson import ObjectId
@@ -15,6 +17,7 @@ from flask import request
 
 MENSAJE_GENERAL = "Revisa los datos enviados."
 PROFUNDIDAD_MAXIMA = 10
+PATRON_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class ErrorValidacion(Exception):
@@ -33,7 +36,8 @@ class Campo:
     `minimo` y `maximo` son longitudes para los textos, valores para los números
     y cantidad de elementos para las listas. En una lista, `opciones` se aplica
     a cada elemento (textos sin repetir). `decimales` limita los decimales de un
-    `float`.
+    `float`, y `mayor_que` es un mínimo que no se incluye (los kilos deben ser
+    mayores que 0). Una fecha (`date`) llega como texto «AAAA-MM-DD».
     """
 
     tipo: type
@@ -43,6 +47,7 @@ class Campo:
     opciones: tuple | None = None
     recortar: bool = True
     decimales: int | None = None
+    mayor_que: float | None = None
 
 
 def clave_peligrosa(clave):
@@ -137,6 +142,13 @@ def _convertir(valor, regla):
         _revisar_rango(valor, regla)
         if regla.decimales is not None and _cantidad_decimales(valor) > regla.decimales:
             raise ValueError(f"Puede tener como máximo {regla.decimales} decimales.")
+    elif regla.tipo is date:
+        if not isinstance(valor, str) or not PATRON_FECHA.fullmatch(valor):
+            raise ValueError("Escribe la fecha como AAAA-MM-DD.")
+        try:
+            valor = date.fromisoformat(valor)
+        except ValueError:
+            raise ValueError("La fecha no existe.") from None
     elif regla.tipo is list:
         if not isinstance(valor, list):
             raise ValueError("Debe ser una lista.")
@@ -173,6 +185,8 @@ def _cantidad_decimales(valor):
 
 def _revisar_rango(medida, regla, unidad=None):
     sufijo = f" {unidad}" if unidad else ""
+    if regla.mayor_que is not None and medida <= regla.mayor_que:
+        raise ValueError(f"Debe ser mayor que {regla.mayor_que:g}.")
     if regla.minimo is not None and medida < regla.minimo:
         raise ValueError(f"Debe tener al menos {regla.minimo:g}{sufijo}." if unidad else f"Debe ser al menos {regla.minimo:g}.")
     if regla.maximo is not None and medida > regla.maximo:

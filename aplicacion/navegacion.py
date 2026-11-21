@@ -28,15 +28,12 @@ class Seccion:
 
 # endpoint (dentro del blueprint «paginas») → sección provisional
 SECCIONES_PROXIMAS = {
-    "lotes": Seccion("/lotes", "Lotes", ADMIN_Y_PRODUCTOR),
-    "registrar_lote": Seccion("/lotes/registrar", "Registrar lote", ADMIN_Y_PRODUCTOR),
-    "registrar_etapa": Seccion("/etapas/registrar", "Registrar etapa", ADMIN_Y_PRODUCTOR),
+    # Las etapas las registra solo el productor dueño (paso 4d).
+    "registrar_etapa": Seccion("/etapas/registrar", "Registrar etapa", (ROL_PRODUCTOR,)),
     "catas": Seccion("/catas", "Catas", (ROL_ADMINISTRADOR,)),
     "catas_pendientes": Seccion("/catas/pendientes", "Catas pendientes", (ROL_CATADOR,)),
     "catas_realizadas": Seccion("/catas/realizadas", "Catas realizadas", (ROL_CATADOR,)),
     "reportes": Seccion("/reportes", "Reportes", ADMIN_Y_PRODUCTOR),
-    # La búsqueda del catador debe respetar la cata a ciegas (PROYECCION_CATA_CIEGA).
-    "buscar": Seccion("/buscar", "Buscar", TODOS),
     "perfil": Seccion("/perfil", "Perfil", TODOS),
 }
 
@@ -51,12 +48,12 @@ class Enlace:
     accion: str | None = None
 
 
-def _sub_lotes(texto_todos):
-    return (
-        Enlace(texto_todos, endpoint="paginas.lotes"),
-        Enlace("Registrar lote", endpoint="paginas.registrar_lote"),
-        Enlace("Registrar etapa", endpoint="paginas.registrar_etapa"),
-    )
+# Solo el productor registra lotes y etapas: el administrador los consulta.
+SUB_LOTES_PRODUCTOR = (
+    Enlace("Todos mis lotes", endpoint="paginas.lotes"),
+    Enlace("Registrar lote", endpoint="paginas.registrar_lote"),
+    Enlace("Registrar etapa", endpoint="paginas.registrar_etapa"),
+)
 
 
 PANEL = Enlace("Panel", "casa", "paginas.panel")
@@ -64,7 +61,7 @@ PANEL = Enlace("Panel", "casa", "paginas.panel")
 MENUS = {
     ROL_ADMINISTRADOR: (
         PANEL,
-        Enlace("Lotes", "lotes", hijos=_sub_lotes("Todos los lotes")),
+        Enlace("Lotes", "lotes", "paginas.lotes"),
         Enlace("Fincas", "fincas", "paginas.fincas"),
         Enlace("Productores", "productores", "paginas.productores"),
         Enlace("Catas", "catas", "paginas.catas"),
@@ -73,7 +70,7 @@ MENUS = {
     ),
     ROL_PRODUCTOR: (
         PANEL,
-        Enlace("Mis lotes", "lotes", hijos=_sub_lotes("Todos mis lotes")),
+        Enlace("Mis lotes", "lotes", hijos=SUB_LOTES_PRODUCTOR),
         Enlace("Mis fincas", "fincas", "paginas.fincas"),
         Enlace("Reportes", "reportes", "paginas.reportes"),
     ),
@@ -110,6 +107,7 @@ BARRAS_INFERIORES = {
 SECCION_DE_ENDPOINT = {
     "paginas.registrar_finca": "paginas.fincas",
     "paginas.editar_finca": "paginas.fincas",
+    "paginas.detalle_lote": "paginas.lotes",
 }
 
 # Roles con el buscador «Buscar lote · Código o productor» en la barra lateral.

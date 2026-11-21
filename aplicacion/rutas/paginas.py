@@ -3,11 +3,12 @@
 from bson import ObjectId
 from flask import Blueprint, g, redirect, render_template, request, url_for
 
-from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_PRODUCTOR
+from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR
 from aplicacion.extensiones import obtener_bd
 from aplicacion.navegacion import SECCIONES_PROXIMAS
 from aplicacion.seguridad.decoradores import requiere_rol, requiere_sesion, usuario_de_la_sesion
 from aplicacion.servicios import fincas as servicio_fincas
+from aplicacion.servicios import lotes as servicio_lotes
 from aplicacion.servicios.usuarios import ETIQUETAS_ROL
 from aplicacion.utilidades.errores import ErrorApi
 
@@ -88,6 +89,47 @@ def editar_finca(finca_id):
     if not ObjectId.is_valid(finca_id) or servicio_fincas.buscar(obtener_bd(), g.usuario, ObjectId(finca_id)) is None:
         raise ErrorApi(404, TEXTO_FINCA_NO_ENCONTRADA)
     return render_template("finca_formulario.html", municipios=MUNICIPIOS_CAUCA, finca_id=finca_id)
+
+
+@bp.get("/lotes")
+@requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR)
+def lotes():
+    # El buscador de la barra lateral llega aquí con ?q=; la API lo vuelve a validar.
+    return render_template(
+        "lotes.html",
+        es_administrador=g.usuario["rol"] == ROL_ADMINISTRADOR,
+        municipios=MUNICIPIOS_CAUCA,
+        q=request.args.get("q", "")[: servicio_lotes.LARGO_BUSQUEDA],
+    )
+
+
+@bp.get("/lotes/registrar")
+@requiere_rol(ROL_PRODUCTOR)
+def registrar_lote():
+    return render_template("registrar_lote.html")
+
+
+@bp.get("/lotes/<lote_id>")
+@requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR)
+def detalle_lote(lote_id):
+    # Un id mal formado, un lote inexistente o uno ajeno dan la misma página 404.
+    if not ObjectId.is_valid(lote_id) or servicio_lotes.buscar(obtener_bd(), g.usuario, ObjectId(lote_id)) is None:
+        raise ErrorApi(404)
+    return render_template(
+        "detalle_lote.html",
+        lote_id=lote_id,
+        es_administrador=g.usuario["rol"] == ROL_ADMINISTRADOR,
+    )
+
+
+@bp.get("/buscar")
+@requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
+def buscar():
+    # La búsqueda del catador llega con la cata a ciegas (PROYECCION_CATA_CIEGA):
+    # nunca puede buscar por productor ni ver la finca.
+    if g.usuario["rol"] == ROL_CATADOR:
+        return render_template("proximamente.html", titulo="Buscar")
+    return redirect(url_for("paginas.lotes"))
 
 
 # ---------- Secciones que todavía no existen ----------

@@ -21,17 +21,53 @@ export function formatearTelefono(telefono) {
   return `${digitos.slice(0, 3)} ${digitos.slice(3, 6)} ${digitos.slice(6)}`;
 }
 
-/** Fecha ISO (UTC) → «19 nov 2026», en la hora de Colombia. */
-export function formatearFecha(iso) {
-  if (!iso) return "";
+/** Fecha ISO (UTC) → {dia: "06", mes: "oct", anio: "2026"}, en la hora de Colombia; null si no es válida. */
+function partesFecha(iso) {
+  if (!iso) return null;
   const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return "";
+  if (Number.isNaN(fecha.getTime())) return null;
   const partes = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "numeric", day: "2-digit" })
       .formatToParts(fecha)
       .map((parte) => [parte.type, parte.value]),
   );
-  return `${partes.day} ${MESES[Number(partes.month) - 1]} ${partes.year}`;
+  return { dia: partes.day, mes: MESES[Number(partes.month) - 1], anio: partes.year };
+}
+
+/** Fecha ISO (UTC) → «19 nov 2026», en la hora de Colombia. */
+export function formatearFecha(iso) {
+  const p = partesFecha(iso);
+  return p ? `${p.dia} ${p.mes} ${p.anio}` : "";
+}
+
+/** Fecha ISO → «oct 2026» (sello del detalle: «Cosecha oct 2026»). */
+export function formatearMes(iso) {
+  const p = partesFecha(iso);
+  return p ? `${p.mes} ${p.anio}` : "";
+}
+
+/** Rango de fechas: «06–08 oct 2026», «28 sep–02 oct 2026» o un solo día. */
+export function formatearRango(inicioIso, finIso) {
+  const a = partesFecha(inicioIso);
+  const b = partesFecha(finIso);
+  if (!a) return "";
+  if (!b || (a.dia === b.dia && a.mes === b.mes && a.anio === b.anio)) return formatearFecha(inicioIso);
+  if (a.anio !== b.anio) return `${formatearFecha(inicioIso)}–${formatearFecha(finIso)}`;
+  if (a.mes !== b.mes) return `${a.dia} ${a.mes}–${b.dia} ${b.mes} ${b.anio}`;
+  return `${a.dia}–${b.dia} ${b.mes} ${b.anio}`;
+}
+
+/** Hoy en Colombia como «AAAA-MM-DD» (el máximo de los campos de fecha). */
+export function hoyColombia() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date());
+}
+
+/** «AAAA-MM-DD» → «18 nov 2026», sin pasar por zonas horarias. */
+export function formatearDia(texto) {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? "");
+  if (!coincidencia) return "";
+  return `${coincidencia[3]} ${MESES[Number(coincidencia[2]) - 1]} ${coincidencia[1]}`;
 }
 
 /** «1 productor», «29 productores». */
@@ -61,3 +97,74 @@ export function formatearNumero(numero, minimo = 0, maximo = minimo) {
     maximumFractionDigits: Math.max(minimo, maximo),
   }).format(numero);
 }
+
+/**
+ * Lee un número escrito con coma o punto decimal y hasta 2 decimales: «3,5» → 3.5.
+ * Sin separador de miles: «1.240» tendría 3 decimales y da NaN, así que se pide
+ * corregirlo en vez de guardar 1,24 por error. La API vuelve a validarlo.
+ */
+export function leerDecimal(texto) {
+  const limpio = String(texto ?? "").trim();
+  return /^\d{1,6}([.,]\d{1,2})?$/.test(limpio) ? Number(limpio.replace(",", ".")) : Number.NaN;
+}
+
+// ---------- Lotes ----------
+
+export const ETIQUETAS_PROCESO = { lavado: "Lavado", honey: "Honey", natural: "Natural" };
+
+export const DESCRIPCIONES_PROCESO = {
+  lavado: "Fermentado y lavado",
+  honey: "Conserva parte del mucílago",
+  natural: "Se seca en cereza",
+};
+
+export const ETIQUETAS_ESTADO_LOTE = {
+  en_proceso: "En proceso",
+  listo_para_cata: "Listo para cata",
+  catado: "Catado",
+  en_venta: "En venta",
+  vendido: "Vendido",
+};
+
+export const ETIQUETAS_ETAPA = { cosecha: "Cosecha", beneficio: "Beneficio", secado: "Secado", venta: "Venta" };
+
+export const ETIQUETAS_ESTADO_ETAPA = { pendiente: "pendiente", en_curso: "en curso", completada: "completada" };
+
+export const ETIQUETAS_TANQUE = { baldosa: "Baldosa", plastico: "Plástico", acero_inoxidable: "Acero inoxidable" };
+
+export const ETIQUETAS_METODO_SECADO = {
+  marquesina: "Marquesina",
+  patio: "Patio",
+  secador_mecanico: "Secador mecánico",
+  camas_africanas: "Camas africanas",
+};
+
+/** «Honey rojo», «Lavado». */
+export function formatearProceso(proceso, tipoHoney) {
+  const nombre = ETIQUETAS_PROCESO[proceso] ?? proceso ?? "";
+  return proceso === "honey" && tipoHoney ? `${nombre} ${tipoHoney}` : nombre;
+}
+
+/** {etapa: "beneficio", estado: "en_curso"} → «Beneficio · en curso». */
+export function formatearEtapaActual(actual) {
+  if (!actual) return "";
+  return `${ETIQUETAS_ETAPA[actual.etapa] ?? actual.etapa} · ${ETIQUETAS_ESTADO_ETAPA[actual.estado] ?? actual.estado}`;
+}
+
+// ---------- Cata ----------
+
+export const ETIQUETAS_NOTA = {
+  panela: "Panela",
+  citrico: "Cítrico",
+  caramelo: "Caramelo",
+  chocolate: "Chocolate",
+  frutos_rojos: "Frutos rojos",
+  floral: "Floral",
+};
+
+export const ETIQUETAS_CLASIFICACION = {
+  no_especial: "No especial · menos de 80",
+  muy_bueno: "Muy bueno · rango 80 a 84,99",
+  excelente: "Excelente · rango 85 a 89,99",
+  excepcional: "Excepcional · rango 90 a 100",
+};

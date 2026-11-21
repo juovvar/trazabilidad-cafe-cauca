@@ -66,7 +66,14 @@ ROL_PRODUCTOR = "productor"
 ROL_CATADOR = "catador"
 ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 
-ESTADOS_LOTE = ("en_proceso", "listo_para_cata", "catado", "en_venta", "vendido")
+ESTADO_EN_PROCESO = "en_proceso"
+ESTADO_VENDIDO = "vendido"
+ESTADOS_LOTE = (ESTADO_EN_PROCESO, "listo_para_cata", "catado", "en_venta", ESTADO_VENDIDO)
+# Filtro de las listas de lotes: todos los que todavía no se vendieron.
+FILTRO_ACTIVOS = "activos"
+
+# Etapas del lote, en su orden fijo.
+ETAPAS = ("cosecha", "beneficio", "secado", "venta")
 
 ETAPA_EN_CURSO = "en_curso"
 ETAPA_COMPLETADA = "completada"

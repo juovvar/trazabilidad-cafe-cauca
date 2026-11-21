@@ -1,0 +1,120 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{#
+  Registrar lote (capturas 07 a 11). Solo el productor, en sus fincas.
+  Asistente de 4 pasos: Finca, Variedad y proceso, Cosecha y Confirmar.
+  Las opciones (fincas, variedades y procesos) las arma paginas/registrar_lote.js.
+  productor_id nunca se envía: la API lo toma de la sesión.
+#}
+
+{% block titulo %}Registrar lote{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/registrar_lote.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--form" id="asistente-lote">
+  <div class="pila pila--2">
+    <nav class="migas" aria-label="Ruta">
+      <a href="{{ url_for('paginas.lotes') }}">Mis lotes</a><span aria-hidden="true">/</span><span aria-current="page">Registrar lote</span>
+    </nav>
+    <h1 class="titulo">Registrar lote</h1>
+  </div>
+
+  <div class="pasos">
+    <p class="pasos__texto"><span>Paso <strong data-paso-numero>1</strong> de <strong>4</strong></span><strong data-paso-nombre>Finca</strong></p>
+    <ol class="pasos__barra" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
+    <div class="pasos__nombres" aria-hidden="true"><span>Finca</span><span>Variedad y proceso</span><span>Cosecha</span><span>Confirmar</span></div>
+  </div>
+
+  {{ alerta("alerta-form") }}
+
+  <form class="pila pila--6" id="form-lote" novalidate>
+    <section class="pila pila--6" data-paso data-nombre="Finca" aria-labelledby="titulo-paso-finca">
+      <h2 class="texto-lg" id="titulo-paso-finca" tabindex="-1" data-titulo-paso>¿De qué finca es el lote?</h2>
+      <p class="sec" id="cargando-fincas">Cargando tus fincas…</p>
+      <fieldset class="fieldset" id="finca_id" aria-describedby="error-finca_id" hidden>
+        <legend class="oculto">Finca</legend>
+        <div class="opciones" id="opciones-finca"></div>
+        {{ error_campo("finca_id") }}
+      </fieldset>
+      <a class="btn btn--texto a-inicio" id="otra-finca" href="{{ url_for('paginas.registrar_finca') }}" hidden>{{ icono("mas", "icono icono--sm") }}<span>Registrar otra finca</span></a>
+      <div class="vacio" id="sin-fincas" hidden>
+        {{ icono("fincas", "vacio__icono") }}
+        <p class="texto-lg fuerte">Primero registra una finca</p>
+        <p class="sec">Cada lote sale de una de tus fincas. Regístrala y vuelve aquí.</p>
+        <a class="btn btn--principal" href="{{ url_for('paginas.registrar_finca') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar mi primera finca</span></a>
+      </div>
+    </section>
+
+    <section class="pila pila--6" data-paso data-nombre="Variedad y proceso" aria-labelledby="titulo-paso-variedad" hidden>
+      <h2 class="oculto" id="titulo-paso-variedad" tabindex="-1" data-titulo-paso>Variedad y proceso</h2>
+      <p class="sec">Finca elegida: <strong class="tinta" id="resumen-finca"></strong></p>
+      <fieldset class="fieldset" id="variedad" aria-describedby="error-variedad">
+        <legend class="campo__label">Variedad</legend>
+        <div class="opciones opciones--3" id="opciones-variedad"></div>
+        {{ error_campo("variedad") }}
+      </fieldset>
+      <fieldset class="fieldset" id="proceso" aria-describedby="ayuda-proceso error-proceso">
+        <legend class="campo__label">Proceso</legend>
+        <div class="opciones opciones--3" id="opciones-proceso"></div>
+        <p class="campo__ayuda" id="ayuda-proceso">Los datos del beneficio cambian según el proceso. Después no se puede cambiar.</p>
+        {{ error_campo("proceso") }}
+      </fieldset>
+    </section>
+
+    <section class="pila pila--6" data-paso data-nombre="Cosecha" aria-labelledby="titulo-paso-cosecha" hidden>
+      <h2 class="oculto" id="titulo-paso-cosecha" tabindex="-1" data-titulo-paso>Cosecha</h2>
+      <div class="rejilla-2">
+        <div class="campo">
+          <label class="campo__label" for="fecha_inicio">Inicio de la cosecha</label>
+          <input class="input input--mono" id="fecha_inicio" name="fecha_inicio" type="date" required aria-describedby="error-fecha_inicio">
+          {{ error_campo("fecha_inicio") }}
+        </div>
+        <div class="campo">
+          <label class="campo__label" for="fecha_fin">Fin de la cosecha</label>
+          <input class="input input--mono" id="fecha_fin" name="fecha_fin" type="date" aria-describedby="ayuda-fecha-fin error-fecha_fin">
+          <p class="campo__ayuda" id="ayuda-fecha-fin">Si fue un solo día, déjala vacía.</p>
+          {{ error_campo("fecha_fin") }}
+        </div>
+      </div>
+      <div class="campo">
+        <label class="campo__label" for="kg_cereza">Cereza recolectada</label>
+        <div class="grupo">
+          <input class="input input--mono" id="kg_cereza" name="kg_cereza" type="text" inputmode="decimal" maxlength="9" autocomplete="off" required aria-describedby="ayuda-kg error-kg_cereza">
+          <span class="grupo__u" aria-hidden="true">kg</span>
+        </div>
+        <p class="campo__ayuda" id="ayuda-kg">Pesa la cereza antes de despulpar. Hasta 100.000 kg, con hasta 2 decimales.</p>
+        {{ error_campo("kg_cereza") }}
+      </div>
+      <div class="campo">
+        <label class="campo__label" for="porcentaje_madura">Cereza madura</label>
+        <div class="grupo">
+          <input class="input input--mono" id="porcentaje_madura" name="porcentaje_madura" type="text" inputmode="decimal" maxlength="6" autocomplete="off" required aria-describedby="ayuda-madura error-porcentaje_madura">
+          <span class="grupo__u" aria-hidden="true">%</span>
+        </div>
+        <p class="campo__ayuda" id="ayuda-madura">De 0 a 100.</p>
+        {{ error_campo("porcentaje_madura") }}
+      </div>
+    </section>
+
+    <section class="pila pila--6" data-paso data-nombre="Confirmar" aria-labelledby="titulo-paso-confirmar" hidden>
+      <h2 class="texto-lg" id="titulo-paso-confirmar" tabindex="-1" data-titulo-paso>Revisa y guarda</h2>
+      <div class="sello">
+        <p class="sello__rotulo">CÓDIGO QUE SE ASIGNARÁ</p>
+        <p class="sello__codigo" id="codigo-previo">CAU-····-····</p>
+        <dl class="datos" id="resumen-lote"></dl>
+      </div>
+      <p class="campo__ayuda">Si otro lote se guarda antes que este, el código será el número siguiente.</p>
+      <button class="btn btn--texto a-inicio" id="boton-cambiar" type="button">{{ icono("editar", "icono icono--sm") }}<span>Cambiar algún dato</span></button>
+    </section>
+
+    <div class="form-acciones">
+      <a class="btn btn--secundario" id="boton-cancelar" href="{{ url_for('paginas.lotes') }}">Cancelar</a>
+      <button class="btn btn--secundario" id="boton-atras" type="button" hidden>{{ icono("flecha-izq", "icono icono--sm") }}<span>Atrás</span></button>
+      <button class="btn btn--principal" id="boton-siguiente" type="submit" disabled><span data-texto>Siguiente</span><span class="fila" data-icono-siguiente>{{ icono("flecha-der", "icono icono--sm") }}</span><span class="fila" data-icono-guardar hidden>{{ icono("chulo", "icono icono--sm") }}</span></button>
+    </div>
+  </form>
+</div>
+{% endblock %}

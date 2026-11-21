@@ -1,6 +1,6 @@
 """Lista blanca, rechazo de claves peligrosas, tipos y serialización."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 from bson import ObjectId
@@ -174,3 +174,50 @@ def test_demasiados_decimales(valor):
     with pytest.raises(ErrorValidacion) as error:
         validar({"ha": valor}, ESQUEMA_DECIMALES)
     assert error.value.campos == {"ha": "Puede tener como máximo 2 decimales."}
+
+
+# ---------- Fechas y mínimo exclusivo (paso 4c) ----------
+
+ESQUEMA_FECHA = {"dia": Campo(date), "fin": Campo(date, obligatorio=False)}
+
+
+def test_fecha_valida_se_convierte_a_date():
+    assert validar({"dia": "2026-11-18"}, ESQUEMA_FECHA) == {"dia": date(2026, 11, 18)}
+
+
+@pytest.mark.parametrize(
+    "valor, mensaje",
+    [
+        ("2026-02-30", "La fecha no existe."),
+        ("18/11/2026", "Escribe la fecha como AAAA-MM-DD."),
+        ("2026-11-18T00:00", "Escribe la fecha como AAAA-MM-DD."),
+        ("2026-11-18\n", "Escribe la fecha como AAAA-MM-DD."),
+        ("20261118", "Escribe la fecha como AAAA-MM-DD."),
+        (20261118, "Escribe la fecha como AAAA-MM-DD."),
+        ({"$gt": ""}, None),
+    ],
+)
+def test_fecha_invalida_se_rechaza(valor, mensaje):
+    with pytest.raises(ErrorValidacion) as error:
+        validar({"dia": valor}, ESQUEMA_FECHA)
+    if mensaje:
+        assert error.value.campos["dia"] == mensaje
+
+
+def test_fecha_opcional_puede_faltar():
+    assert validar({"dia": "2026-11-18", "fin": ""}, ESQUEMA_FECHA) == {"dia": date(2026, 11, 18)}
+
+
+ESQUEMA_KILOS = {"kg": Campo(float, mayor_que=0, maximo=100000, decimales=2)}
+
+
+@pytest.mark.parametrize("valor", [0, 0.0, -1, -0.01])
+def test_mayor_que_excluye_el_limite(valor):
+    with pytest.raises(ErrorValidacion) as error:
+        validar({"kg": valor}, ESQUEMA_KILOS)
+    assert error.value.campos["kg"] == "Debe ser mayor que 0."
+
+
+@pytest.mark.parametrize("valor", [0.01, 1, 860, 100000])
+def test_mayor_que_acepta_lo_que_supera_el_limite(valor):
+    assert validar({"kg": valor}, ESQUEMA_KILOS) == {"kg": float(valor)}

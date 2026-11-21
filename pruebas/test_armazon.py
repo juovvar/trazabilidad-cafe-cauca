@@ -6,10 +6,8 @@ from aplicacion.navegacion import SECCIONES_PROXIMAS, iniciales
 from pruebas.conftest import crear_usuario_prueba, iniciar
 
 ENLACES_POR_ROL = {
-    "administrador": [
-        "/panel", "/lotes", "/lotes/registrar", "/etapas/registrar", "/fincas",
-        "/productores", "/catas", "/reportes", "/usuarios",
-    ],
+    # El administrador solo consulta los lotes: sin «Registrar lote» ni «Registrar etapa».
+    "administrador": ["/panel", "/lotes", "/fincas", "/productores", "/catas", "/reportes", "/usuarios"],
     "productor": ["/panel", "/lotes", "/lotes/registrar", "/etapas/registrar", "/fincas", "/reportes"],
     "catador": ["/panel", "/catas/pendientes", "/catas/realizadas"],
 }
@@ -50,6 +48,22 @@ def test_secciones_proximas_responden_al_rol_y_no_dan_404(cliente, bd_limpia, en
         assert "Próximamente" in respuesta.get_data(as_text=True)
     else:
         assert respuesta.status_code == 403
+
+
+@pytest.mark.parametrize("rol", ["administrador", "productor"])
+def test_buscar_lleva_a_la_lista_de_lotes(cliente, bd_limpia, rol):
+    _entrar(cliente, bd_limpia, rol)
+    respuesta = cliente.get("/buscar")
+    assert respuesta.status_code == 302
+    assert respuesta.headers["Location"].endswith("/lotes")
+
+
+def test_buscar_del_catador_sigue_proximamente(cliente, bd_limpia):
+    # Su búsqueda llega con la cata a ciegas: nunca por productor ni con la finca.
+    _entrar(cliente, bd_limpia, "catador")
+    respuesta = cliente.get("/buscar")
+    assert respuesta.status_code == 200
+    assert "Próximamente" in respuesta.get_data(as_text=True)
 
 
 def test_todos_los_enlaces_del_menu_existen(cliente, bd_limpia):

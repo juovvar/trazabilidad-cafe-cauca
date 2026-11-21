@@ -93,6 +93,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .icono--lg { width: 26px; height: 26px; }
 .nodo { width: 26px; height: 26px; flex: 0 0 auto; }
 .nodo--sm { width: 20px; height: 20px; }
+.nodo--curso { color: var(--color-sello); }
 
 /* ---------- Layout escritorio ---------- */
 .app { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 100vh; }
