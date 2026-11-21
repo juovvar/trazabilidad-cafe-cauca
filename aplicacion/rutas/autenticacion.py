@@ -1,0 +1,103 @@
+"""API de sesión: iniciar, cambiar la contraseña y cerrar."""
+
+from datetime import timedelta
+
+from flask import Blueprint, current_app, g, jsonify, request, session, url_for
+
+from aplicacion.extensiones import limitador, obtener_bd
+from aplicacion.seguridad.contrasenas import LONGITUD_MAXIMA
+from aplicacion.seguridad.decoradores import iniciar_sesion_de, requiere_sesion
+from aplicacion.seguridad.limites import (
+    LIMITE_LOGIN_IP,
+    limite_escritura,
+    limpiar_fallos,
+    normalizar_correo,
+    registrar_fallo,
+    segundos_bloqueo,
+)
+from aplicacion.seguridad.validacion import Campo, ErrorValidacion, leer_json, validar
+from aplicacion.servicios import usuarios
+from aplicacion.utilidades.errores import ErrorApi
+
+bp = Blueprint("autenticacion", __name__, url_prefix="/api/sesion")
+
+MENSAJE_CREDENCIALES = "Correo o contraseña incorrectos."
+MENSAJE_BLOQUEO = "Demasiados intentos. Espera un momento e inténtalo otra vez."
+
+ESQUEMA_INICIO = {
+    "correo": Campo(str, maximo=usuarios.LONGITUD_MAXIMA_CORREO),
+    "contrasena": Campo(str, maximo=LONGITUD_MAXIMA, recortar=False),
+}
+
+ESQUEMA_CAMBIO = {
+    "actual": Campo(str, maximo=LONGITUD_MAXIMA, recortar=False),
+    "nueva": Campo(str, maximo=LONGITUD_MAXIMA, recortar=False),
+    "confirmacion": Campo(str, maximo=LONGITUD_MAXIMA, recortar=False),
+}
+
+
+def _responder_bloqueo(segundos):
+    raise ErrorApi(429, MENSAJE_BLOQUEO, "demasiados_intentos", {"segundos": segundos})
+
+
+@bp.post("/iniciar")
+@limitador.limit(LIMITE_LOGIN_IP)
+def iniciar_sesion():
+    datos = validar(leer_json(), ESQUEMA_INICIO)
+    correo = normalizar_correo(datos["correo"])
+    registro = current_app.logger
+
+    # El bloqueo se decide por correo, exista o no: la respuesta no revela qué correos están registrados.
+    segundos = segundos_bloqueo(correo)
+    if segundos:
+        registro.warning("Inicio de sesión rechazado por bloqueo desde %s", request.remote_addr)
+        _responder_bloqueo(segundos)
+
+    bd = obtener_bd()
+    ahora = usuarios.ahora_utc()
+    usuario = usuarios.autenticar(bd, correo, datos["contrasena"], ahora)
+    if usuario is None:
+        registrar_fallo(correo)
+        registro.warning("Inicio de sesión fallido desde %s", request.remote_addr)
+        segundos = segundos_bloqueo(correo)
+        if segundos:
+            usuarios.anotar_bloqueo(bd, correo, ahora + timedelta(seconds=segundos))
+            _responder_bloqueo(segundos)
+        raise ErrorApi(401, MENSAJE_CREDENCIALES, "credenciales")
+
+    limpiar_fallos(correo)
+    iniciar_sesion_de(usuario)
+    registro.info("Inicio de sesión exitoso del usuario %s", usuario["_id"])
+    if usuario["debe_cambiar_contrasena"]:
+        destino = url_for("paginas.cambiar_contrasena")
+    else:
+        destino = url_for("paginas.panel")
+    return jsonify({"redirigir": destino})
+
+
+@bp.post("/contrasena")
+@limite_escritura
+@requiere_sesion
+def cambiar_contrasena():
+    datos = validar(leer_json(), ESQUEMA_CAMBIO)
+    if datos["nueva"] != datos["confirmacion"]:
+        raise ErrorValidacion(
+            {"confirmacion": "Las contraseñas no coinciden."},
+            "Revisa la confirmación. Las dos contraseñas nuevas deben ser iguales.",
+        )
+    usuarios.cambiar_contrasena(obtener_bd(), g.usuario["_id"], datos["actual"], datos["nueva"])
+    # La versión subió: todas las sesiones de la cuenta quedan invalidadas, también esta.
+    # El usuario vuelve a entrar con la contraseña nueva.
+    session.clear()
+    current_app.logger.info("Cambio de contraseña del usuario %s", g.usuario["_id"])
+    return jsonify({"redirigir": url_for("paginas.iniciar_sesion", motivo="contrasena_cambiada")})
+
+
+@bp.post("/cerrar")
+@limite_escritura
+@requiere_sesion
+def cerrar_sesion():
+    usuarios.invalidar_sesiones(obtener_bd(), g.usuario["_id"])
+    session.clear()
+    current_app.logger.info("Cierre de sesión del usuario %s", g.usuario["_id"])
+    return "", 204

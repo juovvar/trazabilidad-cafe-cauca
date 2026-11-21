@@ -80,8 +80,9 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 | `productor_id` | objectId | según el rol | Obligatorio si el rol es `productor`; prohibido en los otros roles. |
 | `activo` | bool | sí | Si es `false`, el usuario no puede iniciar sesión. |
 | `debe_cambiar_contrasena` | bool | sí | Es `true` al crear el usuario y pasa a `false` cuando cambia la contraseña temporal. |
-| `intentos_fallidos` | entero | sí | Se reinicia a 0 en cada ingreso exitoso. |
-| `bloqueado_hasta` | date o null | no | Bloqueo temporal después de varios intentos fallidos. |
+| `intentos_fallidos` | entero | sí | Se reinicia a 0 en cada ingreso exitoso. Es un registro: la respuesta del inicio de sesión no depende de él (ver la nota de abajo). |
+| `version_sesion` | entero | sí | Empieza en 0. La sesión guarda el valor al iniciar, y cada petición lo compara con el de la base. Cerrar sesión o cambiar la contraseña lo incrementa, así que las cookies emitidas antes dejan de servir. Al cambiar la contraseña se cierran todas las sesiones, también la de quien la cambió, que vuelve a entrar con la nueva. |
+| `bloqueado_hasta` | date o null | no | Registro de cuándo termina el bloqueo después de 5 fallos seguidos. |
 | `ultimo_ingreso` | date o null | no | |
 | `creado_en` | date | sí | |
 
@@ -96,6 +97,7 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
   activo: true,
   debe_cambiar_contrasena: false,
   intentos_fallidos: 0,
+  version_sesion: 3,
   bloqueado_hasta: null,
   ultimo_ingreso: ISODate("2026-11-19T12:40:00Z"),
   creado_en: ISODate("2026-06-02T14:00:00Z")
@@ -112,11 +114,14 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
   activo: true,
   debe_cambiar_contrasena: false,
   intentos_fallidos: 0,
+  version_sesion: 1,
   bloqueado_hasta: null,
   ultimo_ingreso: ISODate("2026-11-19T13:05:00Z"),
   creado_en: ISODate("2026-06-02T14:10:00Z")
 }
 ```
+
+**Bloqueo por intentos fallidos.** El bloqueo no se decide con `intentos_fallidos` ni con `bloqueado_hasta`. El backend cuenta los fallos por correo normalizado (en minúsculas y sin espacios) en el almacenamiento de `flask-limiter`, exista o no el correo. Después de 5 fallos seguidos, responde 429 con una cuenta regresiva de hasta 5 minutos. Así, un correo inventado y uno registrado reciben exactamente la misma respuesta, y nadie puede averiguar qué correos existen. Los dos campos del usuario se actualizan solo como registro, para consultarlos desde Compass.
 
 ### 2.2 `productores`
 
@@ -580,7 +585,7 @@ En los fragmentos, `ENTERO` significa `["int", "long"]` y `DECIMAL` significa `[
 { $jsonSchema: {
   bsonType: "object",
   required: ["nombre", "correo", "hash_contrasena", "rol", "activo",
-             "debe_cambiar_contrasena", "intentos_fallidos", "creado_en"],
+             "debe_cambiar_contrasena", "intentos_fallidos", "version_sesion", "creado_en"],
   additionalProperties: false,
   properties: {
     _id:                     { bsonType: "objectId" },
@@ -592,6 +597,7 @@ En los fragmentos, `ENTERO` significa `["int", "long"]` y `DECIMAL` significa `[
     activo:                  { bsonType: "bool" },
     debe_cambiar_contrasena: { bsonType: "bool" },
     intentos_fallidos:       { bsonType: ENTERO, minimum: 0 },
+    version_sesion:          { bsonType: ENTERO, minimum: 0 },
     bloqueado_hasta:         { bsonType: ["date", "null"] },
     ultimo_ingreso:          { bsonType: ["date", "null"] },
     creado_en:               { bsonType: "date" }

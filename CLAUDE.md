@@ -84,25 +84,27 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 
 ## Diseño (cerrado)
 
-- **`disenos/maquetas/bitacora.css` (v1.2) es la fuente de verdad del estilo.**
-  - Al pasarlo a `aplicacion/estaticos/css/`, quita el bloque "SOLO MAQUETA" del final.
-  - Corrige el respaldo de `:has()`: en navegadores modernos subraya también el título de la opción elegida.
+- **`aplicacion/estaticos/css/bitacora.css` es la fuente de verdad del estilo** (desde el paso 3). Es el único CSS de la aplicación; los cambios de estilo se hacen ahí.
+  - Se migró desde `disenos/maquetas/bitacora.css` (v1.2), sin el bloque «SOLO MAQUETA» ni las clases `.doc-*`, y con el respaldo de `:has()` corregido.
+  - `disenos/maquetas/bitacora.css` queda solo como registro histórico del diseño: no se edita ni se usa en la aplicación.
+- **Íconos:** sprite propio en `aplicacion/estaticos/img/iconos.svg`, usado con `<use href="…#nombre">` desde Jinja (`_macros.html`) y desde JS (`dom.js`).
 - **`disenos/maquetas/Trazabilidad_de_cafe_del_Cauca.html`** contiene las 52 pantallas.
   - Es un archivo exportado de la herramienta de diseño, empaquetado y con React. **No copiarlo tal cual:** se usa solo como referencia del marcado y de las clases.
   - Las capturas de cada pantalla están en `disenos/capturas/`.
 - **Fuentes:** Atkinson Hyperlegible (400 y 700) e IBM Plex Mono (400 y 600), con licencia OFL.
-  - Van en `aplicacion/estaticos/fuentes/`, con los nombres que espera el CSS: `atkinson-hyperlegible-400.woff2`, `atkinson-hyperlegible-700.woff2`, `ibm-plex-mono-400.woff2` e `ibm-plex-mono-600.woff2`.
-  - **Pendiente:** descargarlas.
+  - Están en `aplicacion/estaticos/fuentes/` (ya descargadas, con sus licencias OFL), con los nombres que espera el CSS: `atkinson-hyperlegible-400.woff2`, `atkinson-hyperlegible-700.woff2`, `ibm-plex-mono-400.woff2` e `ibm-plex-mono-600.woff2`.
 - **Íconos:** SVG propios, sin librerías externas.
 
 ## Estado actual
 
-- **Hecho:** propuesta, estructura de carpetas y diseño completo.
+- **Hecho:**
+  - Propuesta, estructura de carpetas, diseño completo y fuentes.
+  - Paso 1: `documentacion/modelo_de_datos.md`.
+  - Paso 2: validadores `$jsonSchema`, índices y sus pruebas.
+  - Paso 3: base del backend con configuración, extensiones y seguridad transversal (CSP, cabeceras, CSRF, rate limit, validación, decoradores de sesión y rol), autenticación con bloqueo por correo y `version_sesion`, `crear_administrador`, CSS migrado y pantallas de inicio de sesión, cambio de contraseña, error y panel provisional.
 - **Pendiente, en este orden:**
-  1. `documentacion/modelo_de_datos.md`: colecciones, campos, qué va embebido y qué va como referencia, y las preguntas de negocio de los reportes.
-  2. Validadores `$jsonSchema` e índices.
-  3. Backend: configuración, seguridad, autenticación, y luego las entidades.
-  4. Plantillas y JavaScript de cada pantalla.
+  3. Backend de las entidades: usuarios, productores, fincas, lotes, catas y reportes.
+  4. Plantillas y JavaScript de cada pantalla, con el armazón (barra lateral e inferior). `error.html` y el panel pasan a heredarlo.
   5. Pruebas.
   6. Despliegue temprano en Render, con una pantalla funcionando.
   7. README.

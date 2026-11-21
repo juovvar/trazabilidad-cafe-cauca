@@ -5,6 +5,7 @@ que se crea al iniciar y se borra al terminar. Nunca tocan la base de NOMBRE_BD.
 """
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,10 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from aplicacion import crear_app
 from aplicacion.esquemas import VALIDADORES, preparar_base
+from aplicacion.servicios.usuarios import crear_usuario
+from pruebas import datos_ejemplo
 
 RAIZ = Path(__file__).resolve().parent.parent
 NOMBRE_BD_PRUEBAS = "bitacora_cafetera_pruebas"
@@ -50,3 +54,70 @@ def bd_limpia(bd):
     yield bd
     for nombre in VALIDADORES:
         bd[nombre].delete_many({})
+
+
+# ---------- Aplicación ----------
+
+CONTRASENA_PRUEBA = "cafe-del-cauca-2026"
+IP_POR_DEFECTO = "10.0.0.1"
+PATRON_TOKEN = re.compile(r'<meta name="csrf-token" content="([^"]+)"')
+
+
+@pytest.fixture
+def app(bd_limpia):
+    """App de pruebas sobre la base de pruebas, con CSRF y rate limit activos.
+
+    Cada app nueva arranca el limitador con la memoria vacía.
+    """
+    aplicacion = crear_app({"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True})
+    yield aplicacion
+    aplicacion.extensions["mongo"].close()
+
+
+@pytest.fixture
+def cliente(app):
+    return nuevo_cliente(app)
+
+
+def nuevo_cliente(app, ip=IP_POR_DEFECTO):
+    cliente = app.test_client()
+    cliente.environ_base["REMOTE_ADDR"] = ip
+    return cliente
+
+
+def token_csrf(cliente):
+    """Lee el token CSRF de la meta de una página (con sesión, el login redirige al panel)."""
+    pagina = cliente.get("/iniciar-sesion", follow_redirects=True).get_data(as_text=True)
+    coincidencia = PATRON_TOKEN.search(pagina)
+    assert coincidencia, "La página no tiene la meta csrf-token"
+    return coincidencia.group(1)
+
+
+def enviar(cliente, ruta, datos=None, token=None, ip=None):
+    """POST JSON con el token CSRF en X-CSRFToken (lo obtiene si no se da)."""
+    extra = {"environ_base": {"REMOTE_ADDR": ip}} if ip else {}
+    cabeceras = {"X-CSRFToken": token or token_csrf(cliente)}
+    return cliente.post(ruta, json=datos if datos is not None else {}, headers=cabeceras, **extra)
+
+
+def iniciar(cliente, correo, contrasena=CONTRASENA_PRUEBA, ip=None):
+    return enviar(cliente, "/api/sesion/iniciar", {"correo": correo, "contrasena": contrasena}, ip=ip)
+
+
+def crear_usuario_prueba(bd, rol="catador", correo=None, contrasena=CONTRASENA_PRUEBA, activo=True, debe_cambiar=False):
+    """Crea un usuario con el servicio real y devuelve su _id."""
+    productor_id = None
+    if rol == "productor":
+        productor_id = bd.productores.insert_one(datos_ejemplo.productor_aurelio()).inserted_id
+    usuario_id = crear_usuario(
+        bd,
+        nombre=f"Persona {rol}",
+        correo=correo or f"{rol}@ejemplo.co",
+        contrasena=contrasena,
+        rol=rol,
+        productor_id=productor_id,
+        debe_cambiar=debe_cambiar,
+    )
+    if not activo:
+        bd.usuarios.update_one({"_id": usuario_id}, {"$set": {"activo": False}})
+    return usuario_id

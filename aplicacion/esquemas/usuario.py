@@ -14,6 +14,7 @@ VALIDADOR_USUARIOS = {
             "activo",
             "debe_cambiar_contrasena",
             "intentos_fallidos",
+            "version_sesion",
             "creado_en",
         ],
         "additionalProperties": False,
@@ -27,6 +28,8 @@ VALIDADOR_USUARIOS = {
             "activo": booleano(),
             "debe_cambiar_contrasena": booleano(),
             "intentos_fallidos": entero(0),
+            # Sube al cerrar sesión o cambiar la contraseña: invalida las cookies anteriores.
+            "version_sesion": entero(0),
             "bloqueado_hasta": {"bsonType": ["date", "null"]},
             "ultimo_ingreso": {"bsonType": ["date", "null"]},
             "creado_en": fecha(),

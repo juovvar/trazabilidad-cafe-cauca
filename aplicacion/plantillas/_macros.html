@@ -1,0 +1,23 @@
+{# Piezas reutilizables. Los íconos salen del sprite propio estaticos/img/iconos.svg. #}
+
+{% macro icono(nombre, clase="icono") -%}
+<svg class="{{ clase }}" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='img/iconos.svg') }}#{{ nombre }}"></use></svg>
+{%- endmacro %}
+
+{% macro marca(tamano=48) -%}
+<a class="marca" href="{{ url_for('paginas.inicio') }}">
+  <svg width="{{ tamano }}" height="{{ tamano }}" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='img/iconos.svg') }}#marca"></use></svg>
+  <span class="marca__nombre"><strong>Bitácora Cafetera</strong><span>Trazabilidad · Cauca</span></span>
+</a>
+{%- endmacro %}
+
+{% macro boton_mostrar(campo) -%}
+<button class="btn btn--secundario btn--mostrar" type="button" data-mostrar="{{ campo }}" aria-controls="{{ campo }}" aria-pressed="false">
+  <span data-icono-ojo>{{ icono("ojo", "icono icono--sm") }}</span><span data-icono-ojo-cerrado hidden>{{ icono("ojo-cerrado", "icono icono--sm") }}</span>
+  <span data-texto>Mostrar</span>
+</button>
+{%- endmacro %}
+
+{% macro error_campo(campo) -%}
+<p class="campo__error" id="error-{{ campo }}" hidden>{{ icono("alerta", "icono icono--sm") }}<span data-texto></span></p>
+{%- endmacro %}

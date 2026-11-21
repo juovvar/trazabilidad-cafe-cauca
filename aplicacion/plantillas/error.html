@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, marca %}
+
+{% block titulo %}{{ titulo }}{% endblock %}
+
+{% block cuerpo %}
+{# Sin armazón por ahora: en el paso 4 esta página heredará la barra lateral y la inferior. #}
+<div class="pag-suelta">
+  {{ marca() }}
+  <main class="pag-error">
+    <p class="pag-error__codigo">{{ estado }}</p>
+    <h1 class="titulo">{{ titulo }}</h1>
+    <p class="sec">{{ texto }}</p>
+    <div class="fila">
+      {% if con_sesion %}
+      <a class="btn btn--principal" href="{{ url_for('paginas.panel') }}">{{ icono("casa", "icono icono--sm") }}<span>Ir a mi panel</span></a>
+      {% else %}
+      <a class="btn btn--principal" href="{{ url_for('paginas.iniciar_sesion') }}">{{ icono("entrar", "icono icono--sm") }}<span>Iniciar sesión</span></a>
+      {% endif %}
+    </div>
+  </main>
+</div>
+{% endblock %}

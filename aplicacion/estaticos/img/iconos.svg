@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Íconos propios de Bitácora Cafetera. Se usan con <svg class="icono"><use href="/estaticos/img/iconos.svg#nombre"/></svg>.
+       Los de trazo heredan de .icono (fill: none; stroke: currentColor). -->
+
+  <!-- Marca: grano de café dentro de un marco -->
+  <symbol id="marca" viewBox="0 0 48 48">
+    <rect x="1.5" y="1.5" width="45" height="45" fill="none" stroke="currentColor" stroke-width="3"/>
+    <ellipse cx="24" cy="24" rx="9.5" ry="13.5" transform="rotate(18 24 24)" fill="currentColor" stroke="none"/>
+    <path d="M27.5 10.8c-6.5 5.4-1.2 12.4-4.2 18.2-1.3 2.6-3.4 4.6-4.9 8.1" fill="none" stroke="#F5F1E8" stroke-width="2.6" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="alerta" viewBox="0 0 24 24">
+    <path d="M12 3.5 2.5 20h19L12 3.5Z"/>
+    <path d="M12 10v4.5"/>
+    <path d="M12 17.4v.1"/>
+  </symbol>
+
+  <symbol id="reloj" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 7v5l3.5 2"/>
+  </symbol>
+
+  <symbol id="ojo" viewBox="0 0 24 24">
+    <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </symbol>
+
+  <symbol id="ojo-cerrado" viewBox="0 0 24 24">
+    <path d="M3 3l18 18"/>
+    <path d="M10.6 5.6c.5-.1.9-.1 1.4-.1 6.4 0 10 6.5 10 6.5a17 17 0 0 1-2.9 3.7"/>
+    <path d="M6.6 6.7C3.7 8.6 2 12 2 12s3.6 6.5 10 6.5c1.7 0 3.2-.5 4.5-1.1"/>
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
+  </symbol>
+
+  <symbol id="candado" viewBox="0 0 24 24">
+    <rect x="5" y="11" width="14" height="10" rx="1"/>
+    <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+  </symbol>
+
+  <symbol id="chulo" viewBox="0 0 24 24">
+    <path d="M4.5 12.5 9.5 17.5 19.5 7"/>
+  </symbol>
+
+  <symbol id="casa" viewBox="0 0 24 24">
+    <path d="M3.5 11 12 4l8.5 7"/>
+    <path d="M6 9.5V20h12V9.5"/>
+  </symbol>
+
+  <symbol id="lupa" viewBox="0 0 24 24">
+    <circle cx="10.5" cy="10.5" r="6.5"/>
+    <path d="m15.5 15.5 5 5"/>
+  </symbol>
+
+  <symbol id="salir" viewBox="0 0 24 24">
+    <path d="M14 4h5v16h-5"/>
+    <path d="M10 12H3.5"/>
+    <path d="m6.5 8.5-3.5 3.5 3.5 3.5"/>
+  </symbol>
+
+  <symbol id="entrar" viewBox="0 0 24 24">
+    <path d="M14 4h5v16h-5"/>
+    <path d="M3.5 12H13"/>
+    <path d="m9.5 8.5 3.5 3.5-3.5 3.5"/>
+  </symbol>
+
+  <!-- Requisito cumplido: círculo lleno con chulo -->
+  <symbol id="nodo-cumple" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/>
+    <path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#F5F1E8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Requisito pendiente: círculo punteado -->
+  <symbol id="nodo-pendiente" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2 2.2"/>
+  </symbol>
+</svg>

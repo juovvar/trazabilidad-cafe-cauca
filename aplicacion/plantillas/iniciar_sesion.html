@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, marca, boton_mostrar %}
+
+{% block titulo %}Iniciar sesión{% endblock %}
+
+{% block scripts %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/iniciar_sesion.js') }}"></script>
+{% endblock %}
+
+{% block cuerpo %}
+<div class="login">
+  <aside class="login__portada">
+    {{ marca() }}
+    <p class="login__lema">La historia de cada lote, de la finca a la taza.</p>
+    <p class="peq sec">Cosecha · Beneficio · Secado · Venta</p>
+  </aside>
+
+  <main class="login__cuerpo">
+    <div class="login-movil-cab">{{ marca(40) }}</div>
+
+    {# method="post": si el JavaScript no carga, la contraseña nunca termina en la URL. #}
+    <form class="login__form" id="form-login" method="post" novalidate>
+      <h1 class="titulo">Iniciar sesión</h1>
+
+      <div class="alerta alerta--espera" id="alerta-expirada" role="status"{% if not sesion_expirada %} hidden{% endif %}>
+        {{ icono("reloj") }}
+        <p><strong>Tu sesión expiró.</strong> Vuelve a entrar para seguir; lo que ya guardaste está a salvo.</p>
+      </div>
+
+      <div class="alerta alerta--ok" id="alerta-contrasena-cambiada" role="status"{% if not contrasena_cambiada %} hidden{% endif %}>
+        {{ icono("chulo") }}
+        <p>Tu contraseña se cambió. Entra con la nueva.</p>
+      </div>
+
+      <div class="alerta alerta--error" id="alerta-error" role="alert" hidden>
+        {{ icono("alerta") }}
+        <p><strong data-titulo>Correo o contraseña incorrectos.</strong> <span data-texto>Revisa e inténtalo otra vez.</span></p>
+      </div>
+
+      <div class="alerta alerta--espera" id="alerta-espera" role="alert" hidden>
+        {{ icono("reloj") }}
+        <p><strong>Demasiados intentos.</strong> <span data-texto>Intenta de nuevo en 5 minutos.</span></p>
+      </div>
+
+      <div class="campo">
+        <label class="campo__label" for="correo">Correo</label>
+        <input class="input" id="correo" name="correo" type="email" inputmode="email" autocomplete="username" maxlength="254" required>
+      </div>
+
+      <div class="campo">
+        <label class="campo__label" for="contrasena">Contraseña</label>
+        <div class="grupo">
+          <input class="input" id="contrasena" name="contrasena" type="password" autocomplete="current-password" maxlength="128" required>
+          {{ boton_mostrar("contrasena") }}
+        </div>
+      </div>
+
+      <button class="btn btn--principal btn--bloque btn--grande" id="boton-entrar" type="submit">
+        <span data-icono-candado hidden>{{ icono("candado", "icono icono--sm") }}</span>
+        <span data-texto>Entrar</span>
+      </button>
+
+      <p class="login__nota">¿Olvidaste tu contraseña o no tienes usuario? Pídelo a la cooperativa: aquí no hay registro abierto.</p>
+    </form>
+  </main>
+</div>
+{% endblock %}

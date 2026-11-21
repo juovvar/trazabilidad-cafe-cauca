@@ -1,0 +1,146 @@
+"""Validación de entradas (propuesta, sección 4.3; modelo de datos, sección 9.4).
+
+Cada ruta declara una lista blanca de campos con su tipo y sus límites.
+Lo que no está en la lista, o llega con otro tipo, se rechaza con un 400.
+El resultado es un diccionario nuevo armado aquí: el JSON recibido nunca
+se usa directamente como filtro ni como $set.
+"""
+
+import math
+from dataclasses import dataclass
+
+from bson import ObjectId
+from flask import request
+
+MENSAJE_GENERAL = "Revisa los datos enviados."
+PROFUNDIDAD_MAXIMA = 10
+
+
+class ErrorValidacion(Exception):
+    """Datos inválidos. `campos` relaciona cada campo con su mensaje de error."""
+
+    def __init__(self, campos=None, mensaje=MENSAJE_GENERAL):
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.campos = campos or {}
+
+
+@dataclass(frozen=True)
+class Campo:
+    """Regla de un campo.
+
+    `minimo` y `maximo` son longitudes para los textos y valores para los números.
+    """
+
+    tipo: type
+    obligatorio: bool = True
+    minimo: float | None = None
+    maximo: float | None = None
+    opciones: tuple | None = None
+    recortar: bool = True
+
+
+def clave_peligrosa(clave):
+    return not isinstance(clave, str) or clave.startswith("$") or "." in clave
+
+
+def rechazar_claves_peligrosas(valor, profundidad=0):
+    """Rechaza claves que empiecen por `$` o contengan `.`, a cualquier profundidad."""
+    if profundidad > PROFUNDIDAD_MAXIMA:
+        raise ErrorValidacion(mensaje="Los datos tienen demasiados niveles.")
+    if isinstance(valor, dict):
+        for clave, interno in valor.items():
+            if clave_peligrosa(clave):
+                raise ErrorValidacion(mensaje="Los datos tienen claves no permitidas.")
+            rechazar_claves_peligrosas(interno, profundidad + 1)
+    elif isinstance(valor, list):
+        for interno in valor:
+            rechazar_claves_peligrosas(interno, profundidad + 1)
+
+
+def leer_json():
+    """Devuelve el cuerpo de la petición si es un objeto JSON sin claves peligrosas."""
+    try:
+        datos = request.get_json(silent=True)
+    except RecursionError:
+        datos = None
+    if not isinstance(datos, dict):
+        raise ErrorValidacion(mensaje="Se esperaba un objeto JSON.")
+    rechazar_claves_peligrosas(datos)
+    return datos
+
+
+def validar(datos, esquema):
+    """Aplica la lista blanca `esquema` ({campo: Campo}) y devuelve los valores convertidos."""
+    if not isinstance(datos, dict):
+        raise ErrorValidacion(mensaje="Se esperaba un objeto JSON.")
+    rechazar_claves_peligrosas(datos)
+
+    errores = {}
+    for clave in datos:
+        if clave not in esquema:
+            errores[clave] = "Campo no permitido."
+
+    limpios = {}
+    for nombre, regla in esquema.items():
+        try:
+            valor = _convertir(datos.get(nombre), regla)
+        except ValueError as error:
+            errores[nombre] = str(error)
+            continue
+        if valor is not None:
+            limpios[nombre] = valor
+
+    if errores:
+        raise ErrorValidacion(errores)
+    return limpios
+
+
+def a_object_id(texto):
+    """Convierte un identificador recibido; si no es válido, responde 400 sin tocar la base."""
+    if not isinstance(texto, str) or not ObjectId.is_valid(texto):
+        raise ErrorValidacion(mensaje="El identificador no es válido.")
+    return ObjectId(texto)
+
+
+def _convertir(valor, regla):
+    if isinstance(valor, str) and regla.tipo is str and regla.recortar:
+        valor = valor.strip()
+    if valor is None or valor == "":
+        if regla.obligatorio:
+            raise ValueError("Este campo es obligatorio.")
+        return None
+
+    if regla.tipo is str:
+        if not isinstance(valor, str):
+            raise ValueError("Debe ser un texto.")
+        _revisar_rango(len(valor), regla, "caracteres")
+    elif regla.tipo is bool:
+        if not isinstance(valor, bool):
+            raise ValueError("Debe ser verdadero o falso.")
+    elif regla.tipo is int:
+        # bool es subclase de int en Python: se excluye a propósito.
+        if isinstance(valor, bool) or not isinstance(valor, int):
+            raise ValueError("Debe ser un número entero.")
+        _revisar_rango(valor, regla)
+    elif regla.tipo is float:
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+            raise ValueError("Debe ser un número.")
+        valor = float(valor)
+        if not math.isfinite(valor):
+            raise ValueError("Debe ser un número.")
+        _revisar_rango(valor, regla)
+    else:
+        raise TypeError(f"Tipo no soportado en la lista blanca: {regla.tipo!r}")
+
+    if regla.opciones is not None and valor not in regla.opciones:
+        raise ValueError("El valor no está permitido.")
+    return valor
+
+
+def _revisar_rango(medida, regla, unidad=None):
+    sufijo = f" {unidad}" if unidad else ""
+    if regla.minimo is not None and medida < regla.minimo:
+        raise ValueError(f"Debe tener al menos {regla.minimo:g}{sufijo}." if unidad else f"Debe ser al menos {regla.minimo:g}.")
+    if regla.maximo is not None and medida > regla.maximo:
+        raise ValueError(f"Puede tener como máximo {regla.maximo:g}{sufijo}." if unidad else f"Debe ser como máximo {regla.maximo:g}.")

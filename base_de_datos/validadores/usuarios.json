@@ -9,6 +9,7 @@
       "activo",
       "debe_cambiar_contrasena",
       "intentos_fallidos",
+      "version_sesion",
       "creado_en"
     ],
     "additionalProperties": false,
@@ -47,6 +48,13 @@
         "bsonType": "bool"
       },
       "intentos_fallidos": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0
+      },
+      "version_sesion": {
         "bsonType": [
           "int",
           "long"

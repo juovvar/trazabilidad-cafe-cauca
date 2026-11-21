@@ -107,6 +107,16 @@ INVALIDOS = [
         "usuarios",
         _modificado(ej.usuario_catador, lambda u: u.update(productor_id=ej.ID_PRODUCTOR_AURELIO)),
     ),
+    (
+        "usuario sin version_sesion",
+        "usuarios",
+        _modificado(ej.usuario_productor, lambda u: u.pop("version_sesion")),
+    ),
+    (
+        "version_sesion negativa",
+        "usuarios",
+        _modificado(ej.usuario_catador, lambda u: u.update(version_sesion=-1)),
+    ),
     # Campos que el modelo no define
     (
         "campo extra en la raíz",

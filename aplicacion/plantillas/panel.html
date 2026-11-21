@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, marca %}
+
+{% block titulo %}Panel{% endblock %}
+
+{% block scripts %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/panel.js') }}"></script>
+{% endblock %}
+
+{% block cuerpo %}
+{# Panel provisional del paso 3: solo comprueba que el flujo de sesión funciona. #}
+<div class="pag-suelta">
+  {{ marca() }}
+  <main class="panel-provisional">
+    <h1 class="titulo">Hola, {{ nombre }} · {{ rol }}</h1>
+    <p class="sec">Este panel es provisional. Las secciones de cada rol llegan en el siguiente paso.</p>
+    <button class="btn btn--secundario" id="boton-cerrar-sesion" type="button">
+      {{ icono("salir", "icono icono--sm") }}<span>Cerrar sesión</span>
+    </button>
+    <p class="campo__error" id="error-cerrar" role="alert" hidden></p>
+  </main>
+</div>
+{% endblock %}
