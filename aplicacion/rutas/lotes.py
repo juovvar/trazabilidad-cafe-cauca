@@ -1,7 +1,7 @@
 """API de lotes.
 
 - Productor: lista, consulta, registra y elimina solo sus lotes, y registra
-  sus etapas Beneficio y Secado.
+  sus etapas Beneficio, Secado y Venta.
 - Administrador: solo consulta (todos, con filtros).
 - Catador: sin acceso (403). Ve los lotes a ciegas en la API de catas
   (rutas/catas.py), que nunca envía el productor ni la finca.
@@ -66,12 +66,13 @@ def eliminar(lote_id):
 @limite_escritura
 @requiere_rol(ROL_PRODUCTOR)
 def registrar_etapa(lote_id, etapa):
-    """Guarda en curso o completa el beneficio o el secado. Otro nombre de etapa: 404."""
+    """Guarda en curso o completa el beneficio, el secado o la venta. Otro nombre de etapa: 404."""
     lote_id = a_object_id(lote_id)
     if etapa not in ETAPAS_REGISTRABLES:
         raise ErrorApi(404)
     datos = leer_json()
     lote = etapas.registrar(obtener_bd(), g.usuario, lote_id, etapa, datos)
     accion = "completó" if datos.get("accion") == ACCION_COMPLETAR else "guardó en curso"
-    _registrar(f"{accion} el {etapa} en", lote_id, lote["codigo"])
+    articulo = "la" if etapa == "venta" else "el"
+    _registrar(f"{accion} {articulo} {etapa} en", lote_id, lote["codigo"])
     return jsonify(lote=lote)

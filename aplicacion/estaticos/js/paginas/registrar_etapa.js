@@ -1,4 +1,5 @@
-// «Registrar etapa» (capturas 12 a 18). Solo el productor dueño, en sus lotes en proceso.
+// «Registrar etapa» (capturas 12 a 19). Solo el productor dueño: beneficio y secado
+// en sus lotes en proceso, y venta en los catados o en venta.
 // Cuatro pasos: Lote, Etapa, Datos y Confirmar. En «Datos» se elige si la etapa
 // sigue en curso (datos parciales) o ya terminó (todos los datos y la fecha de fin).
 // La validación de aquí es solo para avisar rápido; la que cuenta es la del backend.
@@ -17,9 +18,11 @@ import {
   formatearDia,
   formatearFecha,
   formatearNumero,
+  formatearPesos,
   formatearProceso,
   hoyColombia,
   leerDecimal,
+  leerPesos,
 } from "../formato.js";
 import {
   enfocarPrimerError,
@@ -65,8 +68,19 @@ const CAMPOS = {
     ["humedad_final", "decimal"],
     ["kg_pergamino_seco", "decimal"],
   ],
+  venta: [
+    ["comprador", "texto"],
+    ["kg_vendidos", "decimal"],
+    ["precio_kg", "pesos"],
+  ],
 };
-const GRUPOS = { lavado: ["lavado", "humedo"], honey: ["honey", "humedo"], natural: ["natural"], secado: ["secado"] };
+const GRUPOS = {
+  lavado: ["lavado", "humedo"],
+  honey: ["honey", "humedo"],
+  natural: ["natural"],
+  secado: ["secado"],
+  venta: ["venta"],
+};
 // kg de pergamino húmedo: opcional también al completar.
 const OPCIONALES = new Set(["kg_pergamino_humedo"]);
 
@@ -87,7 +101,16 @@ const RESUMEN = {
   dias: ["Días de secado", String],
   humedad_final: ["Humedad", porcentaje],
   kg_pergamino_seco: ["Pergamino seco", kilos],
+  comprador: ["Comprador", String],
+  kg_vendidos: ["Kilos vendidos", kilos],
+  precio_kg: ["Precio por kilo", (p) => `${formatearPesos(p)} / kg`],
 };
+
+/** Total en pesos, como lo calcula la API: kg × precio, redondeado con 0,5 hacia arriba. */
+function calcularTotal(kg, precio) {
+  // En centésimas de kilo para no arrastrar el error del punto flotante.
+  return Math.round((Math.round(kg * 100) * precio) / 100);
+}
 
 const formulario = buscar("#form-etapa");
 const asistente = crearAsistente(buscar("#asistente-etapa"));
@@ -107,7 +130,8 @@ let guardando = false;
 const elegido = (nombre) => elegidoEn(formulario, nombre);
 const etapaElegida = () => elegido("etapa");
 const accionElegida = () => elegido("accion") || GUARDAR;
-const formularioDe = (etapa) => (etapa === "beneficio" ? lote.proceso : "secado");
+// Qué formulario usa cada etapa: el del beneficio depende del proceso.
+const formularioDe = (etapa) => (etapa === "beneficio" ? lote.proceso : etapa);
 
 // ---------- Opciones fijas ----------
 
@@ -177,9 +201,10 @@ function tarjetaLote(fila) {
 async function cargarLotes() {
   mostrar(buscar("#cargando-lotes"));
   try {
-    const datos = await pedir("GET", "/api/lotes?estado=en_proceso");
-    // Los lotes en proceso son los que tienen beneficio o secado por registrar.
-    lotes = datos.lotes;
+    const datos = await pedir("GET", "/api/lotes?estado=activos");
+    // Los que tienen etapas por registrar: en proceso (beneficio o secado) y
+    // catados o en venta (venta). Los listos para cata esperan al catador.
+    lotes = datos.lotes.filter((fila) => fila.estado !== "listo_para_cata");
     ocultar(buscar("#cargando-lotes"));
     if (lotes.length === 0) {
       mostrar(buscar("#sin-lotes"));
@@ -254,11 +279,14 @@ function pintarEtapas() {
 
 // ---------- Paso 3: datos ----------
 
-/** «AAAA-MM-DD» del fin de la etapa anterior (el mínimo de la fecha de inicio). */
+/** «AAAA-MM-DD» del fin de la etapa anterior, o de la cata en la venta (el mínimo de la fecha de inicio). */
 function finAnterior(etapa) {
+  if (etapa === "venta") return diaColombia(lote.cata?.fecha);
   const anterior = lote.etapas[etapa === "beneficio" ? "cosecha" : "beneficio"];
   return diaColombia(anterior?.fecha_fin);
 }
+
+const DESDE = { beneficio: "el fin de la cosecha", secado: "el fin del beneficio", venta: "la cata" };
 
 function valorParaCampo(valor) {
   // Sin separador de miles: leerDecimal lo leería como decimales.
@@ -301,17 +329,21 @@ function actualizarFechaFin() {
 function prepararDatos() {
   const etapa = etapaElegida();
   const cual = formularioDe(etapa);
-  const nombreEtapa = etapa === "beneficio" ? "beneficio" : "secado";
-  pasoDatos.dataset.nombre = `Datos de ${nombreEtapa}`;
+  pasoDatos.dataset.nombre = `Datos de ${etapa}`;
   ponerContexto(ETIQUETAS_ETAPA[etapa]);
 
   const esBeneficio = etapa === "beneficio";
   buscar("#proceso-fijo").hidden = !esBeneficio;
   ponerTexto(buscar("#proceso-fijo-nombre"), formatearProceso(lote.proceso, lote.etapas.beneficio?.tipo_honey));
-  const titulo = esBeneficio
-    ? `Datos del beneficio ${formatearProceso(lote.proceso).toLowerCase()}`
-    : "Datos del secado";
-  ponerTexto(buscar("#titulo-paso-datos"), titulo);
+  const titulos = {
+    beneficio: `Datos del beneficio ${formatearProceso(lote.proceso).toLowerCase()}`,
+    secado: "Datos del secado",
+    venta: "Datos de la venta",
+  };
+  ponerTexto(buscar("#titulo-paso-datos"), titulos[etapa]);
+  if (etapa === "venta") {
+    ponerTexto(buscar("#ayuda-kg_vendidos"), `Disponible: ${kilos(disponible())} de pergamino seco.`);
+  }
 
   const visibles = new Set(GRUPOS[cual]);
   for (const grupo of formulario.querySelectorAll("[data-grupo]")) grupo.hidden = !visibles.has(grupo.dataset.grupo);
@@ -322,9 +354,22 @@ function prepararDatos() {
   fechaInicio.min = minimo;
   fechaInicio.max = hoy;
   fechaFin.max = hoy;
-  const anterior = etapa === "beneficio" ? "la cosecha" : "el beneficio";
-  ponerTexto(buscar("#ayuda-fecha-inicio"), minimo ? `Desde el fin de ${anterior}: ${formatearDia(minimo)}.` : "");
+  ponerTexto(buscar("#ayuda-fecha-inicio"), minimo ? `Desde ${DESDE[etapa]}: ${formatearDia(minimo)}.` : "");
   actualizarFechaFin();
+  actualizarTotal();
+}
+
+/** Kilos de pergamino seco del lote: lo que se puede vender. */
+function disponible() {
+  return lote.etapas.secado?.kg_pergamino_seco;
+}
+
+/** «Total de la venta» en vivo (captura 19). Es solo una guía: el total lo calcula la API. */
+function actualizarTotal() {
+  const kg = leerCampo("kg_vendidos", "decimal");
+  const precio = leerCampo("precio_kg", "pesos");
+  const listo = Number.isFinite(kg) && Number.isFinite(precio);
+  ponerTexto(buscar("#total-venta"), listo ? formatearPesos(calcularTotal(kg, precio)) : "—");
 }
 
 /** Lee un campo según su tipo. Devuelve undefined si está vacío y NaN si no se entiende. */
@@ -332,7 +377,8 @@ function leerCampo(nombre, tipo) {
   if (tipo === "radio") return elegido(nombre) || undefined;
   const texto = buscar(`#${nombre}`).value.trim();
   if (!texto) return undefined;
-  if (tipo === "select") return texto;
+  if (tipo === "select" || tipo === "texto") return texto;
+  if (tipo === "pesos") return leerPesos(texto);
   if (tipo === "entero") return /^\d{1,3}$/.test(texto) ? Number(texto) : Number.NaN;
   return leerDecimal(texto);
 }
@@ -369,7 +415,12 @@ function erroresDeDatos() {
   for (const [nombre, tipo] of CAMPOS[formularioDe(etapa)]) {
     const valor = leerCampo(nombre, tipo);
     if (Number.isNaN(valor)) {
-      errores[nombre] = tipo === "entero" ? "Escribe un número entero." : "Escribe un número con hasta 2 decimales.";
+      errores[nombre] = {
+        entero: "Escribe un número entero.",
+        pesos: "Escribe el precio en pesos, sin centavos.",
+      }[tipo] ?? "Escribe un número con hasta 2 decimales.";
+    } else if (tipo === "texto" && valor !== undefined && valor.length < 2) {
+      errores[nombre] = "Debe tener al menos 2 caracteres.";
     } else if (valor === undefined && completar && !OPCIONALES.has(nombre)) {
       errores[nombre] = "Este campo es obligatorio para completar la etapa.";
     }
@@ -377,6 +428,10 @@ function erroresDeDatos() {
   const humedad = leerCampo("humedad_final", "decimal");
   if (etapa === "secado" && completar && Number.isFinite(humedad) && (humedad < HUMEDAD_MINIMA || humedad > HUMEDAD_MAXIMA)) {
     errores.humedad_final = `Para completar el secado, la humedad debe estar entre ${HUMEDAD_MINIMA} y ${HUMEDAD_MAXIMA} %.`;
+  }
+  const vendidos = leerCampo("kg_vendidos", "decimal");
+  if (etapa === "venta" && Number.isFinite(vendidos) && disponible() !== undefined && vendidos > disponible()) {
+    errores.kg_vendidos = `No puede ser mayor que los ${kilos(disponible())} de pergamino seco.`;
   }
   return errores;
 }
@@ -406,7 +461,16 @@ function prepararConfirmacion() {
     const [rotulo, formato] = RESUMEN[nombre];
     filas.push(dato(rotulo, formato(datos[nombre]), typeof datos[nombre] === "number"));
   }
+  if (etapa === "venta" && Number.isFinite(datos.kg_vendidos) && Number.isFinite(datos.precio_kg)) {
+    filas.push(dato("Total", formatearPesos(calcularTotal(datos.kg_vendidos, datos.precio_kg)), true));
+  }
   buscar("#resumen-etapa").replaceChildren(...filas);
+  ponerTexto(
+    buscar("#aviso-completar"),
+    etapa === "venta"
+      ? "Al completarla, la venta ya no se puede cambiar y el lote queda vendido."
+      : "Al completarla, la etapa ya no se puede cambiar.",
+  );
   buscar("#aviso-completar").hidden = !completar;
 }
 
@@ -538,6 +602,7 @@ buscar("#boton-cambiar").addEventListener("click", () => irAPaso(PASO_DATOS));
 for (const entrada of formulario.querySelectorAll('input[name="accion"]')) {
   entrada.addEventListener("change", actualizarFechaFin);
 }
+for (const id of ["#kg_vendidos", "#precio_kg"]) buscar(id).addEventListener("input", actualizarTotal);
 for (const campo of formulario.querySelectorAll(".input, .select")) {
   campo.addEventListener("input", () => {
     campo.removeAttribute("aria-invalid");

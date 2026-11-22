@@ -2,7 +2,8 @@
 // y la cata si ya existe. Todo se pinta con createElement y textContent.
 // El botón «Eliminar lote» solo aparece si la API dice se_puede_eliminar
 // (productor dueño, sin cata ni venta); la API vuelve a exigirlo al borrar.
-// «Registrar etapa» aparece si hay etapa_registrable (dueño, lote en proceso).
+// «Registrar etapa» aparece si hay etapa_registrable (dueño, con el lote en
+// proceso, catado o en venta).
 
 import { irA, pedir } from "../api.js";
 import { confirmar } from "../dialogos.js";

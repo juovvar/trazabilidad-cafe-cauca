@@ -51,6 +51,9 @@
   - **Natural:** días de secado en cereza y método (camas africanas, marquesina o patio).
 - **Secado:** método (marquesina, patio o secador mecánico), días, humedad final (rango normal del pergamino seco: 10 % a 12 %) y kg de pergamino seco.
 - **Venta:** comprador, kg vendidos (no más de los disponibles) y precio por kg en COP. El total se calcula.
+  - (`aplicacion/servicios/etapas.py`, `PUT /api/lotes/<id>/etapas/venta`) Solo el productor dueño; admin y catador 403. Una sola venta por lote. Exige la cata.
+  - Precio y total en pesos enteros; el total es `round(kg × precio)` con `ROUND_HALF_UP`, lo calcula el backend (si llega `total`, 400). kg vendidos ≤ pergamino seco: 400 en el campo, y el `$expr` del validador como última defensa (no va en el filtro).
+  - Filtro: dueño, `estado` en `catado`/`en_venta`, secado completado, `cata.fecha` < inicio + 1 día (inicio ≥ día de la cata) y venta inexistente o en curso. Guardar deja `en_venta` y completar `vendido`, en la misma escritura. `etapa_registrable` es `venta` con el lote catado o en venta.
 - **Cata:**
   - Puntaje SCA de 0 a 100 con dos decimales.
   - Clasificación automática: < 80 "No especial", 80–84,99 "Muy bueno", 85–89,99 "Excelente", 90–100 "Excepcional".
@@ -84,7 +87,7 @@
   - Lista blanca por etapa y por proceso; `kg_pergamino_humedo` es opcional en lavado y honey, también al completar. Humedad de 10 a 12 % solo para completar el secado.
   - La condición completa va en el filtro del `update_one` (dueño, proceso, lote `en_proceso`, etapa anterior completada, `fecha_fin` anterior ≤ inicio, etapa inexistente o en curso). La lectura previa solo da el proceso y los 400 por campo; si el filtro no coincide, una segunda lectura elige 404 o 409. Completar el secado pone `listo_para_cata` en la misma escritura.
   - Kilos: húmedo ≤ cereza y seco ≤ húmedo (o ≤ cereza si no hay húmedo), también en curso; 400. Ni en el filtro ni en el validador (`modelo_de_datos.md`, sección 5).
-  - El detalle envía `etapa_registrable` (`beneficio`, `secado` o `null`; solo el dueño con el lote en proceso) para el botón «Registrar etapa». En el asistente, «Sigue en curso / Ya terminó» se elige en «Datos».
+  - El detalle envía `etapa_registrable` (`beneficio`, `secado`, `venta` o `null`; solo el dueño con el lote en proceso, catado o en venta) para el botón «Registrar etapa». En el asistente, «Sigue en curso / Ya terminó» se elige en «Datos».
   - Solo el dueño elimina un lote, y solo sin cata ni venta: la condición va en el filtro del `delete_one` (si no coincide, 409). `se_puede_eliminar` es falso para cualquiera que no sea el dueño. Lo excepcional se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
 - **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409).
 - **Sesión:** dura 8 horas.
@@ -138,8 +141,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 4c: lotes (API, «Mis lotes» y la lista del administrador con filtros, asistente «Registrar lote», detalle con la línea de trazabilidad, eliminar y pruebas). `Campo` admite fechas (`date`) y `mayor_que`; las fechas de Colombia están en `aplicacion/utilidades/fechas.py`, y el asistente de pasos en `js/asistente.js`. `/buscar` lleva a `/lotes` para admin y productor.
   - Paso 4d: etapas Beneficio y Secado (API, asistente «Registrar etapa» en `/etapas/registrar` con `?lote=`, botón en el detalle y `pruebas/test_etapas.py`). Las tarjetas de opción están en `js/opciones.js` y los íconos `honey-*` en el sprite.
   - Paso 5: cata a ciegas («Catas pendientes», formulario en `/catas/pendientes/<id>`, «Catas realizadas», `/buscar` del catador, «Catas» del administrador y `pruebas/test_catas.py`). Las piezas comunes del catador están en `js/cata_ciega.js`.
+  - Paso 6: venta (`PUT /api/lotes/<id>/etapas/venta` en `servicios/etapas.py`, el mismo asistente «Registrar etapa» y `pruebas/test_venta.py`).
 - **Pendiente, en este orden:**
-  1. Venta, reportes y el panel de cada rol, con sus pruebas.
+  1. Reportes y el panel de cada rol, con sus pruebas.
   2. Pruebas finales de extremo a extremo.
   3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

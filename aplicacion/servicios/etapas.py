@@ -1,18 +1,20 @@
-"""Registro de las etapas Beneficio y Secado (modelo de datos, secciones 2.4, 4 y 5.1).
+"""Registro de las etapas Beneficio, Secado y Venta (modelo de datos, secciones 2.4, 4 y 5.1).
 
 Solo el productor dueño registra etapas. Cada etapa se puede «guardar en curso»
 (datos parciales) o «completar» (todos los datos), y una etapa completada ya no
-cambia. Completar el secado deja el lote `listo_para_cata`.
+cambia. Completar el secado deja el lote `listo_para_cata`. La venta exige la
+cata: guardarla en curso deja el lote `en_venta` y completarla, `vendido`.
 
 Cómo se registra:
 
 1. Una lectura previa `{_id, productor_id}` da el proceso del lote (qué lista
-   blanca aplicar) y los datos de la etapa anterior, para responder 400 con el
-   error en el campo (fechas y kilos). Esa lectura no decide la transición.
+   blanca aplicar) y los datos de la etapa anterior (o de la cata, para la
+   venta), para responder 400 con el error en el campo (fechas y kilos). Esa
+   lectura no decide la transición.
 2. La transición la decide el filtro del `update_one`, que lleva la condición
-   completa: dueño, proceso, lote en proceso, etapa anterior completada, orden
-   de las fechas y etapa inexistente o en curso. Así es atómica: si otra
-   petición cambió el lote entre la lectura y la escritura, no se escribe nada.
+   completa: dueño, estado del lote, etapa anterior completada, orden de las
+   fechas y etapa inexistente o en curso. Así es atómica: si otra petición
+   cambió el lote entre la lectura y la escritura, no se escribe nada.
 3. Si el filtro no coincide, una segunda lectura solo elige la respuesta:
    404 si el lote no existe o es ajeno, 409 si existe pero no le toca.
 
@@ -20,15 +22,20 @@ La etapa se escribe con `$set` de un subdocumento armado aquí desde la lista
 blanca, nunca con el JSON recibido.
 """
 
-from datetime import date
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from aplicacion.catalogos import (
     ACCION_COMPLETAR,
     ACCIONES_ETAPA,
+    ESTADO_CATADO,
+    ESTADO_EN_PROCESO,
+    ESTADO_EN_VENTA,
+    ESTADO_LISTO_PARA_CATA,
+    ESTADO_VENDIDO,
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ETAPAS_REGISTRABLES,
-    ESTADO_EN_PROCESO,
     METODOS_SECADO,
     METODOS_SECADO_CEREZA,
     PROCESO_HONEY,
@@ -42,8 +49,8 @@ from aplicacion.servicios.lotes import MENSAJE_NO_ENCONTRADO, obtener
 from aplicacion.utilidades import fechas
 from aplicacion.utilidades.errores import ErrorApi
 
-LISTO_PARA_CATA = "listo_para_cata"
 MAXIMO_KG = 100000
+MAXIMO_PRECIO_KG = 1000000
 MENSAJE_OBLIGATORIO = "Este campo es obligatorio."
 
 # ---------- Listas blancas ----------
@@ -99,24 +106,43 @@ CAMPOS_SECADO = {
 }
 OBLIGATORIOS_SECADO = tuple(CAMPOS_SECADO)
 
+# Venta: el precio va en pesos enteros (COP sin centavos) y el total lo calcula
+# el backend; si llega en el cuerpo, se rechaza como cualquier campo desconocido.
+CAMPOS_VENTA = {
+    "comprador": Campo(str, obligatorio=False, minimo=2, maximo=120),
+    "kg_vendidos": _kilos(),
+    "precio_kg": Campo(int, obligatorio=False, minimo=1, maximo=MAXIMO_PRECIO_KG),
+}
+OBLIGATORIOS_VENTA = tuple(CAMPOS_VENTA)
+
 # Rango normal del pergamino seco: fuera de él, el secado no ha terminado.
 HUMEDAD_MINIMA = 10
 HUMEDAD_MAXIMA = 12
 
 # Etapa anterior de cada una, con el artículo para los mensajes.
-ANTERIOR = {"beneficio": "cosecha", "secado": "beneficio"}
+ANTERIOR = {"beneficio": "cosecha", "secado": "beneficio", "venta": "secado"}
 CON_ARTICULO = {"cosecha": "la cosecha", "beneficio": "el beneficio"}
 DEL_ARTICULO = {"cosecha": "de la cosecha", "beneficio": "del beneficio"}
 
-PROYECCION_LECTURA = {"proceso": 1, "estado": 1, "etapas": 1}
+# Estados del lote en los que se registra la venta.
+ESTADOS_VENTA = (ESTADO_CATADO, ESTADO_EN_VENTA)
+
+MENSAJE_COMPLETADA = "Esta etapa ya está completada y no se puede cambiar."
+MENSAJE_SIN_CATA = "Primero la cata: el lote todavía no tiene cata."
+
+PROYECCION_LECTURA = {"proceso": 1, "estado": 1, "etapas": 1, "cata.fecha": 1}
 
 
 def _campos(etapa, proceso):
-    return CAMPOS_BENEFICIO[proceso] if etapa == "beneficio" else CAMPOS_SECADO
+    if etapa == "beneficio":
+        return CAMPOS_BENEFICIO[proceso]
+    return CAMPOS_SECADO if etapa == "secado" else CAMPOS_VENTA
 
 
 def _obligatorios(etapa, proceso):
-    return OBLIGATORIOS_BENEFICIO[proceso] if etapa == "beneficio" else OBLIGATORIOS_SECADO
+    if etapa == "beneficio":
+        return OBLIGATORIOS_BENEFICIO[proceso]
+    return OBLIGATORIOS_SECADO if etapa == "secado" else OBLIGATORIOS_VENTA
 
 
 # ---------- Lecturas ----------
@@ -131,6 +157,16 @@ def _numero(valor):
     """1240.5 → «1.240,5»; 470.0 → «470» (formato de Colombia)."""
     texto = f"{valor:,.2f}".rstrip("0").rstrip(".")
     return texto.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def calcular_total(kg_vendidos, precio_kg):
+    """round(kg × precio) en pesos enteros, con 0,5 hacia arriba.
+
+    Se multiplica en Decimal desde la representación corta del kilo (`repr`),
+    para que el ruido binario del float no cambie el redondeo.
+    """
+    total = Decimal(repr(float(kg_vendidos))) * precio_kg
+    return int(total.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 # ---------- Validación ----------
@@ -149,6 +185,9 @@ def _validar(datos, etapa, lote):
     inicio = datos["fecha_inicio"]
     fin = datos.get("fecha_fin")
     campos = {nombre: datos[nombre] for nombre in campos_permitidos if nombre in datos}
+    if "comprador" in campos:
+        # Un solo espacio entre palabras (los extremos ya los recortó validar).
+        campos["comprador"] = " ".join(campos["comprador"].split())
 
     errores = {}
     hoy = fechas.hoy_colombia()
@@ -165,20 +204,15 @@ def _validar(datos, etapa, lote):
     elif fin is not None and fin < inicio:
         errores["fecha_fin"] = "Debe ser igual o posterior a la fecha de inicio."
 
-    # El inicio no puede ser anterior al fin de la etapa anterior (si ya terminó).
-    # El filtro del update_one repite esta condición.
+    # El inicio no puede ser anterior al fin de la etapa anterior (si ya terminó)
+    # ni, en la venta, al día de la cata. El filtro del update_one lo repite.
     etapas = lote.get("etapas", {})
-    nombre_anterior = ANTERIOR[etapa]
-    anterior = etapas.get(nombre_anterior, {})
-    if "fecha_inicio" not in errores and anterior.get("estado") == ETAPA_COMPLETADA and anterior.get("fecha_fin"):
-        fin_anterior = fechas.a_dia_colombia(anterior["fecha_fin"])
-        if inicio < fin_anterior:
-            errores["fecha_inicio"] = (
-                f"Debe ser igual o posterior al fin {DEL_ARTICULO[nombre_anterior]} "
-                f"({fechas.formatear_dia(fin_anterior)})."
-            )
+    if "fecha_inicio" not in errores:
+        mensaje = _error_de_orden(etapa, inicio, lote)
+        if mensaje:
+            errores["fecha_inicio"] = mensaje
 
-    # Al completar se exigen todos los campos del proceso o del secado.
+    # Al completar se exigen todos los campos del proceso o de la etapa.
     if completar:
         for nombre in _obligatorios(etapa, proceso):
             if nombre not in campos:
@@ -195,14 +229,43 @@ def _validar(datos, etapa, lote):
     return accion, inicio, fin, campos
 
 
+def _error_de_orden(etapa, inicio, lote):
+    """Mensaje si el inicio es anterior a la etapa anterior (o a la cata, en la venta)."""
+    if etapa == "venta":
+        fecha_cata = lote.get("cata", {}).get("fecha")
+        if fecha_cata is None:
+            return None  # sin cata: lo decide el filtro (409)
+        dia_cata = fechas.a_dia_colombia(fecha_cata)
+        if inicio < dia_cata:
+            return f"Debe ser igual o posterior a la cata ({fechas.formatear_dia(dia_cata)})."
+        return None
+    nombre_anterior = ANTERIOR[etapa]
+    anterior = lote.get("etapas", {}).get(nombre_anterior, {})
+    if anterior.get("estado") == ETAPA_COMPLETADA and anterior.get("fecha_fin"):
+        fin_anterior = fechas.a_dia_colombia(anterior["fecha_fin"])
+        if inicio < fin_anterior:
+            return (
+                f"Debe ser igual o posterior al fin {DEL_ARTICULO[nombre_anterior]} "
+                f"({fechas.formatear_dia(fin_anterior)})."
+            )
+    return None
+
+
 def _errores_de_kilos(etapa, campos, etapas):
-    """Coherencia de kilos: pergamino seco ≤ pergamino húmedo (si existe) ≤ cereza.
+    """Coherencia de kilos: vendidos ≤ pergamino seco ≤ pergamino húmedo (si existe) ≤ cereza.
 
     Se revisa siempre que el dato llegue, también en curso. Los valores con los
     que se compara no cambian entre la lectura y la escritura (la cosecha no se
-    edita y el secado exige el beneficio completado), así que no va en el filtro.
+    edita, y el secado y la venta exigen la etapa anterior completada), así que
+    no va en el filtro. kg vendidos ≤ seco lo repite el $expr del validador.
     """
     cereza = etapas.get("cosecha", {}).get("kg_cereza")
+    if etapa == "venta":
+        vendidos = campos.get("kg_vendidos")
+        seco = etapas.get("secado", {}).get("kg_pergamino_seco")
+        if vendidos is not None and seco is not None and vendidos > seco:
+            return {"kg_vendidos": f"No puede ser mayor que los {_numero(seco)} kg de pergamino seco."}
+        return {}
     if etapa == "beneficio":
         humedo = campos.get("kg_pergamino_humedo")
         if humedo is not None and cereza is not None and humedo > cereza:
@@ -227,6 +290,23 @@ def filtro_de_transicion(lote_id, productor_id, etapa, proceso, inicio_utc):
 
     Guardar y completar usan el mismo filtro: lo que cambia es el $set.
     """
+    en_curso_o_nueva = {
+        "$or": [
+            {f"etapas.{etapa}": {"$exists": False}},
+            {f"etapas.{etapa}.estado": ETAPA_EN_CURSO},
+        ],
+    }
+    if etapa == "venta":
+        return {
+            "_id": lote_id,
+            "productor_id": productor_id,
+            "estado": {"$in": list(ESTADOS_VENTA)},
+            "etapas.secado.estado": ETAPA_COMPLETADA,
+            # Exige la cata y que el inicio sea ≥ su día en Colombia: la cata tiene
+            # hora, y el inicio es la medianoche de Colombia (05:00Z) de ese día.
+            "cata.fecha": {"$lt": inicio_utc + timedelta(days=1)},
+            **en_curso_o_nueva,
+        }
     anterior = ANTERIOR[etapa]
     return {
         "_id": lote_id,
@@ -235,10 +315,7 @@ def filtro_de_transicion(lote_id, productor_id, etapa, proceso, inicio_utc):
         "estado": ESTADO_EN_PROCESO,
         f"etapas.{anterior}.estado": ETAPA_COMPLETADA,
         f"etapas.{anterior}.fecha_fin": {"$lte": inicio_utc},
-        "$or": [
-            {f"etapas.{etapa}": {"$exists": False}},
-            {f"etapas.{etapa}.estado": ETAPA_EN_CURSO},
-        ],
+        **en_curso_o_nueva,
     }
 
 
@@ -255,16 +332,34 @@ def _subdocumento(etapa, proceso, accion, inicio, fin, campos):
         if nombre in campos:
             # Los decimales se guardan como double aunque lleguen como enteros.
             subdocumento[nombre] = float(campos[nombre]) if regla.tipo is float else campos[nombre]
+    if etapa == "venta" and "kg_vendidos" in subdocumento and "precio_kg" in subdocumento:
+        subdocumento["total"] = calcular_total(subdocumento["kg_vendidos"], subdocumento["precio_kg"])
     return subdocumento
+
+
+def _nuevo_estado(etapa, accion):
+    """Estado del lote que se escribe junto con la etapa, o None si no cambia."""
+    completar = accion == ACCION_COMPLETAR
+    if etapa == "secado" and completar:
+        return ESTADO_LISTO_PARA_CATA
+    if etapa == "venta":
+        return ESTADO_VENDIDO if completar else ESTADO_EN_VENTA
+    return None
 
 
 def _motivo_del_rechazo(lote, etapa):
     """Por qué el filtro no coincidió, para el mensaje del 409."""
     etapas = lote.get("etapas", {})
+    if etapa == "venta":
+        if etapas.get("venta", {}).get("estado") == ETAPA_COMPLETADA or lote.get("estado") == ESTADO_VENDIDO:
+            return MENSAJE_COMPLETADA
+        if "cata" not in lote or lote.get("estado") not in ESTADOS_VENTA:
+            return MENSAJE_SIN_CATA
+        return "La cata cambió. Recarga e inténtalo otra vez."
     if lote.get("estado") != ESTADO_EN_PROCESO:
         return "El lote ya no está en proceso: sus etapas ya no se pueden cambiar."
     if etapas.get(etapa, {}).get("estado") == ETAPA_COMPLETADA:
-        return "Esta etapa ya está completada y no se puede cambiar."
+        return MENSAJE_COMPLETADA
     anterior = ANTERIOR[etapa]
     if etapas.get(anterior, {}).get("estado") != ETAPA_COMPLETADA:
         return f"Primero completa {CON_ARTICULO[anterior]}."
@@ -272,7 +367,7 @@ def _motivo_del_rechazo(lote, etapa):
 
 
 def registrar(bd, usuario, lote_id, etapa, datos):
-    """Guarda en curso o completa el beneficio o el secado de un lote del productor en sesión.
+    """Guarda en curso o completa el beneficio, el secado o la venta de un lote del productor en sesión.
 
     Devuelve el detalle del lote ya actualizado.
     """
@@ -291,9 +386,10 @@ def registrar(bd, usuario, lote_id, etapa, datos):
         f"etapas.{etapa}": _subdocumento(etapa, proceso, accion, inicio, fin, campos),
         "actualizado_en": fechas.ahora_utc(),
     }
-    if etapa == "secado" and accion == ACCION_COMPLETAR:
-        # En la misma escritura: no hay un instante con el secado completo y el lote en proceso.
-        cambios["estado"] = LISTO_PARA_CATA
+    estado = _nuevo_estado(etapa, accion)
+    if estado:
+        # En la misma escritura: no hay un instante con la etapa escrita y el estado viejo.
+        cambios["estado"] = estado
 
     resultado = bd.lotes.update_one(
         filtro_de_transicion(lote_id, usuario["productor_id"], etapa, proceso, inicio_utc),

@@ -1,11 +1,11 @@
 # Flujos de los casos de uso
 
 **Proyecto:** Bitácora Cafetera, trazabilidad de café para pequeños productores del Cauca
-**Fecha:** 21 de noviembre de 2026
+**Fecha:** 22 de noviembre de 2026
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los ocho primeros casos ya están construidos y probados (pasos 4a a 5). El último está **por construir**: se describe con lo que ya está decidido en `modelo_de_datos.md`.
+Los nueve casos están construidos y probados (pasos 4a a 6).
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Los ocho primeros casos ya están construidos y probados (pasos 4a a 5). El últ
 | 6 | [Gestionar lotes](#6-gestionar-lotes) | Productor (administrador, solo consulta) | Construido (paso 4c) |
 | 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado) | Productor dueño del lote | Construido (paso 4d) |
 | 8 | [Registrar la cata](#8-registrar-la-cata) | Catador (administrador y productor, solo consulta) | Construido (paso 5) |
-| 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor dueño del lote | Por construir |
+| 9 | [Registrar la venta](#9-registrar-la-venta) | Productor dueño del lote (administrador, solo consulta) | Construido (paso 6) |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
@@ -370,7 +370,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 
 **Flujo normal**
 1. El productor entra por «Registrar etapa» (menú o barra inferior) o por el botón del mismo nombre en el detalle del lote. Ese botón solo aparece para el dueño y si hay una etapa disponible (`etapa_registrable`).
-2. **Lote:** elige uno de sus lotes **en proceso**, que son justo los que tienen beneficio o secado por registrar. Cada tarjeta muestra el código, la finca, el proceso y «Sigue: Beneficio» o «En curso: Secado».
+2. **Lote:** elige uno de sus lotes **en proceso**, que son justo los que tienen beneficio o secado por registrar (la lista incluye también los catados y en venta, para la venta del caso 9). Cada tarjeta muestra el código, la finca, el proceso y «Sigue: Beneficio» o «En curso: Secado».
 3. **Etapa:** ve las cuatro etapas. Solo puede elegir la que toca; las demás aparecen inactivas con su motivo: «Completada · 17 nov 2026», «Pendiente · primero el beneficio», o para la Venta «Pendiente · primero la cata».
 4. **Datos:**
    - El proceso aparece fijo, con un candado: «Proceso: Honey rojo · definido al registrar el lote».
@@ -425,7 +425,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
   - un valor fuera de rango, de otro tipo o con más de 2 decimales;
   - campos que pone el backend (`estado`, `productor_id`, `proceso`, `etapas`, `actualizado_en`);
   - claves con `$` o `.`.
-- **E7. Lote ajeno o inexistente.** Responde **404** con el mismo cuerpo («No se encontró el lote.»), sin revelar que existe. El nombre de etapa `cosecha`, `venta` o cualquier otro también da 404.
+- **E7. Lote ajeno o inexistente.** Responde **404** con el mismo cuerpo («No se encontró el lote.»), sin revelar que existe. El nombre de etapa `cosecha` o cualquier otro que no sea `beneficio`, `secado` o `venta` también da 404. La venta se describe en el caso 9.
 - **E8. Lectura desactualizada o peticiones simultáneas.** Si el lote cambió entre la lectura previa y la escritura (otra pestaña, dos clics), el filtro ya no coincide y no se escribe nada. Una segunda lectura solo elige la respuesta: 404 o 409 con el motivo. Con cinco «Completar» simultáneos, exactamente uno gana. El asistente muestra el aviso y vuelve a cargar los lotes.
 - **E9. Rol no autorizado.** El administrador y el catador reciben 403, tanto en la API como en la página `/etapas/registrar`. Sin sesión, la API responde 401 y la página lleva al inicio de sesión.
 
@@ -470,15 +470,52 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E7. CSRF ausente o inválido.** Responde 400 (ver «Convenciones») y no escribe nada.
 - **E8. Demasiadas escrituras.** Más de 30 por minuto desde la misma IP responden 429.
 
-## 9. Registrar la venta *(por construir)*
+## 9. Registrar la venta
 
-- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6).
+- **Actor:** el productor dueño del lote. El administrador solo consulta (caso 6) y el catador no tiene acceso.
+- **Dónde está:** el mismo asistente del caso 7, `/etapas/registrar` (con `?lote=<id>` desde el detalle), y la misma API, `PUT /api/lotes/<id>/etapas/venta` (`aplicacion/servicios/etapas.py`).
+- **Idea clave, la transición atómica:** la condición completa va en el filtro del `update_one`: dueño, lote `catado` o `en_venta`, secado completado, cata con fecha anterior al día siguiente del inicio, y venta inexistente o en curso. El nuevo estado del lote se escribe en la misma operación (`modelo_de_datos.md`, sección 5.1).
+- **Una sola venta por lote:** la venta es un subdocumento, `etapas.venta`, y no un arreglo. Se puede vender menos de lo disponible, pero al completarla el lote queda `vendido` y el resto no se puede vender en la app. *Por qué:* es lo que pasa en la práctica (el pergamino de un lote se le vende a un comprador), y así los reportes cuentan una venta por lote.
 
 **Flujo normal**
-1. Con el lote `catado`, registra el comprador, los kg vendidos y el precio por kg en COP.
-2. El sistema calcula el total, `round(kg × precio)`, y nunca lo acepta del navegador.
-3. Puede quedar en curso (`en_venta`, con precio ofrecido) o completada (`vendido`).
+1. Cuando el catador registra la cata, el lote queda `catado` y el detalle muestra «Registrar etapa» (`etapa_registrable: "venta"`). El productor entra por ese botón o por «Registrar etapa» del menú.
+2. **Lote:** ve sus lotes en proceso, catados y en venta. El asistente pide `GET /api/lotes?estado=activos` y descarta los `listo_para_cata`, que esperan al catador. La tarjeta dice «Sigue: Venta» o «En curso: Venta».
+3. **Etapa:** la Venta es la única activa; las otras tres aparecen completadas.
+4. **Datos de la venta** (captura 19):
+   - Elige «Sigue en curso» o «Ya terminó».
+   - Escribe la fecha de inicio (se sugiere el día de la cata) y, si terminó, la fecha de fin.
+   - Escribe el comprador, los kilos vendidos («Disponible: 236 kg de pergamino seco.») y el precio por kilo en pesos («31.200» o «31200»).
+   - Ve el «Total de la venta» mientras escribe. Es solo una guía.
+5. **Confirmar:** ve el resumen con el total y un solo botón, «Guardar en curso» o «Completar etapa». Si va a completar, se le avisa que la venta ya no se podrá cambiar y que el lote quedará vendido.
+6. El sistema valida con la lista blanca de la venta (`comprador`, `kg_vendidos`, `precio_kg` y las fechas), calcula el total y escribe `etapas.venta` con `$set`, junto con el estado y `actualizado_en`, en un `update_one` cuyo filtro lleva la condición completa.
+7. Guardar en curso deja el lote **`en_venta`**; completar lo deja **`vendido`**, en la misma escritura.
+8. Lleva al detalle, que muestra la venta en la línea de trazabilidad: «4 de 4 etapas completadas», con comprador, precio, kilos y total.
+
+*Por qué el total lo calcula el servidor:* `round(kg × precio)` en pesos enteros, redondeado con 0,5 hacia arriba y calculado en `Decimal`, nunca con lo que envíe el navegador. Si llega `total` en el cuerpo, se rechaza. Así nadie puede registrar un total que no corresponde.
+
+*Por qué pesos enteros:* el peso colombiano no usa centavos en la práctica. Con enteros, las sumas de los reportes son exactas.
+
+*Por qué el estado cambia en la misma escritura:* así nunca hay un lote con la venta completada y el estado `catado`.
+
+**Flujos alternativos**
+- **A1. Guardar en curso varias veces.** Por ejemplo, con el comprador y el precio ofrecido antes de pesar. Los campos son opcionales en curso. Cada guardado reemplaza el subdocumento completo, y el asistente precarga lo ya guardado. El total se guarda solo cuando hay kilos y precio. *Por qué:* la negociación con el comprador toma días, y el precio ofrecido ya sirve de registro.
+- **A2. Completar sin pasar por «en curso».** Si la venta ya se cerró, la completa de una vez y el lote pasa de `catado` a `vendido`.
+- **A3. Llegar desde el detalle.** Con `?lote=<id>`, el lote llega elegido. Si ya no tiene la venta por registrar (por ejemplo, se vendió en otra pestaña), avisa y deja elegir otro.
+- **A4. Sin lotes por registrar.** Como en el caso 7: «No tienes lotes con etapas por registrar», con enlaces a «Mis lotes» y «Registrar lote».
+- **A5. Lo que ven los demás.** El administrador ve el lote en venta o vendido en «Lotes», en su detalle y en «Catas» (la lista se filtra por la existencia de la cata, no por el estado). El catador sigue viendo su cata a ciegas en «Catas realizadas», sin la venta.
 
 **Flujos excepcionales**
-- **E1. Más kg de los disponibles.** Responde 400 o 409, porque los kg vendidos no pueden pasar de `kg_pergamino_seco`. Se valida en el formulario y en el filtro del `update_one`, y el validador lo respalda con `$expr`.
-- **E2. El lote todavía no tiene cata.** Responde 409: la cata va antes de la venta.
+- **E1. Más kilos de los disponibles.** Si `kg_vendidos` pasa de `kg_pergamino_seco`, responde **400** con «No puede ser mayor que los 236 kg de pergamino seco.» en el campo, también en curso. El asistente lo avisa antes. El `$expr` del validador (`REGLA_KILOS_VENDIDOS`) lo repite como última defensa. *Por qué no va en el filtro:* el pergamino seco no cambia después de completar el secado, así que la lectura previa basta (mismo criterio de la coherencia de kilos del caso 7).
+- **E2. El lote todavía no tiene cata.** En proceso o listo para cata, responde **409** con «Primero la cata: el lote todavía no tiene cata.» y no escribe nada. El filtro exige `cata.fecha`, no solo el estado: un lote marcado `catado` sin cata (por ejemplo, por un error en Compass) también da 409. *Por qué:* la cata va antes de la venta, porque el puntaje SCA define el precio del café especial.
+- **E3. Venta ya completada.** Responde **409** con «Esta etapa ya está completada y no se puede cambiar.», tanto al guardar como al completar. *Por qué:* una venta cerrada es un registro de trazabilidad. Una corrección excepcional se hace por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
+- **E4. Fechas inválidas.** Responden **400** con el error en el campo, con las mismas reglas del caso 7 (no futuras, fin ≥ inicio, fin solo al completar y obligatoria al completar). Además, el inicio no puede ser anterior al día de la cata en Colombia: «Debe ser igual o posterior a la cata (21 nov 2026).». El mismo día sí se acepta. *Por qué:* no se vende un café antes de catarlo. La condición se repite en el filtro (`cata.fecha` < inicio + 1 día), porque la cata tiene hora y el inicio es la medianoche de Colombia.
+- **E5. Datos inválidos.** Responden **400** con el error en cada campo:
+  - comprador de menos de 2 o más de 120 caracteres, o que no es texto (los espacios de los extremos y los repetidos se normalizan antes de medir);
+  - precio que no es un entero de 1 a 1.000.000 (también `31200.5`, `"31200"` o `true`);
+  - kilos que no son mayores que 0, que tienen más de 2 decimales o que no son un número;
+  - completar sin comprador, kilos o precio («Este campo es obligatorio.»);
+  - campos que pone el backend o de otra etapa (`total`, `estado`, `productor_id`, `kg_pergamino_seco`, `cata`…) y claves con `$` o `.`.
+- **E6. Lote ajeno o inexistente.** Responde **404** con el mismo cuerpo («No se encontró el lote.»), aunque el lote ajeno esté catado. *Por qué:* no se revela qué lotes existen.
+- **E7. Lectura desactualizada o peticiones simultáneas.** Si otra pestaña completó la venta entre la lectura previa y la escritura, el filtro ya no coincide: 409 y no se escribe nada. Con cinco «Completar» simultáneos, exactamente uno gana. Si la cata cambió (corrección por Compass), responde 409 con «La cata cambió. Recarga e inténtalo otra vez.».
+- **E8. Eliminar un lote con venta.** Responde **409** («Este lote ya tiene cata o venta y no se puede eliminar.»): el filtro del `delete_one` exige `etapas.venta` inexistente (caso 6.4). El detalle ya no muestra «Eliminar lote».
+- **E9. Rol no autorizado o sesión inválida.** El administrador y el catador reciben **403**. Sin sesión, o con la sesión vencida o invalidada (`version_sesion`), la API responde **401** y no escribe nada. Sin token CSRF, 400 (ver «Convenciones»). Más de 30 escrituras por minuto desde la misma IP responden 429.

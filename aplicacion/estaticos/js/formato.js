@@ -117,6 +117,20 @@ export function leerDecimal(texto) {
   return /^\d{1,6}([.,]\d{1,2})?$/.test(limpio) ? Number(limpio.replace(",", ".")) : Number.NaN;
 }
 
+/**
+ * Lee pesos enteros, con o sin punto de miles: «31.200» o «31200» → 31200.
+ * Sin centavos: «31200,5» o «31.20» dan NaN. La API vuelve a validarlo.
+ */
+export function leerPesos(texto) {
+  const limpio = String(texto ?? "").trim();
+  return /^(\d{1,7}|\d{1,3}(\.\d{3}){1,2})$/.test(limpio) ? Number(limpio.replaceAll(".", "")) : Number.NaN;
+}
+
+/** 7737600 → «$ 7.737.600». */
+export function formatearPesos(valor) {
+  return `$ ${formatearNumero(valor)}`;
+}
+
 // ---------- Lotes ----------
 
 export const ETIQUETAS_PROCESO = { lavado: "Lavado", honey: "Honey", natural: "Natural" };

@@ -4,7 +4,8 @@
   Registrar etapa (capturas 12 a 18). Solo el productor dueño del lote.
   Asistente de 4 pasos: Lote, Etapa, Datos y Confirmar. Los lotes, las etapas
   y las opciones las arma paginas/registrar_etapa.js. Los campos de cada
-  proceso y del secado están todos aquí; el JS muestra solo los que tocan.
+  proceso, del secado y de la venta (captura 19) están todos aquí; el JS
+  muestra solo los que tocan.
   Con ?lote=<id> (botón del detalle) el lote llega ya elegido.
 #}
 
@@ -68,7 +69,7 @@
       <div class="vacio" id="sin-lotes" hidden>
         {{ icono("lotes", "vacio__icono") }}
         <p class="texto-lg fuerte">No tienes lotes con etapas por registrar</p>
-        <p class="sec">Aquí aparecen los lotes en proceso. Los que ya están listos para cata no tienen beneficio ni secado pendientes.</p>
+        <p class="sec">Aquí aparecen los lotes en proceso y los catados o en venta. Los que esperan la cata no tienen etapas por registrar.</p>
         <div class="fila">
           <a class="btn btn--secundario" href="{{ url_for('paginas.lotes') }}">Ver mis lotes</a>
           <a class="btn btn--principal" href="{{ url_for('paginas.registrar_lote') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar lote</span></a>
@@ -151,6 +152,17 @@
         {{ numero("dias", "Días de secado", "días", 2, "De 1 a 60.", "numeric") }}
         {{ numero("humedad_final", "Humedad final", "%", 6, "Pergamino seco: entre 10 y 12 %. En curso puedes guardar la humedad que lleva.") }}
         {{ numero("kg_pergamino_seco", "Pergamino seco", "kg", 9, "Son los kilos disponibles para vender.") }}
+      </div>
+
+      <div class="pila pila--6" data-grupo="venta" hidden>
+        <div class="campo">
+          <label class="campo__label" for="comprador">Comprador</label>
+          <input class="input" id="comprador" name="comprador" type="text" maxlength="120" autocomplete="off" aria-describedby="error-comprador">
+          {{ error_campo("comprador") }}
+        </div>
+        {{ numero("kg_vendidos", "Kilos vendidos", "kg", 9, "Disponible: el pergamino seco del lote.") }}
+        {{ numero("precio_kg", "Precio por kilo", "COP/kg", 9, "En pesos, sin centavos. En curso es el precio ofrecido.", "numeric") }}
+        <p class="total" aria-live="polite"><span class="sec">Total de la venta</span><strong class="mono" id="total-venta">—</strong></p>
       </div>
     </section>
 

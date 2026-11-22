@@ -316,7 +316,7 @@ def test_el_productor_ve_la_cata_en_el_detalle(cliente, catador, productor, list
     assert lote["cata"]["puntaje"] == 84.5
     assert lote["cata"]["catador_nombre"] == "Persona catador"
     assert lote["se_puede_eliminar"] is False
-    assert lote["etapa_registrable"] is None
+    assert lote["etapa_registrable"] == "venta"
     assert lote["etapa_actual"] == {"etapa": "venta", "estado": "pendiente"}
 
 

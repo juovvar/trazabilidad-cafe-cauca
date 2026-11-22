@@ -6,8 +6,8 @@ en cada petición), nunca del cuerpo ni de la URL. Un lote ajeno responde igual
 que uno inexistente (404), para no revelar qué lotes existen.
 
 El administrador solo los consulta: ve todos, con filtros, pero no registra,
-no registra etapas y no elimina (flujos.md, caso 6). Las etapas Beneficio y
-Secado se registran en `aplicacion/servicios/etapas.py`.
+no registra etapas y no elimina (flujos.md, caso 6). Las etapas Beneficio,
+Secado y Venta se registran en `aplicacion/servicios/etapas.py`.
 
 `origen` es una copia de la finca y del productor en el momento de registrar
 el lote: editar la finca después no cambia los lotes ya registrados.
@@ -24,10 +24,11 @@ from aplicacion.catalogos import (
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ETAPAS,
+    ESTADO_CATADO,
     ESTADO_EN_PROCESO,
+    ESTADO_EN_VENTA,
     ESTADO_VENDIDO,
     ESTADOS_LOTE,
-    ETAPAS_REGISTRABLES,
     FILTRO_ACTIVOS,
     MUNICIPIOS_CAUCA,
     PROCESOS,
@@ -118,7 +119,7 @@ def etapa_actual(lote):
         return {"etapa": ultima, "estado": ETAPA_EN_CURSO}
     if ultima in ("cosecha", "beneficio"):
         return {"etapa": ETAPAS[ETAPAS.index(ultima) + 1], "estado": "pendiente"}
-    if ultima == "secado" and "cata" not in lote and lote.get("estado") != "catado":
+    if ultima == "secado" and "cata" not in lote and lote.get("estado") != ESTADO_CATADO:
         return {"etapa": "secado", "estado": ETAPA_COMPLETADA}
     if ultima == "secado":
         return {"etapa": "venta", "estado": "pendiente"}
@@ -126,16 +127,20 @@ def etapa_actual(lote):
 
 
 def etapa_registrable(lote):
-    """La etapa que el dueño puede registrar ahora: "beneficio", "secado" o None.
+    """La etapa que el dueño puede registrar ahora: "beneficio", "secado", "venta" o None.
 
-    Solo con el lote en proceso: la primera de las registrables que no esté
-    completada (pendiente o en curso). Con el secado completado, el lote ya
-    espera la cata y no hay nada que registrar aquí.
+    - En proceso: el beneficio o el secado, el primero que no esté completado.
+    - Listo para cata: nada (espera la cata).
+    - Catado o en venta: la venta (pendiente o en curso).
+    - Vendido: nada.
     """
-    if lote.get("estado") != ESTADO_EN_PROCESO:
+    estado = lote.get("estado")
+    if estado in (ESTADO_CATADO, ESTADO_EN_VENTA):
+        return "venta"
+    if estado != ESTADO_EN_PROCESO:
         return None
     etapas = lote.get("etapas", {})
-    for nombre in ETAPAS_REGISTRABLES:
+    for nombre in ("beneficio", "secado"):
         if etapas.get(nombre, {}).get("estado") != ETAPA_COMPLETADA:
             return nombre
     return None

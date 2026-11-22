@@ -586,7 +586,7 @@ def test_lote_ajeno_responde_igual_que_uno_inexistente(cliente, productor, otro,
     _sin_cambios(bd_limpia, lote_de_rosa, antes)
 
 
-@pytest.mark.parametrize("etapa", ["cosecha", "venta", "xyz", "Beneficio"])
+@pytest.mark.parametrize("etapa", ["cosecha", "xyz", "Beneficio", "Venta"])
 def test_otras_etapas_responden_404(cliente, productor, bd_limpia, etapa):
     lote_id = _crear_lote(cliente)
     antes = bd_limpia.lotes.find_one({"_id": lote_id})

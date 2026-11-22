@@ -67,8 +67,11 @@ ROL_CATADOR = "catador"
 ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 
 ESTADO_EN_PROCESO = "en_proceso"
+ESTADO_LISTO_PARA_CATA = "listo_para_cata"
+ESTADO_CATADO = "catado"
+ESTADO_EN_VENTA = "en_venta"
 ESTADO_VENDIDO = "vendido"
-ESTADOS_LOTE = (ESTADO_EN_PROCESO, "listo_para_cata", "catado", "en_venta", ESTADO_VENDIDO)
+ESTADOS_LOTE = (ESTADO_EN_PROCESO, ESTADO_LISTO_PARA_CATA, ESTADO_CATADO, ESTADO_EN_VENTA, ESTADO_VENDIDO)
 # Filtro de las listas de lotes: todos los que todavía no se vendieron.
 FILTRO_ACTIVOS = "activos"
 
@@ -79,9 +82,9 @@ ETAPA_EN_CURSO = "en_curso"
 ETAPA_COMPLETADA = "completada"
 ESTADOS_ETAPA = (ETAPA_EN_CURSO, ETAPA_COMPLETADA)
 
-# Etapas que se registran con «Registrar etapa» (paso 4d). La cosecha nace con
-# el lote y la venta llega después de la cata.
-ETAPAS_REGISTRABLES = ("beneficio", "secado")
+# Etapas que se registran con «Registrar etapa» (pasos 4d y 6). La cosecha nace
+# con el lote; la venta se registra después de la cata.
+ETAPAS_REGISTRABLES = ("beneficio", "secado", "venta")
 # «Guardar en curso» (datos parciales) o «Completar etapa» (todos los datos).
 ACCION_GUARDAR = "guardar"
 ACCION_COMPLETAR = "completar"
