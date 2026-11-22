@@ -220,7 +220,8 @@ Para revisar el resultado, conéctate desde **Compass** con la URI de `bitacora_
 
 4. En **Advanced → Health Check Path**, escribe `/salud`.
    - Render la consulta para saber si el servicio está vivo, y no da por terminado un despliegue hasta que responda 200.
-   - La ruta no consulta la base, no usa sesión y está exenta del rate limit. Así, una caída de Atlas no se confunde con una caída del servidor.
+   - La ruta hace un ping a MongoDB con un tiempo de espera propio de 2 segundos (`TIEMPO_PING_S` en `aplicacion/rutas/salud.py`). Responde 200 si la base contesta y 503 si no, con un cuerpo genérico (`{"estado": "no_disponible"}`). El detalle del error queda solo en *Logs*. Ver «Problemas conocidos».
+   - Usa el cliente de MongoDB que la app crea una sola vez al arrancar, así que no abre una conexión nueva en cada chequeo. No usa sesión ni CSRF y está exenta del rate limit.
 
 5. **Create Web Service.** El primer despliegue tarda unos minutos; en *Logs* debe verse el arranque de Gunicorn.
 
@@ -235,7 +236,7 @@ Abre `https://<tu-servicio>.onrender.com` con las herramientas de desarrollador 
    - `Content-Security-Policy`, que termina en `upgrade-insecure-requests`.
    - `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
    - `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cache-Control: no-store`.
-3. **`/salud`:** responde `{"estado": "ok"}`. En el panel de Render, el servicio aparece como *Live*.
+3. **`/salud`:** responde `{"estado": "ok"}`, lo que también confirma que la app llega a Atlas. En el panel de Render, el servicio aparece como *Live*.
 4. **Inicio de sesión:** entra con el administrador creado en el paso 2 y llega al panel. Prueba también cerrar sesión y el cambio de contraseña.
 5. **Cookie:** en *Application → Cookies*, la cookie `session` tiene marcadas **HttpOnly** y **Secure**, y `SameSite` es **Lax**.
 6. **Bloqueo:** con un correo inventado, falla el ingreso 5 veces seguidas. El siguiente intento debe responder «Demasiados intentos» y el formulario queda bloqueado unos minutos. Esta prueba también gasta el límite por IP del inicio de sesión (5 por minuto y 20 por hora): espera unos minutos antes de volver a entrar con tu usuario.
@@ -248,3 +249,13 @@ En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (constante 
 
 - **Valor verificado:** `PROXIES_X_FOR = 3` (20 de noviembre de 2026). Una petición normal trae 3 entradas: la que agrega Cloudflare con la IP del cliente, la de un nodo de Cloudflare y la del balanceador de Render. La app toma la IP real, que coincide con `CF-Connecting-IP`; con `X-Forwarded-For: 6.6.6.6` llegan 4 entradas y la app sigue tomando la IP real.
 - **Si Render cambia su infraestructura, hay que volver a medirlo.** Un valor menor haría que todos los usuarios compartan la IP de un proxy en el rate limit; uno mayor permitiría falsear la IP escribiendo la cabecera.
+
+## Problemas conocidos
+
+### 500 al iniciar sesión con `ServerSelectionTimeoutError`
+
+- **Síntoma:** iniciar sesión en producción responde 500. En los *Logs* de Render aparece `pymongo.errors.ServerSelectionTimeoutError` con «No replica set members found yet», los tres servidores del clúster en `Unknown` y `Timeout: 5.0s`. Mientras tanto, Compass sí se conecta al mismo clúster.
+- **Causa probable:** después de un mantenimiento de Atlas M0, el proceso de Gunicorn se queda con una topología vieja del clúster y no vuelve a encontrar los servidores. No es un problema de red ni de credenciales: Compass conecta y Network Access sigue con `0.0.0.0/0`.
+- **Solución manual:** en Render, **Manual Deploy → Restart service**. El proceso arranca con un cliente de MongoDB nuevo y vuelve a descubrir el clúster.
+- **Prevención:** `/salud` hace un ping a MongoDB y responde **503** si la base no contesta en 2 segundos. Antes respondía 200 aunque la base no estuviera disponible, así que Render no detectaba nada. Ahora el health check falla y Render ve el servicio en mal estado. El cuerpo del 503 es genérico; el detalle (hosts, mensaje de la excepción) queda solo en *Logs*.
+- **Sobre Network Access:** `0.0.0.0/0` es una decisión consciente, no la causa de este problema. Render gratuito no tiene una IP de salida fija (paso 1.3). La protección está en el usuario `bitacora_app`, con privilegios mínimos, y en su contraseña larga y aleatoria, además del TLS de `mongodb+srv://`.

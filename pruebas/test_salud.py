@@ -1,9 +1,15 @@
 """Health check /salud y ProxyFix."""
 
-from flask import request
+import logging
+import time
 
-from aplicacion import crear_app
+from flask import request
+from pymongo import MongoClient
+from pymongo.errors import ServerSelectionTimeoutError
+
+from aplicacion import crear_app, extensiones
 from aplicacion.configuracion import PROXIES_X_FOR
+from aplicacion.rutas.salud import TIEMPO_PING_S
 from pruebas.conftest import NOMBRE_BD_PRUEBAS, nuevo_cliente
 from pruebas.test_seguridad import CSP_ESPERADA
 
@@ -35,15 +41,98 @@ def test_salud_esta_exenta_del_rate_limit(cliente):
     assert "X-RateLimit-Limit" not in cliente.get("/salud").headers
 
 
-def test_salud_no_consulta_la_base(app):
-    class BaseQueFalla:
-        def __getattr__(self, nombre):
-            raise AssertionError("/salud no debe consultar la base")
+class _BaseEspia:
+    """Reemplaza la base: registra los comandos y, si se indica, lanza un error."""
 
-        __getitem__ = __getattr__
+    def __init__(self, error=None):
+        self.comandos = []
+        self.error = error
 
-    app.extensions["bd"] = BaseQueFalla()
-    assert nuevo_cliente(app).get("/salud").status_code == 200
+    def command(self, nombre, *args, **kwargs):
+        self.comandos.append(nombre)
+        if self.error:
+            raise self.error
+        return {"ok": 1.0}
+
+
+# Lo que diría PyMongo con la topología vieja de Atlas: hosts, puertos y el nombre de la base.
+DETALLE_INTERNO = (
+    "ac-abc123-shard-00-00.xyz9q.mongodb.net:27017: timed out, "
+    f"No replica set members found yet, Timeout: 5.0s, Topology Description: <{NOMBRE_BD_PRUEBAS}>"
+)
+FRAGMENTOS_PROHIBIDOS = (
+    "mongodb.net",
+    "27017",
+    "shard",
+    "replica",
+    "Timeout",
+    "Topology",
+    "ServerSelection",
+    NOMBRE_BD_PRUEBAS,
+    "bitacora",
+)
+
+
+def test_salud_hace_ping_a_la_base(app, monkeypatch):
+    espia = _BaseEspia()
+    monkeypatch.setitem(app.extensions, "bd", espia)
+    respuesta = nuevo_cliente(app).get("/salud")
+    assert respuesta.status_code == 200
+    assert respuesta.get_json() == {"estado": "ok"}
+    assert espia.comandos == ["ping"]
+
+
+def test_salud_responde_503_generico_si_el_ping_falla(app, monkeypatch, caplog):
+    monkeypatch.setitem(app.extensions, "bd", _BaseEspia(ServerSelectionTimeoutError(DETALLE_INTERNO)))
+    with caplog.at_level(logging.ERROR, logger=app.logger.name):
+        respuesta = nuevo_cliente(app).get("/salud")
+
+    assert respuesta.status_code == 503
+    assert respuesta.get_json() == {"estado": "no_disponible"}
+    cuerpo = respuesta.get_data(as_text=True)
+    for fragmento in FRAGMENTOS_PROHIBIDOS:
+        assert fragmento.lower() not in cuerpo.lower(), fragmento
+    # Sin sesión y con las cabeceras de seguridad, igual que el 200.
+    assert "Set-Cookie" not in respuesta.headers
+    assert respuesta.headers["Content-Security-Policy"] == CSP_ESPERADA
+    assert respuesta.headers["Cache-Control"] == "no-store"
+    # El detalle queda solo en el log del servidor.
+    assert "No replica set members found yet" in caplog.text
+
+
+def test_salud_503_tampoco_cuenta_para_el_rate_limit(app, monkeypatch):
+    monkeypatch.setitem(app.extensions, "bd", _BaseEspia(ServerSelectionTimeoutError(DETALLE_INTERNO)))
+    cliente = nuevo_cliente(app)
+    for _ in range(110):
+        assert cliente.get("/salud").status_code == 503
+    assert "X-RateLimit-Limit" not in cliente.get("/salud").headers
+
+
+def test_salud_no_se_queda_colgada_si_mongodb_no_responde(app, monkeypatch):
+    """Con un servidor inalcanzable y un cliente con 30 s de espera, el ping corta a los ~2 s."""
+    inalcanzable = MongoClient("mongodb://127.0.0.1:9/", serverSelectionTimeoutMS=30000, connectTimeoutMS=30000)
+    try:
+        monkeypatch.setitem(app.extensions, "bd", inalcanzable[NOMBRE_BD_PRUEBAS])
+        inicio = time.monotonic()
+        respuesta = nuevo_cliente(app).get("/salud")
+        duracion = time.monotonic() - inicio
+    finally:
+        inalcanzable.close()
+    assert respuesta.status_code == 503
+    assert respuesta.get_json() == {"estado": "no_disponible"}
+    assert duracion < TIEMPO_PING_S + 2
+
+
+def test_salud_no_crea_un_cliente_nuevo_en_cada_chequeo(app, monkeypatch):
+    def no_crear(*args, **kwargs):
+        raise AssertionError("/salud no debe crear un MongoClient")
+
+    monkeypatch.setattr(extensiones, "MongoClient", no_crear)
+    cliente_mongo = app.extensions["mongo"]
+    cliente = nuevo_cliente(app)
+    for _ in range(5):
+        assert cliente.get("/salud").status_code == 200
+    assert app.extensions["mongo"] is cliente_mongo
 
 
 # ---------- ProxyFix ----------
