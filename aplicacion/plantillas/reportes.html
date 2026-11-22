@@ -1,0 +1,75 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta, error_campo %}
+{#
+  Reportes (capturas 34 y 35). El administrador ve todos los lotes; el productor,
+  solo los suyos (el filtro lo pone el backend, en el primer $match de cada pipeline).
+  Cada reporte se pinta dos veces desde paginas/reportes.js: como tabla en
+  escritorio y como lista en un área angosta (bitacora.css decide cuál se ve).
+#}
+
+{% block titulo %}Reportes{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/reportes.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-reportes" data-rol="{{ 'administrador' if es_administrador else 'productor' }}">
+  <div class="pila pila--1">
+    <h1 class="titulo">Reportes</h1>
+    <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+  </div>
+
+  <form class="filtros" id="form-rango" novalidate>
+    <div class="campo">
+      <label class="campo__label" for="desde">Desde</label>
+      <input class="input input--mono" id="desde" name="desde" type="date" required aria-describedby="error-desde">
+      {{ error_campo("desde") }}
+    </div>
+    <div class="campo">
+      <label class="campo__label" for="hasta">Hasta</label>
+      <input class="input input--mono" id="hasta" name="hasta" type="date" required aria-describedby="error-hasta">
+      {{ error_campo("hasta") }}
+    </div>
+    <div class="campo">
+      <button class="btn btn--principal" type="submit">Aplicar</button>
+    </div>
+  </form>
+
+  {{ alerta("alerta-reportes") }}
+
+  <div class="reportes" id="reportes" aria-busy="true">
+    <section class="reporte" aria-labelledby="titulo-municipios">
+      <div class="reporte__cab">
+        <h2 class="reporte__titulo" id="titulo-municipios">Puntaje promedio por municipio</h2>
+        <p class="sec">Solo lotes catados en el rango.</p>
+      </div>
+      <div data-reporte="municipios"></div>
+    </section>
+
+    <section class="reporte" aria-labelledby="titulo-meses">
+      <div class="reporte__cab">
+        <h2 class="reporte__titulo" id="titulo-meses">Kilos vendidos por mes</h2>
+        <p class="sec">Pergamino seco.</p>
+      </div>
+      <div data-reporte="meses"></div>
+    </section>
+
+    <section class="reporte" aria-labelledby="titulo-procesos">
+      <div class="reporte__cab">
+        <h2 class="reporte__titulo" id="titulo-procesos">Precio promedio por proceso</h2>
+        <p class="sec">COP por kg de pergamino seco, ponderado por kilos.</p>
+      </div>
+      <div data-reporte="procesos"></div>
+    </section>
+
+    <section class="reporte" aria-labelledby="titulo-estados">
+      <div class="reporte__cab">
+        <h2 class="reporte__titulo" id="titulo-estados">Lotes por estado</h2>
+        <p class="sec" id="corte-estados"></p>
+      </div>
+      <div data-reporte="estados"></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -19,3 +19,5 @@ db.lotes.createIndex({"estado": 1, "actualizado_en": -1}, {"name": "lotes_estado
 db.lotes.createIndex({"origen.municipio": 1}, {"name": "lotes_municipio"});
 db.lotes.createIndex({"proceso": 1}, {"name": "lotes_proceso"});
 db.lotes.createIndex({"cata.catador_id": 1}, {"name": "lotes_catador"});
+db.lotes.createIndex({"cata.fecha": 1}, {"name": "lotes_cata_fecha"});
+db.lotes.createIndex({"etapas.venta.fecha_fin": 1}, {"name": "lotes_venta_fecha"});

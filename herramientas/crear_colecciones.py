@@ -20,6 +20,7 @@ from pymongo import MongoClient
 from pymongo.errors import OperationFailure, PyMongoError
 
 from aplicacion.esquemas import INDICES, VALIDADORES, preparar_base
+from herramientas.exportar_consultas import exportar_consultas
 
 RAIZ = Path(__file__).resolve().parent.parent
 CARPETA_VALIDADORES = RAIZ / "base_de_datos" / "validadores"
@@ -62,6 +63,7 @@ def exportar_archivos():
         escritos.append(ruta)
     ARCHIVO_INDICES.write_text(texto_indices_js(), encoding="utf-8", newline="\n")
     escritos.append(ARCHIVO_INDICES)
+    escritos += exportar_consultas()
     return escritos
 
 
@@ -81,7 +83,7 @@ def main(argumentos=None):
     analizador.add_argument(
         "--solo-exportar",
         action="store_true",
-        help="Regenera base_de_datos/validadores y crear_indices.js sin conectarse a MongoDB.",
+        help="Regenera base_de_datos/validadores, crear_indices.js y consultas/*.js sin conectarse a MongoDB.",
     )
     opciones = analizador.parse_args(argumentos)
 

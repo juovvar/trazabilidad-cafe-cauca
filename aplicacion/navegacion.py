@@ -28,7 +28,6 @@ class Seccion:
 
 # endpoint (dentro del blueprint «paginas») → sección provisional
 SECCIONES_PROXIMAS = {
-    "reportes": Seccion("/reportes", "Reportes", ADMIN_Y_PRODUCTOR),
     "perfil": Seccion("/perfil", "Perfil", TODOS),
 }
 

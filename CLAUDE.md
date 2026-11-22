@@ -142,8 +142,14 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 4d: etapas Beneficio y Secado (API, asistente «Registrar etapa» en `/etapas/registrar` con `?lote=`, botón en el detalle y `pruebas/test_etapas.py`). Las tarjetas de opción están en `js/opciones.js` y los íconos `honey-*` en el sprite.
   - Paso 5: cata a ciegas («Catas pendientes», formulario en `/catas/pendientes/<id>`, «Catas realizadas», `/buscar` del catador, «Catas» del administrador y `pruebas/test_catas.py`). Las piezas comunes del catador están en `js/cata_ciega.js`.
   - Paso 6: venta (`PUT /api/lotes/<id>/etapas/venta` en `servicios/etapas.py`, el mismo asistente «Registrar etapa» y `pruebas/test_venta.py`).
+  - Paso 7a: reportes (`modelo_de_datos.md`, sección 8).
+    - `servicios/reportes.py` con los pipelines 8.1–8.4 y 8.7, `GET /api/reportes?desde=&hasta=` (administrador y productor; catador 403) y la página `/reportes` (`js/paginas/reportes.js`, tabla en escritorio y lista en celular, sin gráficas).
+    - El alcance va en el primer `$match` (`productor_id` de la sesión). Los promedios se redondean en Python con `ROUND_HALF_UP` (`$round` redondea al par).
+    - Índices nuevos: `lotes_cata_fecha` y `lotes_venta_fecha`.
+    - Los pipelines se exportan a `base_de_datos/consultas/*.js` con `herramientas/exportar_consultas.py` (vía `crear_colecciones --solo-exportar`).
+    - `pruebas/test_reportes.py` comprueba las cifras exactas, el aislamiento, `explain()` con IXSCAN y que los `.js` estén al día.
 - **Pendiente, en este orden:**
-  1. Reportes y el panel de cada rol, con sus pruebas.
+  1. Paso 7b: el panel de cada rol (sección 8.5, un `$facet`; prueba de cata a ciegas del panel del catador).
   2. Pruebas finales de extremo a extremo.
   3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

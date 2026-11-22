@@ -173,6 +173,16 @@ def catas_realizadas():
     return render_template("catas_realizadas.html")
 
 
+# ---------- Reportes ----------
+
+
+@bp.get("/reportes")
+@requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR)
+def reportes():
+    # Las cifras las trae paginas/reportes.js desde /api/reportes, que valida el rango.
+    return render_template("reportes.html", es_administrador=g.usuario["rol"] == ROL_ADMINISTRADOR)
+
+
 # ---------- Secciones que todavía no existen ----------
 # Tienen ya su ruta y su endpoint definitivos (ver aplicacion/navegacion.py):
 # el menú nunca lleva a un 404, y cuando se construya cada pantalla su vista

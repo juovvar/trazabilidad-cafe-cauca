@@ -999,6 +999,8 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `lotes` | `lotes_municipio` | `{"origen.municipio": 1}` | | Filtro por municipio y reporte por municipio. |
 | `lotes` | `lotes_proceso` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
 | `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
+| `lotes` | `lotes_cata_fecha` | `{"cata.fecha": 1}` | | Reportes por rango de fechas de cata: puntaje por municipio (8.1) y notas por proceso (8.7). Desde el paso 7a. |
+| `lotes` | `lotes_venta_fecha` | `{"etapas.venta.fecha_fin": 1}` | | Reportes por rango de fechas de venta: kilos por mes (8.2) y precio por proceso (8.3). `fecha_fin` solo existe con la venta completada. Desde el paso 7a. |
 
 Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`. Si un índice ya existe con otras opciones (por ejemplo, `fincas_productor_nombre_unico` sin `collation`, como estaba antes del paso 4b), el script lo borra y lo vuelve a crear, y lo informa como «recreado». Si en ese momento hubiera dos fincas del mismo productor cuyo nombre solo difiere en mayúsculas o tildes, la recreación fallaría por duplicado, y habría que corregir una de las dos antes.
 
@@ -1008,108 +1010,171 @@ Con el volumen esperado (cientos de lotes), MongoDB respondería rápido aun sin
 
 ## 8. Reportes: preguntas de negocio y pipelines
 
+Los reportes (pantalla «Reportes», capturas 34 y 35) son pipelines de agregación sobre `lotes`, implementados en `aplicacion/servicios/reportes.py` (paso 7a). Cada pipeline se arma con una función `pipeline_*`, y la misma función genera su archivo en `base_de_datos/consultas/` para correrlo en mongosh o Compass durante la presentación:
+
+| Reporte | Función | Archivo |
+|---|---|---|
+| 8.1 Puntaje por municipio | `pipeline_puntaje_por_municipio` | `puntaje_por_municipio.js` |
+| 8.2 Kilos vendidos por mes | `pipeline_kilos_por_mes` | `kilos_por_mes.js` |
+| 8.3 Precio por proceso | `pipeline_precio_por_proceso` | `precio_por_proceso.js` |
+| 8.4 Lotes por estado | `pipeline_lotes_por_estado` | `lotes_por_estado.js` |
+| 8.7 Notas por proceso | `pipeline_notas_por_proceso` | `notas_por_proceso.js` |
+
+Los `.js` se regeneran con `python -m herramientas.crear_colecciones --solo-exportar` (`herramientas/exportar_consultas.py`). Las funciones se llaman con marcadores en lugar de los valores, así que `desde`, `hasta_exclusivo` y `...alcance` quedan como variables de mongosh al inicio del archivo. Cada archivo termina con `printjson(db.lotes.aggregate(pipeline).toArray())`. El arreglo `pipeline` también se puede pegar en la pestaña Aggregations de Compass. La prueba `test_consultas_exportadas_al_dia` (`pruebas/test_reportes.py`) falla si el archivo y la app dejan de coincidir.
+
+**API:** `GET /api/reportes?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`, solo lectura, para el administrador y el productor. El catador recibe 403: sus cifras, siempre a ciegas, están en sus propias pantallas. La página es `/reportes` (`plantillas/reportes.html` y `js/paginas/reportes.js`). No tiene gráficas: las capturas solo muestran tablas, y la propuesta deja fuera las «gráficas elaboradas».
+
 ### Reglas comunes
 
-- **Rango de fechas:** viene de la pantalla de reportes (desde y hasta). El backend lo valida como fechas y arma `desde` y `hasta_exclusivo` (el día siguiente a «hasta»), en UTC, a partir de la medianoche de Colombia.
-- **Productor:** sus reportes son los mismos pipelines con una etapa más al inicio, `{"$match": {"productor_id": productor_id_de_la_sesion}}`.
-- **Totales y porcentajes:** la fila «Todos» o «Total» y los porcentajes se calculan en Python a partir de las filas. El promedio total se pondera por número de lotes o por kilos.
+- **Alcance por rol, dentro del pipeline:**
+  - El primer paso de cada pipeline es un `$match` que empieza con `alcance`.
+  - Para el administrador, `alcance = {}`.
+  - Para el productor, `alcance = {"productor_id": <de la sesión>}`. Nunca sale de la URL: cualquier parámetro que no sea `desde` o `hasta` responde 400.
+- **Rango de fechas:**
+  - El backend valida `desde` y `hasta` como fechas y arma `desde` y `hasta_exclusivo` (el día siguiente a «hasta»), en UTC, a partir de la medianoche de Colombia (05:00Z).
+  - Sin parámetros, el rango va del día 1 del mes de hace cinco meses hasta hoy: seis meses de calendario, como la captura 34 (1 jun – 19 nov).
+  - `hasta` no puede ser futura, y `desde` no puede ser posterior a `hasta` (400 en el campo).
+- **Zona horaria:** `$year` y `$month` usan `timezone: "-05:00"`, el mismo desfase fijo de `aplicacion/utilidades/fechas.py`. Colombia no tiene horario de verano, y así no se depende de la base de zonas horarias del servidor.
+- **Redondeo explícito, con 0,5 hacia arriba:**
+  - `$round` de MongoDB redondea al par («banker's rounding»): 85,005 → 85,00 y 300,5 → 300.
+  - El proyecto redondea con `ROUND_HALF_UP`, igual que el total de la venta. Por eso los pipelines devuelven **sumas y conteos exactos**, y Python divide y redondea con `Decimal`.
+  - Antes de dividir, cada suma de valores con 2 decimales se cuantiza a la centésima, para que el ruido binario del `double` (172.00999…) no cambie el redondeo.
+  - Puntajes, a 2 decimales. Kilos, a entero. Precios, a pesos enteros. Porcentajes, a entero.
+- **Totales:** la fila «Todos» o «Total» se calcula en Python con las mismas sumas de las filas: el promedio total se pondera por número de lotes (8.1) o por kilos (8.3), no es un promedio de promedios.
+- **Lotes vendidos:** siguen contando. 8.1 y 8.7 filtran por la fecha de la cata, no por el estado. 8.2 y 8.3, por la venta completada. 8.4 incluye `vendido`.
+
+**Resumen de `explain()`** (MongoDB 7.0.43 local, datos de `pruebas/test_reportes.py`: 10 lotes, 7 de Aurelio, rango 1 jun – 19 nov 2026). La prueba `test_cada_pipeline_usa_un_indice` exige `IXSCAN`, sin `COLLSCAN`, con el índice esperado, para cada reporte y cada rol.
+
+| Reporte | Rol | Plan ganador | Claves / docs examinados / devueltos |
+|---|---|---|---|
+| 8.1 | administrador | `IXSCAN lotes_cata_fecha` → `FETCH` | 5 / 5 / 5 |
+| 8.1 | productor | `IXSCAN lotes_cata_fecha` → `FETCH` (filtra `productor_id`) | 5 / 5 / 3 |
+| 8.2 y 8.3 | administrador | `IXSCAN lotes_venta_fecha` → `FETCH` | 5 / 5 / 5 |
+| 8.2 y 8.3 | productor | `IXSCAN lotes_venta_fecha` → `FETCH` (filtra `productor_id`) | 5 / 5 / 4 |
+| 8.4 | administrador | `IXSCAN lotes_estado_actividad` → `PROJECTION_COVERED` | 10 / **0** / 10 |
+| 8.4 | productor | `IXSCAN lotes_productor_actividad` → `FETCH` | 7 / 7 / 7 |
+| 8.7 | administrador | `IXSCAN lotes_cata_fecha` → `FETCH` | 5 / 5 / 5 |
+| 8.7 | productor | `IXSCAN lotes_cata_fecha` → `FETCH` (filtra `productor_id`) | 5 / 5 / 3 |
+
+Notas sobre los planes:
+- **El productor con rango de fechas:** el planificador puede elegir `lotes_cata_fecha`/`lotes_venta_fecha` o `lotes_productor_actividad`. Las dos son `IXSCAN`, y con más datos elegirá el más selectivo. La prueba acepta cualquiera de los dos.
+- **8.4 del administrador:** la consulta es **cubierta**. El conteo sale del índice sin leer ningún documento.
 
 ### 8.1 ¿Qué municipio saca mejor puntaje?
 
-Puntaje promedio por municipio, solo de lotes catados en el rango.
+Puntaje promedio por municipio, solo de los lotes catados en el rango (también los vendidos). Índice: `lotes_cata_fecha`.
 
 ```python
 [
-    {"$match": {"cata.fecha": {"$gte": desde, "$lt": hasta_exclusivo}}},
+    {"$match": {**alcance, "cata.fecha": {"$gte": desde, "$lt": hasta_exclusivo}}},
     {"$group": {
         "_id": "$origen.municipio",
         "lotes_catados": {"$sum": 1},
-        "puntaje_promedio": {"$avg": "$cata.puntaje"},
+        "suma_puntajes": {"$sum": "$cata.puntaje"},
     }},
-    {"$sort": {"puntaje_promedio": -1}},
     {"$project": {
         "_id": 0,
         "municipio": "$_id",
         "lotes_catados": 1,
-        "puntaje_promedio": {"$round": ["$puntaje_promedio", 2]},
+        "suma_puntajes": 1,
+        # Sin redondear: sirve para ordenar y para leerlo en Compass.
+        "puntaje_promedio": {"$divide": ["$suma_puntajes", "$lotes_catados"]},
     }},
+    {"$sort": {"puntaje_promedio": -1, "municipio": 1}},
 ]
 ```
 
-Resultado esperado: `{municipio: "Inzá", lotes_catados: 9, puntaje_promedio: 86.42}`, …
+- **Python:** `promedio = (suma cuantizada ÷ lotes)` a 2 decimales con 0,5 hacia arriba. Las filas se ordenan por el promedio mostrado (desempate por municipio).
+- **«Todos»:** Σ sumas ÷ Σ lotes.
+- **Resultado:** `{municipio: "Inzá", lotes_catados: 9, puntaje_promedio: 86.42}`, …
+- **Cambio respecto al diseño inicial:** antes el `$sort` iba antes del `$project` y el promedio se redondeaba con `$round`. Ahora se ordena por el promedio exacto, con desempate.
 
 ### 8.2 ¿Cuántos kilos se vendieron cada mes?
+
+Ventas completadas en el rango, por mes de Colombia. Índice: `lotes_venta_fecha`.
 
 ```python
 [
     {"$match": {
+        **alcance,
         "etapas.venta.estado": "completada",
         "etapas.venta.fecha_fin": {"$gte": desde, "$lt": hasta_exclusivo},
     }},
     {"$group": {
         "_id": {
-            "anio": {"$year":  {"date": "$etapas.venta.fecha_fin", "timezone": "America/Bogota"}},
-            "mes":  {"$month": {"date": "$etapas.venta.fecha_fin", "timezone": "America/Bogota"}},
+            "anio": {"$year": {"date": "$etapas.venta.fecha_fin", "timezone": "-05:00"}},
+            "mes": {"$month": {"date": "$etapas.venta.fecha_fin", "timezone": "-05:00"}},
         },
         "ventas": {"$sum": 1},
         "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"},
     }},
-    {"$sort": {"_id.anio": 1, "_id.mes": 1}},
-    {"$project": {
-        "_id": 0,
-        "anio": "$_id.anio",
-        "mes": "$_id.mes",
-        "ventas": 1,
-        "kg_vendidos": {"$round": ["$kg_vendidos", 0]},
-    }},
+    {"$project": {"_id": 0, "anio": "$_id.anio", "mes": "$_id.mes", "ventas": 1, "kg_vendidos": 1}},
+    {"$sort": {"anio": 1, "mes": 1}},
 ]
 ```
 
-El nombre del mes («Junio», «Noviembre (al 19)») lo pone el frontend.
+- **Python:**
+  - Rellena con 0 los meses del rango sin ventas, para que la tabla no salte meses.
+  - Redondea los kilos a entero.
+  - Marca `hasta_dia` en el último mes si el rango lo corta, y `desde_dia` en el primero si no empieza el día 1.
+- **Frontend:** pone el nombre del mes, «Noviembre (al 19)» o «Junio (desde el 15)».
 
 ### 8.3 ¿Qué proceso se paga mejor?
 
-Precio promedio por kg, ponderado por kilos: se suman los ingresos y se dividen entre los kg vendidos. Un promedio simple de precios haría pesar igual una venta de 10 kg y una de 500 kg.
+Precio promedio por kg, **ponderado por kilos**: se suman los ingresos y se dividen entre los kg vendidos. Un promedio simple de precios haría pesar igual una venta de 10 kg y una de 500 kg. Índice: `lotes_venta_fecha`.
 
 ```python
 [
-    {"$match": {
+    {"$match": {  # el mismo de 8.2
+        **alcance,
         "etapas.venta.estado": "completada",
         "etapas.venta.fecha_fin": {"$gte": desde, "$lt": hasta_exclusivo},
     }},
     {"$group": {
         "_id": "$proceso",
+        "ventas": {"$sum": 1},
         "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"},
         "ingresos": {"$sum": "$etapas.venta.total"},
     }},
-    {"$project": {
-        "_id": 0,
-        "proceso": "$_id",
-        "kg_vendidos": {"$round": ["$kg_vendidos", 0]},
-        "precio_promedio": {"$round": [{"$divide": ["$ingresos", "$kg_vendidos"]}, 0]},
-    }},
-    {"$sort": {"kg_vendidos": -1}},
+    {"$project": {"_id": 0, "proceso": "$_id", "ventas": 1, "kg_vendidos": 1, "ingresos": 1}},
+    {"$sort": {"kg_vendidos": -1, "proceso": 1}},
 ]
 ```
 
-La fila «Todos» se calcula en Python: la suma de ingresos dividida entre la suma de kg.
+- **Python:** `precio_promedio = ingresos ÷ kg` (los kg ya cuantizados), en pesos enteros con 0,5 hacia arriba. Ejemplo: (30.000 + 30.001) ÷ 2 kg = 30.000,5 → 30.001, donde `$round` daría 30.000.
+- **«Todos»:** Σ ingresos ÷ Σ kg.
+- **`ingresos`:** es la suma de los `total` ya redondeados de cada venta, y también va en la respuesta.
 
 ### 8.4 ¿Cuántos lotes hay en cada estado?
 
-Es la foto del día, sin rango de fechas.
+Es la foto del día, sin rango de fechas. Índice: `lotes_estado_actividad` para el administrador (consulta cubierta) y `lotes_productor_actividad` para el productor.
 
 ```python
 [
+    {"$match": {**alcance, "estado": {"$in": ["en_proceso", "listo_para_cata", "catado", "en_venta", "vendido"]}}},
     {"$group": {"_id": "$estado", "lotes": {"$sum": 1}}},
     {"$project": {"_id": 0, "estado": "$_id", "lotes": 1}},
 ]
 ```
 
-Python ordena las filas en el orden del proceso (en proceso → listo para cata → catado → en venta → vendido), pone 0 en los estados sin lotes y calcula el porcentaje de cada uno.
+- **El `$in`:** lleva los cinco estados de `ESTADOS_LOTE`. No descarta ningún lote, porque el validador solo admite esos cinco. Sin él, el administrador haría `COLLSCAN`; con él, el conteo sale del índice sin leer documentos.
+- **Python:**
+  - Ordena las filas en el orden del proceso (en proceso → listo para cata → catado → en venta → vendido) y pone 0 en los estados sin lotes.
+  - Calcula el porcentaje de cada uno: entero, con 0,5 hacia arriba. Por el redondeo, la suma puede no dar exactamente 100; el Total muestra «100 %».
+  - `fecha_corte` es hoy en Colombia («Estado al 19 nov 2026»).
 
 ### 8.5 Cifras del panel del administrador
 
 Un solo `aggregate` sobre `lotes` con `$facet` calcula todas las cifras de la captura 33. `inicio_mes` e `inicio_mes_siguiente` son los límites del mes actual.
+
+> **Pendiente (paso 7b).** Decidido:
+> - Se mantiene un solo `$facet`. Los sub-pipelines de un `$facet` no pueden usar índices, así que para el administrador hace `COLLSCAN`. Se justifica porque el panel necesita de todos modos todos los lotes, son cientos y es una sola ida a Atlas en vez de cinco.
+> - El productor le antepone `{"$match": {"productor_id": ...}}`, que sí usa `lotes_productor_actividad`.
+>
+> Ajustes para el 7b:
+> - `esperan_cata` debe filtrar también `cata: {$exists: false}` y desempatar por `codigo`, como `servicios/catas.py`.
+> - `recientes` debe proyectar con `PROYECCION_LOTE_LISTA` y formar las filas con `_para_lista`.
+> - Los promedios se redondean en Python, como en la sección 8.
 
 ```python
 [
@@ -1188,16 +1253,16 @@ db.lotes.aggregate([
 ])
 ```
 
-### 8.7 (Opcional) Notas de sabor más frecuentes por proceso
+### 8.7 Notas de sabor más frecuentes por proceso (sin pantalla)
 
-No tiene pantalla en el diseño. Queda como consulta de ejemplo en Compass y muestra el uso de `$unwind` sobre un arreglo embebido.
+No tiene pantalla en el diseño. Queda como consulta de ejemplo (`notas_por_proceso.js`) y como función del servicio (`notas_por_proceso`), probada con datos conocidos. Muestra el uso de `$unwind` sobre un arreglo embebido. Índice: `lotes_cata_fecha`.
 
 ```python
 [
-    {"$match": {"cata": {"$exists": True}}},
+    {"$match": {**alcance, "cata.fecha": {"$gte": desde, "$lt": hasta_exclusivo}}},
     {"$unwind": "$cata.notas"},
     {"$group": {"_id": {"proceso": "$proceso", "nota": "$cata.notas"}, "veces": {"$sum": 1}}},
-    {"$sort": {"_id.proceso": 1, "veces": -1}},
+    {"$sort": {"_id.proceso": 1, "veces": -1, "_id.nota": 1}},
     {"$project": {"_id": 0, "proceso": "$_id.proceso", "nota": "$_id.nota", "veces": 1}},
 ]
 ```

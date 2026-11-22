@@ -29,4 +29,7 @@ INDICES = [
     ("lotes", "lotes_municipio", [("origen.municipio", 1)], {}),
     ("lotes", "lotes_proceso", [("proceso", 1)], {}),
     ("lotes", "lotes_catador", [("cata.catador_id", 1)], {}),
+    # Reportes por rango de fechas (modelo de datos, sección 8).
+    ("lotes", "lotes_cata_fecha", [("cata.fecha", 1)], {}),
+    ("lotes", "lotes_venta_fecha", [("etapas.venta.fecha_fin", 1)], {}),
 ]

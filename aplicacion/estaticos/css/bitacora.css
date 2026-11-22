@@ -575,6 +575,23 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
   }
 }
 
+/* ---------- Reportes (capturas 34 y 35) ---------- */
+/* paginas/reportes.js pinta cada reporte dos veces: tabla en escritorio y lista
+   en un área angosta. Aquí se decide cuál se ve, según el ancho del área principal. */
+.reporte__lista { display: none; }
+.reporte-lista li > .pila { min-width: 0; }
+.reporte .vacio { padding: var(--sp-6); }
+@container principal (max-width: 640px) {
+  .reporte__tabla { display: none; }
+  .reporte__lista { display: block; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 760px) {
+    .reporte__tabla { display: none; }
+    .reporte__lista { display: block; }
+  }
+}
+
 /* ---------- Registrar cata (capturas 30 y 32) ---------- */
 /* El sello «Cata a ciegas» va a la derecha en escritorio y arriba en el celular. */
 .cata-form__sello { order: 2; }
