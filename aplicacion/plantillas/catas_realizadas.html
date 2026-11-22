@@ -1,0 +1,49 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Catas realizadas por el catador en sesión, a ciegas: código, proceso,
+  variedad y el resultado de su cata. Nunca el productor ni la finca.
+  Los datos los trae paginas/catas_realizadas.js.
+#}
+
+{% block titulo %}Catas realizadas{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/catas_realizadas.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-realizadas">
+  <div class="pila pila--1">
+    <h1 class="titulo">Catas realizadas</h1>
+    <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+  </div>
+
+  {{ alerta("alerta-ok", "alerta--ok") }}
+  {{ alerta("alerta-lista") }}
+
+  <div class="tabla-caja" id="caja-tabla" hidden>
+    <table class="tabla tabla--tarjetas" id="tabla-realizadas">
+      <caption class="oculto">Catas que registraste</caption>
+      <thead>
+        <tr>
+          <th scope="col">Código</th>
+          <th scope="col">Proceso</th>
+          <th scope="col" class="num">Puntaje</th>
+          <th scope="col">Clasificación</th>
+          <th scope="col">Notas</th>
+          <th scope="col" class="num">Fecha</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="vacio" id="estado-vacio" hidden>
+    {{ icono("casilla", "vacio__icono") }}
+    <p class="texto-lg fuerte">Todavía no has registrado catas</p>
+    <p class="sec">Las catas que guardes aparecerán aquí con su puntaje.</p>
+    <a class="btn btn--principal" href="{{ url_for('paginas.catas_pendientes') }}">{{ icono("reloj", "icono icono--sm") }}<span>Ver catas pendientes</span></a>
+  </div>
+</div>
+{% endblock %}

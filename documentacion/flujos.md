@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los siete primeros casos ya están construidos y probados (pasos 4a a 4d). Los dos últimos están **por construir**: se describen con lo que ya está decidido en `modelo_de_datos.md`.
+Los ocho primeros casos ya están construidos y probados (pasos 4a a 5). El último está **por construir**: se describe con lo que ya está decidido en `modelo_de_datos.md`.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Los siete primeros casos ya están construidos y probados (pasos 4a a 4d). Los d
 | 5 | [Gestionar fincas](#5-gestionar-fincas) | Productor (administrador, solo consulta) | Construido |
 | 6 | [Gestionar lotes](#6-gestionar-lotes) | Productor (administrador, solo consulta) | Construido (paso 4c) |
 | 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado) | Productor dueño del lote | Construido (paso 4d) |
-| 8 | [Registrar la cata](#8-registrar-la-cata-por-construir) | Catador | Por construir |
+| 8 | [Registrar la cata](#8-registrar-la-cata) | Catador (administrador y productor, solo consulta) | Construido (paso 5) |
 | 9 | [Registrar la venta](#9-registrar-la-venta-por-construir) | Productor dueño del lote | Por construir |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
@@ -429,19 +429,46 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E8. Lectura desactualizada o peticiones simultáneas.** Si el lote cambió entre la lectura previa y la escritura (otra pestaña, dos clics), el filtro ya no coincide y no se escribe nada. Una segunda lectura solo elige la respuesta: 404 o 409 con el motivo. Con cinco «Completar» simultáneos, exactamente uno gana. El asistente muestra el aviso y vuelve a cargar los lotes.
 - **E9. Rol no autorizado.** El administrador y el catador reciben 403, tanto en la API como en la página `/etapas/registrar`. Sin sesión, la API responde 401 y la página lleva al inicio de sesión.
 
-## 8. Registrar la cata *(por construir)*
+## 8. Registrar la cata
 
-- **Actor:** catador.
+- **Actor:** el catador. El administrador consulta las catas en «Catas» y el productor ve la de sus lotes en el detalle; ninguno de los dos registra catas.
+- **Dónde está:** páginas `/catas/pendientes`, `/catas/pendientes/<id>` (formulario), `/catas/realizadas`, `/buscar` (catador) y `/catas` (administrador). API `/api/catas/...` (`aplicacion/servicios/catas.py`).
+- **Idea clave, la cata a ciegas:** todo lo que recibe el catador (listas, formulario, búsqueda, respuesta al guardar y errores) sale de `PROYECCION_CATA_CIEGA`, una proyección de inclusión, y se arma otra vez en Python con solo las claves permitidas. Nunca recibe el productor, la finca, la vereda, el municipio ni la altura, ni antes ni después de catar (`modelo_de_datos.md`, sección 9.3).
+- **Sin asignación:** todos los catadores ven todos los lotes listos para cata. El primero que guarda gana.
 
 **Flujo normal**
-1. El catador ve solo los lotes `listo_para_cata`, **a ciegas**: sin productor ni finca (`PROYECCION_CATA_CIEGA`, también en la búsqueda `/buscar`).
-2. Registra el puntaje SCA (de 0 a 100, con dos decimales), las notas de sabor (panela, cítrico, caramelo, chocolate, frutos rojos, floral) y las observaciones.
-3. El sistema calcula la clasificación: menos de 80, «No especial»; de 80 a 84,99, «Muy bueno»; de 85 a 89,99, «Excelente»; de 90 a 100, «Excepcional».
-4. El lote pasa a `catado`.
+1. El catador entra a «Catas pendientes» (menú o barra inferior). Ve cuántos lotes esperan, desde cuándo espera el más antiguo y la lista, del que más tiempo lleva esperando al más nuevo. Cada tarjeta muestra el código, el proceso y la variedad («Honey rojo · Caturra») y «Listo desde 10 nov 2026».
+2. Elige un lote, o pulsa «Catar el siguiente lote» (el más antiguo).
+3. El formulario muestra el sello «Cata a ciegas»: código, proceso, variedad, humedad final y muestra (350 g). Al lado: «No ves el productor ni la finca: así la calificación no se ve influida».
+4. Escribe el puntaje SCA (de 0 a 100, con hasta dos decimales; acepta «84,50» o «84.50»). Mientras escribe, ve la clasificación y la escala resaltada. Es solo una guía.
+5. Marca las notas de sabor (panela, cítrico, caramelo, chocolate, frutos rojos, floral; ninguna, algunas o todas) y escribe observaciones (opcionales, hasta 1.000 caracteres).
+6. Pulsa «Guardar cata». El sistema valida con la lista blanca (`puntaje`, `notas`, `observaciones`), calcula la clasificación, pone el catador y la fecha, y escribe la cata con `$set` en un `update_one` cuyo filtro es `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. **En la misma escritura** el lote pasa a `catado` y cambia `actualizado_en`.
+7. Lleva a «Catas realizadas» con el aviso «Cata guardada».
 
-*Por qué a ciegas:* el puntaje no debe depender de quién es el productor ni de la fama de la finca.
+*Por qué a ciegas:* el puntaje no debe depender de quién es el productor ni de la fama de la finca. El código `CAU-AAAA-NNNN` sí se muestra: solo dice el año y el consecutivo, no el origen. El riesgo que queda (un catador que conozca el código impreso en un saco) está aceptado y documentado.
 
-**Flujos excepcionales:** E1, el lote ya tiene cata o no está listo (409). E2, el puntaje está fuera de rango o tiene más de dos decimales (400).
+*Por qué la clasificación la calcula el servidor:* así no se puede guardar «Excepcional» con 70 puntos. Los límites son < 80 «No especial», 80 a 84,99 «Muy bueno», 85 a 89,99 «Excelente» y 90 a 100 «Excepcional».
+
+*Por qué no hay lectura previa:* la validación no depende del lote, así que basta la escritura con la condición en el filtro. Nunca se lee para decidir y se escribe después.
+
+*Por qué la cata no se corrige:* es un registro de calidad hecho por alguien distinto al productor. Una cata registrada por error la corrige la cooperativa por Compass con `bitacora_admin`, dejando constancia (`modelo_de_datos.md`, sección 5.3).
+
+**Flujos alternativos**
+- **A1. Sin lotes por catar.** «Por catar: 0» y el aviso «No hay lotes por catar. Cuando un productor complete el secado de un lote, aparecerá aquí.», con el enlace a «Catas realizadas». La API responde 200 con la lista vacía.
+- **A2. Búsqueda sin resultados.** «Buscar» (barra inferior) busca **solo por código**, entre sus pendientes y sus catas realizadas, con `re.escape()` y hasta 40 caracteres. Sin resultados: «Ningún lote con ese código». Buscar el nombre de un productor o de una finca nunca encuentra nada. *Por qué:* buscar por productor revelaría de quién es cada lote. Por eso el catador tampoco tiene el buscador «Código o productor» de la barra lateral.
+- **A3. Sin catas realizadas.** «Todavía no has registrado catas», con el enlace a «Catas pendientes».
+- **A4. Catas realizadas.** Muestra solo las suyas (filtro `cata.catador_id` de la sesión, índice `lotes_catador`), de la más reciente a la más antigua: código, proceso, variedad, puntaje, clasificación, notas y fecha. Siguen a ciegas, aunque el lote ya esté en venta.
+- **A5. Lo que ven los demás.** El productor ve la cata en el detalle de su lote, con el nombre del catador y la fecha, y el lote ya no se puede eliminar. El administrador ve «Catas»: el aviso «N lotes esperan cata. El más antiguo, …, desde el …» y la tabla de catas con su origen y enlace al detalle. Esa lista se filtra por la existencia de la cata, no por el estado, para que los lotes en venta o vendidos sigan apareciendo.
+
+**Flujos excepcionales**
+- **E1. El lote ya tiene cata.** Responde **409** («Este lote ya fue catado.») y no escribe nada. El formulario vuelve a «Catas pendientes» con el aviso «Ese lote ya no está pendiente».
+- **E2. El lote no está listo o no existe.** Si existe pero no está `listo_para_cata` (por ejemplo, en proceso), el registro responde **409** («Este lote no está listo para cata.»); si no existe, **404**. Las lecturas del catador (la API del lote pendiente y la página del formulario) responden **404** igual para un lote inexistente, ya catado o no listo. *Por qué:* el catador solo ve lo que le toca catar. El 409 de la escritura no lleva ningún dato del lote, y los identificadores no se pueden adivinar.
+- **E3. Dos catas al mismo tiempo.** Dos o más catadores guardan el mismo lote a la vez: el filtro lleva la condición completa, así que exactamente una escritura coincide y las demás reciben 409. Con cinco catas simultáneas, exactamente una responde 200.
+- **E4. Datos inválidos.** Responden **400** con el error en el campo: puntaje fuera de 0 a 100, con más de dos decimales, como texto, booleano o ausente; notas repetidas, fuera del catálogo o más de seis; observaciones de más de 1.000 caracteres; campos que pone el backend (`clasificacion`, `catador_id`, `catador_nombre`, `fecha`, `estado`); claves con `$` o `.`. El validador `$jsonSchema` de `cata` repite la regla como segunda defensa.
+- **E5. Rol no autorizado.** El administrador y el productor reciben **403** al registrar una cata y en las páginas y la API del catador. El catador recibe 403 en «Catas» del administrador y en toda la API de lotes.
+- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró». Las páginas llevan al inicio de sesión.
+- **E7. CSRF ausente o inválido.** Responde 400 (ver «Convenciones») y no escribe nada.
+- **E8. Demasiadas escrituras.** Más de 30 por minuto desde la misma IP responden 429.
 
 ## 9. Registrar la venta *(por construir)*
 

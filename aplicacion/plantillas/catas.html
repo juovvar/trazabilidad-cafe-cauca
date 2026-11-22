@@ -1,0 +1,54 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Catas del administrador, solo lectura. Arriba, el aviso de los lotes que
+  esperan cata (como en la captura 33); abajo, las catas registradas con su
+  origen. El administrador no registra catas. Los datos los trae paginas/catas.js.
+#}
+
+{% block titulo %}Catas{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/catas.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-catas">
+  <div class="pila pila--1">
+    <h1 class="titulo">Catas</h1>
+    <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+  </div>
+
+  {{ alerta("alerta-lista") }}
+
+  <div class="alerta alerta--espera" id="aviso-esperan" role="status" hidden>
+    {{ icono("reloj") }}
+    <p><strong id="esperan-titulo"></strong> <span id="esperan-texto"></span></p>
+  </div>
+
+  <div class="tabla-caja" id="caja-tabla" hidden>
+    <table class="tabla tabla--tarjetas" id="tabla-catas">
+      <caption class="oculto">Catas registradas</caption>
+      <thead>
+        <tr>
+          <th scope="col">Código</th>
+          <th scope="col">Finca</th>
+          <th scope="col">Productor</th>
+          <th scope="col">Proceso</th>
+          <th scope="col" class="num">Puntaje</th>
+          <th scope="col">Clasificación</th>
+          <th scope="col">Catador</th>
+          <th scope="col" class="num">Fecha</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="vacio" id="estado-vacio" hidden>
+    {{ icono("catas", "vacio__icono") }}
+    <p class="texto-lg fuerte">Todavía no hay catas registradas</p>
+    <p class="sec">Los catadores registran la cata cuando un lote termina el secado.</p>
+  </div>
+</div>
+{% endblock %}

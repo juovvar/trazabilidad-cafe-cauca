@@ -57,6 +57,10 @@
   - Notas de sabor: panela, cítrico, caramelo, chocolate, frutos rojos, floral.
   - Observaciones.
   - La búsqueda del catador (`/buscar`) debe respetar la cata a ciegas: no muestra productor ni finca y usa `PROYECCION_CATA_CIEGA`.
+  - (`aplicacion/servicios/catas.py`, API `/api/catas`) Sin asignación: todos los catadores ven todos los lotes `listo_para_cata`. Toda respuesta del catador usa `PROYECCION_CATA_CIEGA` (de inclusión) y se arma otra vez con `_para_catador`. Ve el código del lote, pero nunca el origen; busca solo por código.
+  - Registrar: `update_one` con filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}` que pone `cata` y `estado: "catado"` en la misma escritura. Si no coincide: 404 si no existe; 409 si ya tiene cata o no está listo. Las lecturas del catador dan 404 a todo lo que no esté pendiente.
+  - La clasificación, `catador_id`, `catador_nombre` y `fecha` los pone el backend. La cata no se corrige en la app (Compass con `bitacora_admin`, `modelo_de_datos.md`, sección 5.3).
+  - El administrador ve «Catas» en solo lectura (filtro `cata` existente, no por estado). El productor ve la cata en el detalle. Ninguno de los dos registra catas (403).
 - **Productores y usuarios:**
   - Desactivar o activar un productor también desactiva o activa su usuario, y viceversa. Desactivar cierra sus sesiones (`version_sesion` +1).
   - La cédula del productor solo se corrige desde «Editar» si no tiene fincas ni lotes (`cedula_editable` en la lista). Con fincas o lotes, la API responde 409 y se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.4).
@@ -133,8 +137,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 4b: fincas (API, pantallas «Mis fincas», registrar y editar, vista de solo lectura del administrador y pruebas). `Campo` admite listas (`list`) y `decimales`. El índice de fincas usa `collation es`, y `preparar_base` recrea un índice cuando cambian sus opciones.
   - Paso 4c: lotes (API, «Mis lotes» y la lista del administrador con filtros, asistente «Registrar lote», detalle con la línea de trazabilidad, eliminar y pruebas). `Campo` admite fechas (`date`) y `mayor_que`; las fechas de Colombia están en `aplicacion/utilidades/fechas.py`, y el asistente de pasos en `js/asistente.js`. `/buscar` lleva a `/lotes` para admin y productor.
   - Paso 4d: etapas Beneficio y Secado (API, asistente «Registrar etapa» en `/etapas/registrar` con `?lote=`, botón en el detalle y `pruebas/test_etapas.py`). Las tarjetas de opción están en `js/opciones.js` y los íconos `honey-*` en el sprite.
+  - Paso 5: cata a ciegas («Catas pendientes», formulario en `/catas/pendientes/<id>`, «Catas realizadas», `/buscar` del catador, «Catas» del administrador y `pruebas/test_catas.py`). Las piezas comunes del catador están en `js/cata_ciega.js`.
 - **Pendiente, en este orden:**
-  1. Catas (con `/buscar` del catador), venta, reportes y el panel de cada rol, con sus pruebas.
+  1. Venta, reportes y el panel de cada rol, con sus pruebas.
   2. Pruebas finales de extremo a extremo.
   3. README.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

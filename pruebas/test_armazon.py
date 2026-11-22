@@ -58,12 +58,14 @@ def test_buscar_lleva_a_la_lista_de_lotes(cliente, bd_limpia, rol):
     assert respuesta.headers["Location"].endswith("/lotes")
 
 
-def test_buscar_del_catador_sigue_proximamente(cliente, bd_limpia):
-    # Su búsqueda llega con la cata a ciegas: nunca por productor ni con la finca.
+def test_buscar_del_catador_es_solo_por_codigo(cliente, bd_limpia):
+    # Su búsqueda es a ciegas: nunca por productor ni con la finca (pruebas/test_catas.py).
     _entrar(cliente, bd_limpia, "catador")
     respuesta = cliente.get("/buscar")
     assert respuesta.status_code == 200
-    assert "Próximamente" in respuesta.get_data(as_text=True)
+    pagina = respuesta.get_data(as_text=True)
+    assert "Código del lote" in pagina
+    assert "productor" not in pagina.lower()
 
 
 def test_todos_los_enlaces_del_menu_existen(cliente, bd_limpia):

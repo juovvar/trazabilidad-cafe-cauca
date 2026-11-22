@@ -555,6 +555,11 @@ Volver a guardar una etapa en curso **reemplaza el subdocumento completo**. Por 
 - «Primero completa la cosecha.» o «Primero completa el beneficio.»
 - «La etapa anterior cambió. Recarga e inténtalo otra vez.» (la fecha de fin de la etapa anterior cambió entre la lectura y la escritura)
 
+**Registrar la cata** (`aplicacion/servicios/catas.py`) no tiene lectura previa: la validación no depende del lote. El filtro es `{_id, estado: "listo_para_cata", cata: {$exists: false}}` y el `$set` lleva `cata`, `estado: "catado"` y `actualizado_en` (igual a `cata.fecha`). No hay asignación: cualquier catador puede catar cualquier lote listo, y si dos guardan a la vez, solo uno coincide con el filtro. Si no coincide, una segunda lectura `{_id}` elige la respuesta, sin datos del lote en el mensaje:
+- no existe: 404 «No se encontró el lote.»;
+- ya tiene cata: 409 «Este lote ya fue catado.»;
+- otro estado (por ejemplo, en proceso): 409 «Este lote no está listo para cata.».
+
 **Consecuencia para las pantallas:** «Registrar etapa» elige entre «Sigue en curso» y «Ya terminó» en el paso «Datos», porque la fecha de fin solo aparece al completar. «Confirmar» muestra solo el botón que corresponde: «Guardar en curso» o «Completar etapa». El detalle del lote envía `etapa_registrable` (`"beneficio"`, `"secado"` o `null`; distinto de `null` solo para el dueño con el lote `en_proceso`) para mostrar el botón «Registrar etapa».
 
 ### 5.2 Generación del código del lote
@@ -594,6 +599,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 
   Si `deleted_count == 0`, se busca `{_id, productor_id}` solo para elegir la respuesta: 404 si no existe o es ajeno, 409 («Este lote ya tiene cata o venta y no se puede eliminar.») si existe. El detalle envía `se_puede_eliminar`, que es falso para el administrador y para cualquiera que no sea el dueño.
 - **El administrador no elimina lotes** (403): su acceso a lotes es de solo lectura. Un caso excepcional (por ejemplo, un lote con cata registrado por error) lo corrige la cooperativa por Compass con el usuario `bitacora_admin`, como la cédula (sección 5.4), dejando constancia de qué se borró y por qué.
+- **La cata no se corrige ni se borra en la app.** Es un registro de calidad hecho por alguien distinto al productor. Si se registró por error, la cooperativa la corrige por Compass con `bitacora_admin` (por ejemplo, `$unset` de `cata` y `estado` de vuelta a `listo_para_cata`, solo si el lote no tiene venta), dejando constancia de qué cambió y por qué.
 - **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
 - **Fincas:** los diseños no tienen opción de borrarlas ni de desactivarlas, solo de editarlas, y la app no lo implementa. Una finca con lotes es parte de la historia de esos lotes.
 
@@ -1219,9 +1225,25 @@ PROYECCION_CATA_CIEGA = {
 ```
 
 - Es una proyección **de inclusión**: si mañana se agrega un campo al lote, no se filtra al catador por accidente.
-- Quedan fuera `origen` (finca, vereda, municipio, altura y productor), `productor_id`, `finca_id`, el resto de las etapas y la venta.
-- **Escritura:** el catador solo puede hacer un `update_one` con filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. El `$set` contiene únicamente `cata` (armada con la lista blanca: puntaje, notas y observaciones), `estado: "catado"` y `actualizado_en`. `catador_id`, `catador_nombre`, `fecha` y `clasificacion` los pone el backend.
-- **Diferencia con el diseño:** el texto de la captura 30 dice «No ves el productor ni la finca hasta guardar el puntaje». Aquí se sigue `CLAUDE.md`: el catador **nunca** ve el productor ni la finca, ni siquiera después de guardar. Ese texto se ajustará en la plantilla.
+- Quedan fuera `origen` (finca, vereda, municipio, altura y productor), `productor_id`, `finca_id`, `estado`, el resto de las etapas y la venta.
+- **Doble lista blanca:** además de la proyección, la respuesta se arma en Python (`_para_catador`) copiando solo `_id`, `codigo`, `proceso`, `tipo_honey`, `variedad`, `humedad_final`, `listo_desde` (el `fecha_fin` del secado) y `muestra_g` (`MUESTRA_CATA_G = 350`). En «Catas realizadas» se agrega `cata` con solo `puntaje`, `clasificacion`, `notas` y `fecha`: sin observaciones ni datos del catador.
+- **Rutas del catador** (todas con esta proyección):
+
+  | Ruta | Uso |
+  |---|---|
+  | `GET /api/catas/pendientes?q=` | Lotes `listo_para_cata` sin cata, del que más tiempo lleva esperando al más nuevo (`etapas.secado.fecha_fin`). Trae `total_general` y `mas_antiguo`. |
+  | `GET /api/catas/pendientes/<id>` | El lote del formulario. 404 si no existe, ya se cató o no está listo (mismo cuerpo). |
+  | `POST /api/catas/<id>` | Registra la cata (sección 5.1). |
+  | `GET /api/catas/realizadas?q=` | Sus catas: filtro `{"cata.catador_id": id de la sesión}` (índice `lotes_catador`), de la más reciente a la más antigua. |
+
+- **Búsqueda (`?q=`):** solo sobre `codigo`, escapada con `re.escape()` y de hasta 40 caracteres. Nunca sobre `origen.productor` ni `origen.finca`. Cualquier otro parámetro responde 400. El catador no tiene el buscador «Código o productor» de la barra lateral.
+- **Sin asignación:** todos los catadores ven todos los lotes listos para cata.
+- **El código del lote sí se muestra.** `CAU-AAAA-NNNN` solo revela el año y el consecutivo, no el origen. Riesgo aceptado: un catador que conozca el código impreso en un saco podría reconocer el lote. Un identificador ciego aparte exigiría un campo más y cambiar el diseño.
+- **Escritura:** el catador solo puede hacer un `update_one` con filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. El `$set` contiene únicamente `cata` (armada con la lista blanca: puntaje, notas y observaciones), `estado: "catado"` y `actualizado_en`. `catador_id`, `catador_nombre`, `fecha` y `clasificacion` los pone el backend; si llegan en el cuerpo, se responde 400.
+- **Errores:** son los mensajes genéricos («No se encontró el lote.», «Este lote ya fue catado.», «Este lote no está listo para cata.»), sin datos del lote.
+- **Prueba:** `pruebas/test_catas.py` recorre cada ruta y página del catador (también los 400, 404 y 409) y falla si aparece una clave de origen a cualquier profundidad o el nombre de la finca, la vereda, el municipio, el productor, la altura o sus identificadores.
+- **Diferencia con el diseño:** el texto de la captura 30 dice «No ves el productor ni la finca hasta guardar el puntaje». Aquí se sigue `CLAUDE.md`: el catador **nunca** ve el productor ni la finca, ni siquiera después de guardar. La plantilla dice «No ves el productor ni la finca: así la calificación no se ve influida».
+- **Administrador:** `GET /api/catas` (página «Catas», solo lectura) lista las catas con su origen, filtrando por `{cata: {$exists: true}}` y no por el estado, para que los lotes en venta o vendidos sigan apareciendo, ordenadas por `cata.fecha` descendente. Trae también `esperan_cata` (cuántos lotes esperan, el código del más antiguo y desde cuándo).
 
 ### 9.4 Entradas y filtros
 

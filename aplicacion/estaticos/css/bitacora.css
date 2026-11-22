@@ -574,3 +574,16 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
     .col-ancha { grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
   }
 }
+
+/* ---------- Registrar cata (capturas 30 y 32) ---------- */
+/* El sello «Cata a ciegas» va a la derecha en escritorio y arriba en el celular. */
+.cata-form__sello { order: 2; }
+.cata-form__nota { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
+@container principal (max-width: 880px) {
+  .cata-form__sello { order: 0; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 1250px) {
+    .cata-form__sello { order: 0; }
+  }
+}

@@ -1,0 +1,81 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{#
+  Registrar cata (capturas 30 y 32). Cata a ciegas: el sello muestra solo el
+  código, el proceso, la variedad, la humedad y la muestra. Nunca el productor
+  ni la finca, ni antes ni después de guardar. La clasificación que se ve al
+  escribir es una guía: la que se guarda la calcula el servidor.
+  Los datos y las notas de sabor los pone paginas/registrar_cata.js.
+#}
+
+{% block titulo %}Registrar cata{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/registrar_cata.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-cata" data-lote-id="{{ lote_id }}">
+  <div class="pila pila--2">
+    <nav class="migas" aria-label="Ruta">
+      <a href="{{ url_for('paginas.catas_pendientes') }}">Catas pendientes</a><span aria-hidden="true">/</span><span class="mono" aria-current="page">{{ codigo }}</span>
+    </nav>
+    <h1 class="titulo">Registrar cata</h1>
+  </div>
+
+  {{ alerta("alerta-form") }}
+
+  <div class="col-ancha">
+    <aside class="pila pila--4 cata-form__sello" aria-labelledby="codigo-cata">
+      <section class="sello sello--grande">
+        <p class="sello__rotulo">CATA A CIEGAS</p>
+        <p class="sello__codigo" id="codigo-cata">{{ codigo }}</p>
+        <dl class="datos">
+          <div><dt>Proceso</dt><dd id="dato-proceso">–</dd></div>
+          <div><dt>Variedad</dt><dd id="dato-variedad">–</dd></div>
+          <div><dt>Humedad</dt><dd class="mono" id="dato-humedad">–</dd></div>
+          <div><dt>Muestra</dt><dd class="mono" id="dato-muestra">–</dd></div>
+        </dl>
+      </section>
+      <p class="cata-form__nota">No ves el productor ni la finca: así la calificación no se ve influida.</p>
+    </aside>
+
+    <form class="pila pila--8" id="form-cata" novalidate>
+      <div class="puntaje">
+        <label class="campo__label" for="puntaje">Puntaje total SCA</label>
+        <div class="puntaje__fila">
+          <input class="puntaje__input" id="puntaje" name="puntaje" type="text" inputmode="decimal" maxlength="6" autocomplete="off" required aria-describedby="ayuda-puntaje error-puntaje">
+          <span class="puntaje__max" aria-hidden="true">/ 100</span>
+        </div>
+        <p class="campo__ayuda" id="ayuda-puntaje">De 0 a 100, con dos decimales. Ejemplo: 84,50</p>
+        {{ error_campo("puntaje") }}
+        <p class="clasif" id="clasif" aria-live="polite" hidden>{{ icono("chulo", "icono icono--sm") }}<span data-texto></span></p>
+        <ol class="escala" id="escala" aria-label="Escala de clasificación">
+          <li data-clasificacion="no_especial"><span>No especial</span><span class="mono">&lt; 80</span></li>
+          <li data-clasificacion="muy_bueno"><span>Muy bueno</span><span class="mono">80–84,99</span></li>
+          <li data-clasificacion="excelente"><span>Excelente</span><span class="mono">85–89,99</span></li>
+          <li data-clasificacion="excepcional"><span>Excepcional</span><span class="mono">90–100</span></li>
+        </ol>
+      </div>
+
+      <fieldset class="fieldset pila pila--2" id="notas" aria-describedby="ayuda-notas error-notas">
+        <legend class="campo__label">Notas de sabor</legend>
+        <div class="etiquetas" id="opciones-notas"></div>
+        <p class="campo__ayuda" id="ayuda-notas">Elige todas las que sientas.</p>
+        {{ error_campo("notas") }}
+      </fieldset>
+
+      <div class="campo">
+        <label class="campo__label" for="observaciones">Observaciones</label>
+        <textarea class="textarea" id="observaciones" name="observaciones" maxlength="1000" aria-describedby="error-observaciones"></textarea>
+        {{ error_campo("observaciones") }}
+      </div>
+
+      <div class="fila fila--entre">
+        <a class="btn btn--secundario" href="{{ url_for('paginas.catas_pendientes') }}">Cancelar</a>
+        <button class="btn btn--principal" id="boton-guardar" type="submit">{{ icono("chulo", "icono icono--sm") }}<span>Guardar cata</span></button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

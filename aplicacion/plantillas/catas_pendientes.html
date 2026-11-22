@@ -1,0 +1,45 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Catas pendientes del catador (captura 31). Todos los lotes listos para cata,
+  del que más tiempo lleva esperando al más nuevo, a ciegas: sin productor ni
+  finca. Los datos los trae paginas/catas_pendientes.js.
+#}
+
+{% block titulo %}Catas pendientes{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/catas_pendientes.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor" id="pagina-pendientes">
+  <h1 class="titulo">Catas pendientes</h1>
+
+  {{ alerta("alerta-ok", "alerta--ok") }}
+  {{ alerta("alerta-lista") }}
+
+  <section class="cifra cifra--sola" aria-label="Lotes por catar">
+    <span class="cifra__rotulo">POR CATAR</span>
+    <span class="cifra__n" id="cifra-pendientes" aria-live="polite">–</span>
+    <span class="cifra__nota" id="nota-antiguo"></span>
+  </section>
+
+  <section class="pila pila--6" aria-labelledby="titulo-lista">
+    <div class="titulo-fila">
+      <h2 id="titulo-lista">Pendientes</h2>
+      <p class="cuenta" id="cuenta">Cargando…</p>
+    </div>
+    <ul class="lista" id="lista-pendientes" hidden></ul>
+
+    <div class="vacio" id="estado-vacio" hidden>
+      {{ icono("casilla", "vacio__icono") }}
+      <p class="texto-lg fuerte">No hay lotes por catar</p>
+      <p class="sec">Cuando un productor complete el secado de un lote, aparecerá aquí.</p>
+      <a class="btn btn--secundario" href="{{ url_for('paginas.catas_realizadas') }}">{{ icono("casilla", "icono icono--sm") }}<span>Ver catas realizadas</span></a>
+    </div>
+
+    <a class="btn btn--principal btn--bloque" id="catar-siguiente" href="{{ url_for('paginas.catas_pendientes') }}" hidden><span>Catar el siguiente lote</span>{{ icono("flecha-der", "icono icono--sm") }}</a>
+  </section>
+</div>
+{% endblock %}

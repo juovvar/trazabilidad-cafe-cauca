@@ -189,3 +189,28 @@ export const ETIQUETAS_CLASIFICACION = {
   excelente: "Excelente · rango 85 a 89,99",
   excepcional: "Excepcional · rango 90 a 100",
 };
+
+// Nombre corto de la clasificación (tablas y tarjetas).
+export const NOMBRES_CLASIFICACION = {
+  no_especial: "No especial",
+  muy_bueno: "Muy bueno",
+  excelente: "Excelente",
+  excepcional: "Excepcional",
+};
+
+/**
+ * Clasificación de un puntaje SCA, solo como guía mientras se escribe:
+ * la que se guarda la calcula el servidor (servicios/catas.py, clasificar).
+ */
+export function clasificarPuntaje(puntaje) {
+  if (!Number.isFinite(puntaje)) return null;
+  if (puntaje < 80) return "no_especial";
+  if (puntaje < 85) return "muy_bueno";
+  if (puntaje < 90) return "excelente";
+  return "excepcional";
+}
+
+/** 86.25 → «86,25»; 85 → «85,00». */
+export function formatearPuntaje(puntaje) {
+  return formatearNumero(puntaje, 2, 2);
+}

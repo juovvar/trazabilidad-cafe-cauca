@@ -7,6 +7,7 @@ from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADO
 from aplicacion.extensiones import obtener_bd
 from aplicacion.navegacion import SECCIONES_PROXIMAS
 from aplicacion.seguridad.decoradores import requiere_rol, requiere_sesion, usuario_de_la_sesion
+from aplicacion.servicios import catas as servicio_catas
 from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios import lotes as servicio_lotes
 from aplicacion.servicios.usuarios import ETIQUETAS_ROL
@@ -133,11 +134,43 @@ def registrar_etapa():
 @bp.get("/buscar")
 @requiere_rol(ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 def buscar():
-    # La búsqueda del catador llega con la cata a ciegas (PROYECCION_CATA_CIEGA):
-    # nunca puede buscar por productor ni ver la finca.
+    # El catador busca solo por código y a ciegas (PROYECCION_CATA_CIEGA):
+    # nunca por productor ni por finca. Los demás usan la lista de lotes.
     if g.usuario["rol"] == ROL_CATADOR:
-        return render_template("proximamente.html", titulo="Buscar")
+        return render_template("buscar_catador.html", q=request.args.get("q", "")[: servicio_catas.LARGO_BUSQUEDA])
     return redirect(url_for("paginas.lotes"))
+
+
+# ---------- Catas ----------
+
+
+@bp.get("/catas")
+@requiere_rol(ROL_ADMINISTRADOR)
+def catas():
+    return render_template("catas.html")
+
+
+@bp.get("/catas/pendientes")
+@requiere_rol(ROL_CATADOR)
+def catas_pendientes():
+    return render_template("catas_pendientes.html")
+
+
+@bp.get("/catas/pendientes/<lote_id>")
+@requiere_rol(ROL_CATADOR)
+def registrar_cata(lote_id):
+    # Un id mal formado, un lote inexistente, ya catado o no listo dan la misma página 404.
+    # La consulta es la misma de la API, a ciegas: la página solo recibe el código.
+    lote = servicio_catas.buscar_pendiente(obtener_bd(), ObjectId(lote_id)) if ObjectId.is_valid(lote_id) else None
+    if lote is None:
+        raise ErrorApi(404)
+    return render_template("registrar_cata.html", lote_id=lote_id, codigo=lote["codigo"])
+
+
+@bp.get("/catas/realizadas")
+@requiere_rol(ROL_CATADOR)
+def catas_realizadas():
+    return render_template("catas_realizadas.html")
 
 
 # ---------- Secciones que todavía no existen ----------

@@ -3,7 +3,8 @@
 - Productor: lista, consulta, registra y elimina solo sus lotes, y registra
   sus etapas Beneficio y Secado.
 - Administrador: solo consulta (todos, con filtros).
-- Catador: sin acceso (403). Su búsqueda llegará con la cata a ciegas.
+- Catador: sin acceso (403). Ve los lotes a ciegas en la API de catas
+  (rutas/catas.py), que nunca envía el productor ni la finca.
 """
 
 from flask import Blueprint, current_app, g, jsonify, request

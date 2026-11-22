@@ -1,0 +1,67 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  «Buscar» del catador (barra inferior). Busca solo por código, a ciegas:
+  nunca por productor ni por finca. Muestra lo que encuentra entre sus lotes
+  pendientes y sus catas realizadas. Los datos los trae paginas/buscar_catador.js.
+#}
+
+{% block titulo %}Buscar{% endblock %}
+
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/buscar_catador.js') }}"></script>
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--ancho" id="pagina-buscar">
+  <h1 class="titulo">Buscar lote</h1>
+
+  <form class="pila pila--2" id="form-buscar" role="search">
+    <label class="campo__label" for="buscar-q">Código del lote</label>
+    <div class="buscador">
+      {{ icono("lupa") }}
+      <input id="buscar-q" name="q" type="search" maxlength="40" autocomplete="off" placeholder="Ejemplo: CAU-2026-0161" value="{{ q }}">
+    </div>
+    <p class="campo__ayuda">Solo se busca por código: la cata es a ciegas.</p>
+  </form>
+
+  {{ alerta("alerta-lista") }}
+
+  <section class="pila pila--4" id="seccion-pendientes" aria-labelledby="titulo-pendientes" hidden>
+    <div class="titulo-fila">
+      <h2 id="titulo-pendientes">Pendientes</h2>
+      <p class="cuenta" id="cuenta-pendientes"></p>
+    </div>
+    <ul class="lista" id="lista-pendientes"></ul>
+  </section>
+
+  <section class="pila pila--4" id="seccion-realizadas" aria-labelledby="titulo-realizadas" hidden>
+    <div class="titulo-fila">
+      <h2 id="titulo-realizadas">Realizadas</h2>
+      <p class="cuenta" id="cuenta-realizadas"></p>
+    </div>
+    <div class="tabla-caja">
+      <table class="tabla tabla--tarjetas" id="tabla-realizadas">
+        <caption class="oculto">Catas que registraste</caption>
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Proceso</th>
+            <th scope="col" class="num">Puntaje</th>
+            <th scope="col">Clasificación</th>
+            <th scope="col">Notas</th>
+            <th scope="col" class="num">Fecha</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="vacio" id="estado-vacio" hidden>
+    {{ icono("lupa", "vacio__icono") }}
+    <p class="texto-lg fuerte" id="vacio-titulo"></p>
+    <p class="sec" id="vacio-texto"></p>
+  </div>
+</div>
+{% endblock %}

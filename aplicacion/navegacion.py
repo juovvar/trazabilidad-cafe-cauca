@@ -28,9 +28,6 @@ class Seccion:
 
 # endpoint (dentro del blueprint «paginas») → sección provisional
 SECCIONES_PROXIMAS = {
-    "catas": Seccion("/catas", "Catas", (ROL_ADMINISTRADOR,)),
-    "catas_pendientes": Seccion("/catas/pendientes", "Catas pendientes", (ROL_CATADOR,)),
-    "catas_realizadas": Seccion("/catas/realizadas", "Catas realizadas", (ROL_CATADOR,)),
     "reportes": Seccion("/reportes", "Reportes", ADMIN_Y_PRODUCTOR),
     "perfil": Seccion("/perfil", "Perfil", TODOS),
 }
@@ -106,6 +103,7 @@ SECCION_DE_ENDPOINT = {
     "paginas.registrar_finca": "paginas.fincas",
     "paginas.editar_finca": "paginas.fincas",
     "paginas.detalle_lote": "paginas.lotes",
+    "paginas.registrar_cata": "paginas.catas_pendientes",
 }
 
 # Roles con el buscador «Buscar lote · Código o productor» en la barra lateral.
