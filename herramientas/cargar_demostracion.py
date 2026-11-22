@@ -1,0 +1,320 @@
+"""Carga los datos de demostración de Bitácora Cafetera (paso 8).
+
+Uso, desde la raíz del proyecto (después de crear_colecciones):
+
+    python -m herramientas.cargar_demostracion                        # base *_dev
+    python -m herramientas.cargar_demostracion --reiniciar            # borra la demo y la vuelve a cargar
+    python -m herramientas.cargar_demostracion --permitir-otra-base   # por ejemplo, Atlas
+
+Carga 5 productores con su usuario, 7 fincas, 2 catadores y 30 lotes en los
+cinco estados (base_de_datos/semillas/generar_datos.py). Pide una contraseña
+para los 7 usuarios de demostración, sin mostrarla, y no la guarda ni la
+imprime. Lee MONGODB_URI y NOMBRE_BD del archivo .env y nunca imprime la URI.
+
+Protecciones:
+- Solo corre contra una base cuyo nombre termina en `_dev`. Para otra base
+  exige --permitir-otra-base y escribir el nombre de la base para confirmar.
+- Si ya hay datos de demostración, se detiene sin escribir nada. Con
+  --reiniciar (y la misma confirmación) borra solo esos datos y los vuelve a
+  cargar. Nunca borra índices, validadores ni contadores, ni toca usuarios que
+  no sean de demostración.
+- Todo pasa por los validadores $jsonSchema: nada se inserta saltándolos.
+"""
+
+import argparse
+import os
+import re
+import sys
+from collections import Counter
+from datetime import timedelta
+from getpass import getpass
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pymongo import MongoClient
+from pymongo.errors import PyMongoError, WriteError
+
+from aplicacion.catalogos import ESTADOS_LOTE, ROL_CATADOR, ROL_PRODUCTOR
+from aplicacion.esquemas import VALIDADORES, _misma_validacion
+from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, error_contrasena_nueva
+from aplicacion.seguridad.validacion import ErrorValidacion
+from aplicacion.servicios import fincas as servicio_fincas
+from aplicacion.servicios import productores as servicio_productores
+from aplicacion.servicios.lotes import _asignar_codigo
+from aplicacion.servicios.usuarios import crear_usuario
+from aplicacion.utilidades import fechas
+from aplicacion.utilidades.errores import ErrorApi
+from base_de_datos.semillas import generar_datos as datos
+
+RAIZ = Path(__file__).resolve().parent.parent
+SUFIJO_DESARROLLO = "_dev"
+FILTRO_USUARIOS_DEMO = {"correo": {"$regex": f"@{re.escape(datos.DOMINIO_CORREO)}$"}}
+
+
+# ---------- Protecciones ----------
+
+
+def verificar_destino(nombre_bd, permitir_otra, reiniciar, leer=None):
+    """¿Se puede escribir en esta base? Pide confirmación escrita cuando hace falta.
+
+    Se llama antes de pedir la contraseña y de conectarse.
+    """
+    es_desarrollo = nombre_bd.endswith(SUFIJO_DESARROLLO)
+    if not es_desarrollo and not permitir_otra:
+        print(f"Por seguridad, solo se cargan datos en una base que termine en {SUFIJO_DESARROLLO}.")
+        print("Para cargarlos en otra base, usa --permitir-otra-base.")
+        return False
+    if es_desarrollo and not reiniciar:
+        return True
+
+    if not es_desarrollo:
+        print(f"Vas a cargar datos de demostración en {nombre_bd}, que no es una base de desarrollo.")
+    if reiniciar:
+        print("Se borrarán los datos de demostración que ya existan (solo esos) y se volverán a cargar.")
+    try:
+        respuesta = (leer or input)(f"Escribe el nombre de la base para confirmar ({nombre_bd}): ")
+    except (KeyboardInterrupt, EOFError):
+        respuesta = ""
+    if respuesta.strip() != nombre_bd:
+        print("El nombre no coincide. No se cambió nada.")
+        return False
+    return True
+
+
+def pedir_contrasena():
+    print(f"\nContraseña para los 7 usuarios de demostración (mínimo {LONGITUD_MINIMA} caracteres).")
+    print("No se guarda ni se muestra: anótala para entrar en la demo.")
+    while True:
+        contrasena = getpass("Contraseña: ")
+        error = error_contrasena_nueva(contrasena)
+        if error:
+            print(f"  {error}")
+            continue
+        if getpass("Repite la contraseña: ") != contrasena:
+            print("  Las contraseñas no coinciden.")
+            continue
+        return contrasena
+
+
+def colecciones_sin_validador(bd):
+    """Colecciones que faltan o cuyo validador no es el de la aplicación."""
+    existentes = {c["name"]: c.get("options", {}) for c in bd.list_collections()}
+    return [
+        nombre for nombre, validador in VALIDADORES.items()
+        if nombre not in existentes or not _misma_validacion(existentes[nombre], validador)
+    ]
+
+
+# ---------- Datos de demostración ya existentes ----------
+
+
+def buscar_datos_demo(bd):
+    """Qué hay de la demo en la base, sin agregar campos a los documentos.
+
+    - Usuarios: correo @bitacora.example.
+    - Productores: los vinculados a esos usuarios y con una cédula de la demo.
+    - Fincas y lotes: los de esos productores.
+    `cedulas_ocupadas` cuenta cualquier productor con una cédula de la demo,
+    tenga o no usuario de demostración.
+    """
+    usuarios = list(bd.usuarios.find(FILTRO_USUARIOS_DEMO, {"productor_id": 1}))
+    vinculados = [usuario["productor_id"] for usuario in usuarios if "productor_id" in usuario]
+    productores = [
+        productor["_id"]
+        for productor in bd.productores.find(
+            {"_id": {"$in": vinculados}, "documento": {"$in": list(datos.CEDULAS_DEMO)}}, {"_id": 1}
+        )
+    ]
+    return {
+        "usuarios": [usuario["_id"] for usuario in usuarios],
+        "productores": productores,
+        "cedulas_ocupadas": bd.productores.count_documents({"documento": {"$in": list(datos.CEDULAS_DEMO)}}),
+    }
+
+
+def hay_datos_demo(encontrados):
+    return bool(encontrados["usuarios"] or encontrados["cedulas_ocupadas"])
+
+
+def borrar_datos_demo(bd, encontrados):
+    """Borra solo la demo: lotes y fincas de sus productores, sus usuarios y sus productores."""
+    productores = encontrados["productores"]
+    return {
+        "lotes": bd.lotes.delete_many({"productor_id": {"$in": productores}}).deleted_count,
+        "fincas": bd.fincas.delete_many({"productor_id": {"$in": productores}}).deleted_count,
+        "usuarios": bd.usuarios.delete_many(
+            {"_id": {"$in": encontrados["usuarios"]}, **FILTRO_USUARIOS_DEMO}
+        ).deleted_count,
+        "productores": bd.productores.delete_many(
+            {"_id": {"$in": productores}, "documento": {"$in": list(datos.CEDULAS_DEMO)}}
+        ).deleted_count,
+    }
+
+
+# ---------- Carga ----------
+
+
+def cargar(bd, contrasena, referencia=None):
+    """Crea los datos de demostración y devuelve los lotes por estado.
+
+    `referencia` es el día de Colombia desde el que se cuentan las fechas
+    (por defecto, hoy). Productores, usuarios y fincas se crean con los
+    servicios de la aplicación, con su misma validación; los lotes se arman
+    en generar_datos y pasan por el validador al insertarlos.
+    """
+    referencia = referencia or fechas.hoy_colombia()
+    if referencia > fechas.hoy_colombia():
+        raise ValueError("La referencia no puede ser futura.")
+    alta = fechas.a_fecha_utc(referencia - timedelta(days=datos.DIAS_ALTA)) + timedelta(hours=14)
+
+    productores = {}
+    for indice, productor in enumerate(datos.PRODUCTORES):
+        creado = servicio_productores.crear(bd, {
+            clave: productor[clave] for clave in ("nombre", "documento", "municipio", "telefono")
+        })
+        usuario_id = crear_usuario(
+            bd, nombre=productor["nombre"], correo=productor["correo"], contrasena=contrasena,
+            rol=ROL_PRODUCTOR, productor_id=creado["_id"], debe_cambiar=False,
+        )
+        momento = alta + timedelta(minutes=10 * indice)
+        bd.productores.update_one({"_id": creado["_id"]}, {"$set": {"creado_en": momento}})
+        bd.usuarios.update_one({"_id": usuario_id}, {"$set": {"creado_en": momento + timedelta(minutes=5)}})
+        productores[productor["clave"]] = creado["_id"]
+
+    catadores = []
+    for indice, catador in enumerate(datos.CATADORES):
+        usuario_id = crear_usuario(
+            bd, nombre=catador["nombre"], correo=catador["correo"], contrasena=contrasena,
+            rol=ROL_CATADOR, debe_cambiar=False,
+        )
+        bd.usuarios.update_one(
+            {"_id": usuario_id}, {"$set": {"creado_en": alta + timedelta(hours=1, minutes=10 * indice)}}
+        )
+        # El nombre se lee de la base, como lo haría la sesión del catador.
+        catadores.append(bd.usuarios.find_one({"_id": usuario_id}, {"nombre": 1}))
+
+    fincas = {}
+    for indice, finca in enumerate(datos.FINCAS):
+        usuario = {"rol": ROL_PRODUCTOR, "productor_id": productores[finca["productor"]]}
+        creada = servicio_fincas.crear(bd, usuario, {
+            clave: finca[clave]
+            for clave in ("nombre", "vereda", "municipio", "altura_msnm", "hectareas_cafe", "variedades")
+        })
+        bd.fincas.update_one(
+            {"_id": creada["_id"]}, {"$set": {"creado_en": alta + timedelta(days=1, minutes=10 * indice)}}
+        )
+        fincas[finca["clave"]] = creada["_id"]
+
+    lotes = []
+    turno = 0
+    for indice, especificacion in enumerate(datos.LOTES):
+        finca = bd.fincas.find_one({"_id": fincas[especificacion["finca"]]})
+        productor = bd.productores.find_one({"_id": finca["productor_id"]}, {"nombre": 1})
+        catador = catadores[turno % len(catadores)]
+        if especificacion["puntaje"] is not None:
+            turno += 1
+        lote = datos.armar_lote(indice, referencia, datos.origen_de(finca, productor), catador)
+        lotes.append({"productor_id": finca["productor_id"], "finca_id": finca["_id"], **lote})
+
+    # Los códigos siguen el orden de registro, con el contador real del año.
+    lotes.sort(key=lambda lote: lote["creado_en"])
+    for lote in lotes:
+        anio = fechas.a_dia_colombia(lote["creado_en"]).year
+        bd.lotes.insert_one({"codigo": _asignar_codigo(bd, anio), **lote})
+
+    return Counter(lote["estado"] for lote in lotes)
+
+
+# ---------- Comando ----------
+
+
+def imprimir_resumen(por_estado):
+    print("\nLotes cargados:")
+    for estado in ESTADOS_LOTE:
+        print(f"  {estado:<16} {por_estado.get(estado, 0)}")
+    print(f"  {'total':<16} {sum(por_estado.values())}")
+    print("\nUsuarios (todos con la contraseña que escribiste):")
+    for productor in datos.PRODUCTORES:
+        print(f"  productor  {productor['correo']}")
+    for catador in datos.CATADORES:
+        print(f"  catador    {catador['correo']}")
+    print("\nEl administrador es el de crear_administrador.")
+
+
+def main(argumentos=None):
+    sys.stdout.reconfigure(encoding="utf-8")
+    analizador = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    analizador.add_argument(
+        "--permitir-otra-base", action="store_true",
+        help=f"Permite una base que no termine en {SUFIJO_DESARROLLO} (pide escribir su nombre).",
+    )
+    analizador.add_argument(
+        "--reiniciar", action="store_true",
+        help="Borra solo los datos de demostración y los vuelve a cargar (pide escribir el nombre de la base).",
+    )
+    opciones = analizador.parse_args(argumentos)
+
+    load_dotenv(RAIZ / ".env")
+    uri = os.environ.get("MONGODB_URI")
+    nombre_bd = os.environ.get("NOMBRE_BD")
+    if not uri or not nombre_bd:
+        print("Faltan MONGODB_URI o NOMBRE_BD en las variables de entorno o en .env (ver .env.ejemplo).")
+        return 1
+    # Solo el nombre de la base, nunca la URI: sirve para confirmar el destino.
+    print(f"Base de datos: {nombre_bd}")
+    if not verificar_destino(nombre_bd, opciones.permitir_otra_base, opciones.reiniciar):
+        return 1
+
+    try:
+        contrasena = pedir_contrasena()
+    except (KeyboardInterrupt, EOFError):
+        print("\nCancelado. No se cambió nada.")
+        return 1
+
+    cliente = MongoClient(uri, serverSelectionTimeoutMS=5000)
+    try:
+        cliente.admin.command("ping")
+        bd = cliente[nombre_bd]
+        faltan = colecciones_sin_validador(bd)
+        if faltan:
+            print(f"Faltan colecciones o validadores al día ({', '.join(faltan)}). "
+                  "Corre primero python -m herramientas.crear_colecciones.")
+            return 1
+
+        encontrados = buscar_datos_demo(bd)
+        if hay_datos_demo(encontrados):
+            if not opciones.reiniciar:
+                print("Ya hay datos de demostración en esta base. No se cambió nada.")
+                print("Para borrarlos y volver a cargarlos, usa --reiniciar.")
+                return 1
+            borrados = borrar_datos_demo(bd, encontrados)
+            print("\nBorrado: " + ", ".join(f"{cantidad} {nombre}" for nombre, cantidad in borrados.items()))
+            if buscar_datos_demo(bd)["cedulas_ocupadas"]:
+                print("Hay productores con cédulas de la demo que no son de demostración. Revísalos en Compass.")
+                return 1
+
+        por_estado = cargar(bd, contrasena)
+    except (ErrorValidacion, ErrorApi, WriteError) as error:
+        if isinstance(error, WriteError):
+            motivo = f"MongoDB rechazó un documento (código {error.code})"
+        elif isinstance(error, ErrorValidacion):
+            motivo = "; ".join(error.campos.values())
+        else:
+            motivo = str(error)
+        print(f"La carga se detuvo: {motivo}.")
+        print("Puede haber quedado a medias: vuelve a correrlo con --reiniciar.")
+        return 1
+    except PyMongoError:
+        # No se imprime la excepción: su texto podría incluir la cadena de conexión.
+        print("No se pudo conectar a MongoDB con la MONGODB_URI configurada, o la operación falló.")
+        print("Si la carga empezó, vuelve a correrlo con --reiniciar.")
+        return 1
+    finally:
+        cliente.close()
+
+    imprimir_resumen(por_estado)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

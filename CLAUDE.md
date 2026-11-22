@@ -148,8 +148,13 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Índices nuevos: `lotes_cata_fecha` y `lotes_venta_fecha`.
     - Los pipelines se exportan a `base_de_datos/consultas/*.js` con `herramientas/exportar_consultas.py` (vía `crear_colecciones --solo-exportar`).
     - `pruebas/test_reportes.py` comprueba las cifras exactas, el aislamiento, `explain()` con IXSCAN y que los `.js` estén al día.
+  - Paso 8: datos de demostración (`despliegue.md`, paso 8 y «Datos de demostración en Atlas»).
+    - Datos en `base_de_datos/semillas/generar_datos.py` (puro, sin base): 5 productores, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados, con fechas relativas al día de la carga y semilla fija. Comando en `herramientas/cargar_demostracion.py`; productores, usuarios y fincas se crean con los servicios de la app, y los códigos con `_asignar_codigo`.
+    - Se reconocen sin campos nuevos: usuarios con correo `@bitacora.example` (dominio reservado, RFC 2606), sus productores (con cédula de la demo) y las fincas y lotes de esos productores.
+    - Solo corre en bases `*_dev`; otra base exige `--permitir-otra-base` y escribir su nombre. Si ya hay demo se detiene; `--reiniciar` (con la misma confirmación) borra solo la demo, sin tocar contadores, índices ni validadores. Una sola contraseña pedida con `getpass`, nunca en el repositorio.
+    - `pruebas/test_demostracion.py` fija las cifras de los reportes (Inzá 87,55 el mejor puntaje; natural > honey > lavado en precio).
 - **Pendiente, en este orden:**
-  1. Paso 7b: el panel de cada rol (sección 8.5, un `$facet`; prueba de cata a ciegas del panel del catador).
+  1. Paso 7b: el panel de cada rol (sección 8.5, un `$facet`; prueba de cata a ciegas del panel del catador). Revisarlo con los datos de demostración cargados.
   2. Pruebas finales de extremo a extremo.
-  3. README.
+  3. README. Incluir cómo cargar los datos de demostración (`despliegue.md`, paso 8), que las contraseñas de los usuarios de demo no están en el repositorio y las cifras que dan los reportes.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

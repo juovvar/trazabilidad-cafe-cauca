@@ -610,6 +610,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 - **Carrera al crear el contador:** si dos registros del primer lote del año llegan a la vez, los dos `upsert` intentan insertar `lotes-AAAA` y uno falla con `DuplicateKeyError` sobre `_id`. Ese reintenta una vez: el documento ya existe y el `$inc` le da el número siguiente.
 - **El número se pide después de validar.** Un registro rechazado (datos inválidos o finca ajena) no gasta número.
 - **Límite:** 9.999 lotes por año, de sobra para una cooperativa. El validador de `contadores` impide pasar de ahí, y el backend responde 409 («Se alcanzó el máximo de 9.999 lotes de este año.»).
+- **Datos de demostración:** `herramientas/cargar_demostracion.py` pide los códigos al mismo contador (`_asignar_codigo`), en el orden de `creado_en` y con el año de ese registro. Al reiniciar la demo no baja el contador: los números borrados quedan como hueco (`despliegue.md`, paso 8).
 
 ### 5.3 Borrado y desactivación
 

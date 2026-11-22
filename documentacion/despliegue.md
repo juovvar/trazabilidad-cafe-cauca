@@ -84,6 +84,65 @@ python -m pytest
 
 Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea al iniciar y se borra al terminar, así que no tocan los datos de `NOMBRE_BD`. Necesitan el servidor de MongoDB encendido.
 
+### 8. Cargar los datos de demostración (opcional)
+
+Después de `crear_colecciones` (paso 4):
+
+```bash
+python -m herramientas.cargar_demostracion
+```
+
+El script (`herramientas/cargar_demostracion.py`, con los datos en `base_de_datos/semillas/generar_datos.py`):
+
+- **Solo corre si `NOMBRE_BD` termina en `_dev`.** Para otra base, ver «Datos de demostración en Atlas».
+- Pide dos veces una contraseña, sin mostrarla, para los 7 usuarios de demostración. No la guarda ni la imprime, y los usuarios no tienen que cambiarla al entrar. Anótala: el repositorio es público y no hay ninguna contraseña en él.
+- Carga 5 productores con su usuario, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados. No crea administrador: se entra con el del paso 5.
+- Revisa antes que las colecciones tengan sus validadores. Todo se inserta pasando por ellos.
+- Al final muestra los lotes por estado y los correos de los usuarios.
+
+Usuarios (todos con la contraseña que escribiste):
+
+| Rol | Correo |
+|---|---|
+| Productor (Inzá) | `rosa.chicangana@bitacora.example` |
+| Productor (Cajibío) | `jesus.quilindo@bitacora.example` |
+| Productor (El Tambo) | `maria.ledezma@bitacora.example` |
+| Productor (Popayán y Timbío) | `hernan.guzman@bitacora.example` |
+| Productor (Piendamó) | `luz.pito@bitacora.example` |
+| Catador | `claudia.munoz@bitacora.example` |
+| Catador | `oscar.realpe@bitacora.example` |
+
+`bitacora.example` es un dominio reservado (RFC 2606) que no pertenece a nadie.
+
+**Cómo se reconocen los datos de demostración.** Los validadores no admiten campos extra (`additionalProperties: false`), así que no hay una marca en los documentos:
+
+- usuarios: el correo termina en `@bitacora.example`;
+- productores: los vinculados a esos usuarios que además tienen una de las cédulas de la demo;
+- fincas y lotes: los de esos productores (las catas van dentro de los lotes).
+
+**Si ya hay datos de demostración**, el script se detiene sin escribir nada. Con `--reiniciar`, pide escribir el nombre de la base, borra solo lo anterior y vuelve a cargar:
+
+```bash
+python -m herramientas.cargar_demostracion --reiniciar
+```
+
+- No borra índices, validadores ni la colección `contadores`, ni toca usuarios, productores o lotes que no sean de demostración.
+- También borra lo que los usuarios de demostración hayan creado desde la app (por ejemplo, un lote registrado durante la presentación).
+- **Los códigos no se reutilizan:** salen del contador real del año, como en la app (`modelo_de_datos.md`, sección 5.2). En una base vacía quedan `CAU-2026-0001` a `CAU-2026-0030`; después de `--reiniciar`, los nuevos siguen al último y los borrados quedan como hueco.
+- Si la carga se detiene a la mitad (por ejemplo, se cae la conexión), vuelve a correrlo con `--reiniciar`.
+
+**Las fechas son relativas al día de la carga.** Cada lote empieza su cosecha un número fijo de días antes de hoy (de 3 a 175), y las etapas siguen en orden: cosecha → beneficio → secado → cata → venta. Toda cata y toda venta cae entre 1 y 145 días antes, dentro del rango por defecto de «Reportes» (seis meses), y ninguna fecha queda en el futuro. Los datos secundarios (kilos, humedad, compradores…) salen de una semilla fija.
+
+Así, con el rango por defecto, estas cifras son siempre las mismas:
+
+| Reporte | Resultado |
+|---|---|
+| Puntaje por municipio | Inzá 87,55 (5 catas) · Cajibío 85,25 · Timbío 84,75 · Popayán 84,00 · El Tambo 83,06 · Piendamó 80,00 · Todos 84,16 (20 catas) |
+| Precio por proceso | Natural $35.229/kg · Honey $32.747/kg · Lavado $27.448/kg · Todos $31.517/kg (11 ventas, 2.565 kg, $80.834.130) |
+| Lotes por estado | En proceso 5 · Listo para cata 5 · Catado 5 · En venta 4 · Vendido 11 (30) |
+
+En «Kilos vendidos por mes» el total es siempre 2.565 kg en 11 ventas, pero el reparto entre meses depende del día de la carga. Con la carga del 20 de noviembre de 2026: julio 794 kg (3 ventas), agosto 592 (3), septiembre 719 (3), octubre 237 (1) y noviembre 224 (1). Si pasan semanas entre la carga y la presentación, las ventas más antiguas pueden salir del rango por defecto: vuelve a cargar con `--reiniciar` o elige el rango a mano.
+
 ## Render
 
 Guía paso a paso del despliegue en producción: MongoDB Atlas como base de datos y Render como servidor. Se hace una vez; después, cada `push` a `main` vuelve a desplegar solo.
@@ -178,6 +237,24 @@ Los scripts y la app cargan `.env` con `load_dotenv` **sin** `override`: si una 
 6. **Cierra esa terminal.** Las variables `$env:` solo existen en ella, así que al cerrarla desaparecen y tus otras terminales siguen usando el `.env` local.
 
 Para revisar el resultado, conéctate desde **Compass** con la URI de `bitacora_admin`. Deben aparecer las colecciones con sus validadores (pestaña *Validation*) y un usuario en `usuarios`.
+
+#### Datos de demostración en Atlas
+
+Para que la app publicada tenga datos (los mismos del paso 8 del entorno local):
+
+1. Abre otra terminal temporal y define las variables como en el paso 3, con la URI de **`bitacora_admin`** y `NOMBRE_BD = "bitacora_cafetera"`.
+2. Corre el script con la opción para bases que no terminan en `_dev`:
+
+   ```powershell
+   python -m herramientas.cargar_demostracion --permitir-otra-base
+   ```
+
+3. Revisa que diga `Base de datos: bitacora_cafetera` y **escribe ese nombre** cuando lo pida. Si no coincide, sale sin conectarse y sin cambiar nada.
+4. Escribe la contraseña de los usuarios de demostración. Usa una distinta de la de tu `.env` local.
+5. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez).
+6. **Cierra la terminal.**
+
+Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`, así que una terminal con las variables de producción olvidadas no carga datos por error.
 
 ### 3. Crear el Web Service en Render
 
