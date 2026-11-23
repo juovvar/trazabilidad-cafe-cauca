@@ -160,7 +160,10 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - `esperan_cata` exige `cata: {$exists: false}` y desempata por código, como `servicios/catas.py`. `recientes` usa `PROYECCION_LOTE_LISTA` y `_para_lista`. La fila y la tarjeta de lote están en `js/filas_lote.js`.
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
-- **Pendiente, en este orden:**
+  - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1002), estructura, documentación, límites y mejoras futuras.
+    - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
+    - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
+- **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
-  2. README. Incluir cómo cargar los datos de demostración (`despliegue.md`, paso 8), que las contraseñas de los usuarios de demo no están en el repositorio y las cifras que dan los reportes.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

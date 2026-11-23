@@ -1,7 +1,5 @@
 # Sistema de trazabilidad de café para pequeños productores del Cauca
 
-**Asignatura:** Administración de Bases de Datos, bases de datos no relacionales (MongoDB)
-**Modalidad:** individual
 **Fecha del documento:** 19 de noviembre de 2026
 
 ---
