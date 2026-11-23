@@ -2,6 +2,10 @@
 
 Sistema web de trazabilidad de café para pequeños productores del Cauca (Colombia), construido con Flask y MongoDB.
 
+![Panel del administrador: lotes activos, catados del mes, kilos vendidos y productores activos, un aviso de 5 lotes que esperan cata y la tabla de lotes recientes con finca, productor, proceso y etapa actual](documentacion/capturas/01-panel-administrador.png)
+
+*Panel del administrador con los datos de demostración: las cifras salen de un solo `$facet` sobre la colección `lotes`.*
+
 **Aplicación publicada:** https://bitacora-cafetera.onrender.com
 
 Credenciales de demostración disponibles a solicitud.
@@ -40,6 +44,26 @@ finca → cosecha → beneficio → secado → cata a ciegas → venta
 
 Cada lote recibe un código `CAU-AAAA-NNNN` (por ejemplo, `CAU-2026-0147`) y su detalle muestra la línea de trazabilidad completa.
 
+![Detalle del lote CAU-2026-0011, honey rojo de la finca Alto de los Andes en Inzá: cabecera con productor, variedad, altura y pergamino seco, línea de trazabilidad con cosecha, beneficio, secado y venta completados, y la cata con 89,50 puntos, clasificación Excelente y notas de panela, cítrico y chocolate](documentacion/capturas/02-detalle-lote.png)
+
+*Un lote vendido: cada etapa de la línea de trazabilidad es un subdocumento de `etapas`, y el beneficio muestra los campos del honey (% de mucílago conservado).*
+
+### La cata a ciegas
+
+El catador ve los lotes que esperan cata y sus propias catas con el código, el proceso, la variedad y el puntaje, pero sin finca, municipio ni productor. El administrador ve esas mismas catas con su origen completo. Los códigos coinciden: por ejemplo, `CAU-2026-0021` (81,75 puntos) aparece en «Catas realizadas» del catador sin origen y en «Catas» del administrador como un lavado de la finca Villa Luz, en El Tambo.
+
+![Catas pendientes del catador: cinco lotes listos para cata, cada uno con su código, proceso, variedad y fecha en que quedó listo, sin finca ni productor](documentacion/capturas/03-cata-ciega-catador.png)
+
+*Lo que ve el catador antes de catar: código, proceso y variedad, nada más.*
+
+![Catas realizadas por el catador: tabla de diez catas con código, proceso, puntaje, clasificación, notas de sabor y fecha, sin finca, municipio ni productor](documentacion/capturas/04-catas-realizadas-catador.png)
+
+*Las catas que ya registró el catador siguen sin mostrar el origen del lote.*
+
+![Catas vistas por el administrador: tabla con código, finca, municipio, productor, proceso, puntaje, clasificación, catador y fecha](documentacion/capturas/05-catas-administrador.png)
+
+*El administrador ve las mismas catas (por ejemplo, `CAU-2026-0021`, `CAU-2026-0022` y `CAU-2026-0019`) con la finca, el municipio y el productor.*
+
 ### Roles
 
 | Rol | Qué hace |
@@ -49,6 +73,38 @@ Cada lote recibe un código `CAU-AAAA-NNNN` (por ejemplo, `CAU-2026-0147`) y su 
 | **Catador** | Ve los lotes listos para cata y registra la cata a ciegas. |
 
 No hay registro abierto: el administrador crea los usuarios con una contraseña temporal que el sistema genera, y cada usuario debe cambiarla en su primer ingreso.
+
+La interfaz se adapta al celular: el menú lateral se recoge y aparece una barra inferior con las acciones principales del rol.
+
+<img src="documentacion/capturas/07-vista-celular.png" alt="Pantalla «Mis fincas» de un productor en un celular: la finca Alto de los Andes con vereda, municipio, altura, hectáreas y variedades, el botón «Registrar finca» y una barra inferior con Mis lotes, Registrar etapa, Buscar y Perfil" width="320">
+
+*La vista del productor en el celular, con la barra inferior de navegación.*
+
+## Recorrido sugerido
+
+Para quien entra por primera vez a la [aplicación publicada](https://bitacora-cafetera.onrender.com). Hay una cuenta de demostración por rol (administrador, productor y catador); las credenciales se entregan a solicitud. Los datos son los de la demostración: 5 productores, 7 fincas en 6 municipios y 30 lotes en los cinco estados.
+
+### Como administrador
+
+1. **Panel:** los lotes activos, los catados y los kilos vendidos en el mes, el aviso de los lotes que esperan cata (con el más antiguo) y los lotes recientes (captura de la cabecera).
+2. **Reportes:** con el rango por defecto, Inzá saca el mejor puntaje promedio (87,55) y el natural es el proceso que mejor se paga ($35.229/kg). Cambia «Desde» y «Hasta» a un rango más corto y mira cómo cambian las cuatro tablas.
+3. **Catas:** las 20 catas con la finca, el municipio y el productor de cada lote, es decir, el origen de lo que el catador calificó a ciegas (compara con las capturas de «La cata a ciegas»).
+4. **Productores:** los 5 productores de la demostración con su municipio, sus fincas, sus lotes activos y su estado, y los filtros por municipio y estado. Desde «Lotes» y «Fincas» se puede consultar todo con filtros, pero el administrador no registra lotes ni etapas.
+
+### Como productor (Rosa Elvira Chicangana, de Inzá)
+
+1. **Panel:** el resumen de su propia producción; solo ve sus fincas (Alto de los Andes y El Cedro) y sus lotes.
+2. **Mis lotes:** sus lotes en distintos estados, del lote en proceso a los vendidos.
+3. **Detalle de un lote vendido:** por ejemplo, el honey rojo de Alto de los Andes con 89,50 puntos (`CAU-2026-0011` en la carga actual), con sus 4 etapas completadas en la línea de trazabilidad, la cata y la venta (captura del detalle, arriba).
+4. **Registrar una etapa:** abre el lote lavado de El Cedro que está en secado y usa «Registrar etapa». Puedes guardarlo en curso o completarlo (humedad final entre 10 % y 12 %); al completarlo, el lote queda listo para cata y le aparece al catador.
+
+### Como catador
+
+1. **Catas pendientes:** los lotes listos para cata con su código, proceso, variedad y fecha, sin finca, municipio ni productor (captura de «La cata a ciegas»).
+2. **Catar un lote:** abre uno, por ejemplo el más antiguo con «Catar el siguiente lote», y registra el puntaje SCA, las notas de sabor y las observaciones. La clasificación la calcula el servidor.
+3. **Catas realizadas:** el lote recién catado aparece con su puntaje y su clasificación, todavía sin origen. Si luego entras como administrador, lo verás en «Catas» con su finca y su productor.
+
+> **Nota:** las acciones de la demostración modifican los datos de la aplicación publicada (una cata registrada o una etapa completada no se deshacen desde la app). Evita desactivar usuarios o restablecer contraseñas, porque las cuentas de demostración dejarían de funcionar. Si algo queda raro, el autor puede recargar los datos de demostración.
 
 ## Por qué MongoDB y cómo se aprovecha
 
@@ -63,6 +119,10 @@ Lotes de la misma colección guardan datos distintos según su proceso. MongoDB 
 - **Pipelines de agregación para los reportes:** puntaje por municipio, kilos vendidos por mes, precio por proceso, lotes por estado y notas de sabor por proceso.
 - **Un solo `$facet` para el panel** del administrador y del productor.
 - **Contador atómico** para el código del lote, con `find_one_and_update` y `upsert`.
+
+![Página de reportes del administrador entre el 1 de junio y el 22 de noviembre de 2026: puntaje promedio por municipio, kilos vendidos por mes, precio promedio por proceso y lotes por estado con sus porcentajes](documentacion/capturas/06-reportes.png)
+
+*Cada tabla es un pipeline de agregación; las cifras son las de la tabla de la demostración más abajo (Inzá 87,55, natural $35.229/kg, 30 lotes).*
 
 Los pipelines están exportados en [`base_de_datos/consultas/`](base_de_datos/consultas/) para correrlos en Compass o en mongosh. Se generan con las mismas funciones que usa la aplicación, y una prueba falla si dejan de coincidir. En mongosh, abierto desde la raíz del repositorio:
 
