@@ -276,7 +276,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    - Gunicorn escucha solo en el puerto que asigna Render (variable `PORT`), así que el comando no lleva `--bind`.
    - **Un solo proceso (`--workers 1`) es obligatorio:** los contadores del rate limit y del bloqueo por correo viven en la memoria del proceso. Con varios procesos, cada uno llevaría su propia cuenta y los límites se multiplicarían. Los hilos (`--threads 4`) comparten esa memoria, así que no afectan los límites. Los contadores se reinician con cada despliegue o reinicio, lo cual es aceptable para este proyecto.
 
-3. En **Environment Variables**, agrega las cuatro:
+3. En **Environment Variables**, agrega las cuatro obligatorias y, si quieres, `ADMIN_PRINCIPAL_CORREO`:
 
    | Variable | Valor |
    |---|---|
@@ -284,6 +284,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    | `NOMBRE_BD` | `bitacora_cafetera` |
    | `SECRET_KEY` | Una nueva, generada solo para producción (ver abajo) |
    | `ENTORNO` | `produccion` |
+   | `ADMIN_PRINCIPAL_CORREO` | Opcional: el correo del administrador principal (ver abajo) |
 
    Para generar la `SECRET_KEY`:
 
@@ -293,7 +294,9 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
 
    Da 64 caracteres; la app exige al menos 32 en producción. Pégala directamente en Render. No la guardes en el repositorio, y no reutilices la de tu `.env`: si alguien la conoce, puede firmar cookies de sesión válidas.
 
-   Si falta alguna variable, la app no arranca y el registro (*Logs*) dice cuál, sin mostrar valores.
+   `ADMIN_PRINCIPAL_CORREO` es el correo de la cuenta de administrador que puede desactivar, activar, restablecer la contraseña y cambiar el correo de otros administradores. Nadie la modifica a ella desde la app (`flujos.md`, caso 4.5). Si no la defines, la app arranca igual, pero ningún administrador puede modificar a otro. Si cambias el correo de esa cuenta por Compass, actualiza también la variable.
+
+   Si falta alguna variable obligatoria, la app no arranca y el registro (*Logs*) dice cuál, sin mostrar valores.
 
 4. En **Advanced → Health Check Path**, escribe `/salud`.
    - Render la consulta para saber si el servicio está vivo, y no da por terminado un despliegue hasta que responda 200.

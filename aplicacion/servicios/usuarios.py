@@ -65,6 +65,7 @@ ESQUEMA_EDITAR = {
 
 MENSAJE_CORREO_DUPLICADO = "Ya existe un usuario con ese correo."
 MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
+MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
 
 ETIQUETAS_ROL = {
     "administrador": "Administrador",
@@ -219,8 +220,53 @@ def _campo_duplicado(error):
     return "productor_id" if "productor_id" in clave else "correo"
 
 
-def listar(bd):
+# ---------- Administrador principal (flujos.md, caso 4, E8) ----------
+#
+# Desactivar, activar, restablecer la contraseña y cambiar el correo pueden quitarle
+# o devolverle el acceso a una cuenta. Sobre un administrador, eso solo lo hace el
+# principal (ADMIN_PRINCIPAL_CORREO), y al principal no lo toca nadie desde la app.
+# `principal` llega ya en minúsculas, o None si la variable no está definida.
+
+
+def es_principal(usuario, principal):
+    return principal is not None and usuario["correo"].lower() == principal
+
+
+def _filtro_protegido(actor, usuario_id, principal):
+    """Condiciones que el usuario objetivo debe cumplir para que `actor` le cambie el acceso.
+
+    Van en el filtro de la escritura, para que la comprobación y el cambio sean una
+    sola operación atómica. El correo se compara sin distinguir mayúsculas: el
+    validador no obliga a guardarlo en minúsculas (alguien pudo editarlo en Compass).
+    """
+    filtro = {}
+    if principal is not None:
+        filtro["correo"] = {"$not": re.compile(f"^{re.escape(principal)}$", re.IGNORECASE)}
+    if usuario_id != actor["_id"] and not es_principal(actor, principal):
+        filtro["rol"] = {"$ne": ROL_ADMINISTRADOR}
+    return filtro
+
+
+def puede_cambiar_acceso(actor, usuario, principal):
+    """Lo mismo que `_filtro_protegido`, en Python: solo para que la lista oculte botones."""
+    if es_principal(usuario, principal):
+        return False
+    if usuario["_id"] == actor["_id"]:
+        return True
+    return usuario["rol"] != ROL_ADMINISTRADOR or es_principal(actor, principal)
+
+
+def _no_coincidio(bd, usuario_id):
+    """El filtro protegido no coincidió: 404 si no existe, 403 si está protegido."""
+    if bd.usuarios.find_one({"_id": usuario_id}, {"_id": 1}) is None:
+        return ErrorApi(404)
+    return ErrorApi(403, MENSAJE_CUENTA_PROTEGIDA, "cuenta_protegida")
+
+
+def listar(bd, actor, principal):
     usuarios = list(bd.usuarios.find({}, PROYECCION_LISTA_USUARIOS).sort("nombre", 1))
+    for usuario in usuarios:
+        usuario["acceso_modificable"] = puede_cambiar_acceso(actor, usuario, principal)
     return {
         "usuarios": usuarios,
         "total": len(usuarios),
@@ -267,11 +313,12 @@ def crear_con_temporal(bd, datos):
     return buscar_para_lista(bd, usuario_id), temporal
 
 
-def editar(bd, usuario_id, datos):
+def editar(bd, actor, usuario_id, datos, principal):
     """Cambia nombre y correo. Devuelve (usuario, sesiones_cerradas).
 
     El correo es el dato de inicio de sesión: si cambia, se cierran todas las
-    sesiones de la cuenta (sube version_sesion).
+    sesiones de la cuenta (sube version_sesion). Por eso cambiarlo sigue la regla
+    del administrador principal; el nombre lo edita cualquier administrador.
     """
     datos = validar(datos, ESQUEMA_EDITAR)
     datos["correo"] = datos["correo"].lower()
@@ -282,38 +329,41 @@ def editar(bd, usuario_id, datos):
     if actual is None:
         raise ErrorApi(404)
     cambio = {"$set": datos}
+    filtro = {"_id": usuario_id}
     cierra_sesiones = datos["correo"] != actual["correo"]
     if cierra_sesiones:
         cambio["$inc"] = {"version_sesion": 1}
+        filtro.update(_filtro_protegido(actor, usuario_id, principal))
     try:
-        resultado = bd.usuarios.update_one({"_id": usuario_id}, cambio)
+        resultado = bd.usuarios.update_one(filtro, cambio)
     except DuplicateKeyError as error:
         raise _error_duplicado(_campo_duplicado(error)) from None
     if resultado.matched_count == 0:
-        raise ErrorApi(404)
+        raise _no_coincidio(bd, usuario_id)
     return buscar_para_lista(bd, usuario_id), cierra_sesiones
 
 
-def restablecer_contrasena(bd, actor_id, usuario_id):
+def restablecer_contrasena(bd, actor, usuario_id, principal):
     """Pone una contraseña temporal nueva, obliga a cambiarla y cierra sus sesiones."""
-    if usuario_id == actor_id:
+    if usuario_id == actor["_id"]:
         raise ErrorApi(409, "Para tu cuenta usa Cambiar contraseña.", "propia_cuenta")
     temporal = generar_contrasena_temporal()
     resultado = bd.usuarios.update_one(
-        {"_id": usuario_id},
+        {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)},
         {
             "$set": {"hash_contrasena": cifrar(temporal), "debe_cambiar_contrasena": True},
             "$inc": {"version_sesion": 1},
         },
     )
     if resultado.matched_count == 0:
-        raise ErrorApi(404)
+        raise _no_coincidio(bd, usuario_id)
     return temporal
 
 
-def cambiar_estado(bd, actor_id, usuario_id, activo):
+def cambiar_estado(bd, actor, usuario_id, activo, principal):
     """Activa o desactiva un usuario (modelo de datos, sección 5.3).
 
+    - Sobre un administrador, solo lo hace el principal; al principal, nadie.
     - Nadie se desactiva a sí mismo.
     - Siempre queda al menos un administrador activo.
     - Desactivar cierra sus sesiones.
@@ -323,7 +373,7 @@ def cambiar_estado(bd, actor_id, usuario_id, activo):
     if usuario is None:
         raise ErrorApi(404)
     if not activo:
-        if usuario_id == actor_id:
+        if usuario_id == actor["_id"]:
             raise ErrorApi(409, "No puedes desactivar tu propia cuenta.", "propia_cuenta")
         if usuario["rol"] == ROL_ADMINISTRADOR:
             otros = bd.usuarios.count_documents(
@@ -335,7 +385,11 @@ def cambiar_estado(bd, actor_id, usuario_id, activo):
     cambio = {"$set": {"activo": activo}}
     if not activo:
         cambio["$inc"] = {"version_sesion": 1}
-    bd.usuarios.update_one({"_id": usuario_id}, cambio)
+    resultado = bd.usuarios.update_one(
+        {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}, cambio
+    )
+    if resultado.matched_count == 0:
+        raise _no_coincidio(bd, usuario_id)
     if usuario.get("productor_id") is not None:
         bd.productores.update_one({"_id": usuario["productor_id"]}, {"$set": {"activo": activo}})
     return buscar_para_lista(bd, usuario_id)

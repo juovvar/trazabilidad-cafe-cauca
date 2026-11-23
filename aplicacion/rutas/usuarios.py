@@ -16,6 +16,11 @@ from aplicacion.servicios import usuarios
 bp = Blueprint("usuarios", __name__, url_prefix="/api/usuarios")
 
 
+def _principal():
+    """Correo del administrador principal (en minúsculas), o None si no está definido."""
+    return current_app.config.get("ADMIN_PRINCIPAL_CORREO")
+
+
 def _registrar(accion, usuario_id):
     current_app.logger.info("El administrador %s %s el usuario %s", g.usuario["_id"], accion, usuario_id)
 
@@ -23,7 +28,7 @@ def _registrar(accion, usuario_id):
 @bp.get("")
 @requiere_rol(ROL_ADMINISTRADOR)
 def listar():
-    datos = usuarios.listar(obtener_bd())
+    datos = usuarios.listar(obtener_bd(), g.usuario, _principal())
     datos["tu_id"] = g.usuario["_id"]
     return jsonify(datos)
 
@@ -42,7 +47,7 @@ def crear():
 @requiere_rol(ROL_ADMINISTRADOR)
 def editar(usuario_id):
     usuario_id = a_object_id(usuario_id)
-    usuario, sesiones_cerradas = usuarios.editar(obtener_bd(), usuario_id, leer_json())
+    usuario, sesiones_cerradas = usuarios.editar(obtener_bd(), g.usuario, usuario_id, leer_json(), _principal())
     _registrar("editó", usuario_id)
     if sesiones_cerradas and usuario_id == g.usuario["_id"]:
         # Cambió su propio correo: su sesión también se cerró. Vuelve a entrar con el nuevo.
@@ -56,7 +61,7 @@ def editar(usuario_id):
 @requiere_rol(ROL_ADMINISTRADOR)
 def restablecer_contrasena(usuario_id):
     usuario_id = a_object_id(usuario_id)
-    temporal = usuarios.restablecer_contrasena(obtener_bd(), g.usuario["_id"], usuario_id)
+    temporal = usuarios.restablecer_contrasena(obtener_bd(), g.usuario, usuario_id, _principal())
     _registrar("restableció la contraseña de", usuario_id)
     return jsonify(contrasena_temporal=temporal)
 
@@ -66,7 +71,7 @@ def restablecer_contrasena(usuario_id):
 @requiere_rol(ROL_ADMINISTRADOR)
 def desactivar(usuario_id):
     usuario_id = a_object_id(usuario_id)
-    usuario = usuarios.cambiar_estado(obtener_bd(), g.usuario["_id"], usuario_id, False)
+    usuario = usuarios.cambiar_estado(obtener_bd(), g.usuario, usuario_id, False, _principal())
     _registrar("desactivó", usuario_id)
     return jsonify(usuario=usuario)
 
@@ -76,6 +81,6 @@ def desactivar(usuario_id):
 @requiere_rol(ROL_ADMINISTRADOR)
 def activar(usuario_id):
     usuario_id = a_object_id(usuario_id)
-    usuario = usuarios.cambiar_estado(obtener_bd(), g.usuario["_id"], usuario_id, True)
+    usuario = usuarios.cambiar_estado(obtener_bd(), g.usuario, usuario_id, True, _principal())
     _registrar("activó", usuario_id)
     return jsonify(usuario=usuario)

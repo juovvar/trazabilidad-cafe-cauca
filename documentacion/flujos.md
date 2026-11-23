@@ -165,7 +165,9 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 - **A1. Cambia el correo.** Se cierran todas las sesiones de esa cuenta (`version_sesion` +1), porque el correo es el dato con que se entra.
 - **A2. El administrador cambia su propio correo.** Su sesión también se cierra y lo lleva a iniciar sesión con el correo nuevo.
 
-**Excepcional:** E4, el correo ya lo usa otra cuenta (409).
+**Flujos excepcionales**
+- **E4.** El correo ya lo usa otra cuenta (409).
+- **E8.** Cambiar el correo de un administrador protegido (403, ver 4.5). El nombre sí se edita siempre.
 
 ### 4.3 Restablecer la contraseña
 
@@ -174,7 +176,9 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 2. El sistema genera otra temporal, marca `debe_cambiar_contrasena` y cierra las sesiones de esa cuenta.
 3. La muestra una sola vez, como al crear.
 
-**Excepcional E5: su propia cuenta.** Responde 409 con «Para tu cuenta usa Cambiar contraseña.». *Por qué:* si no, el administrador vería su propia temporal, que es una contraseña conocida por la pantalla.
+**Flujos excepcionales**
+- **E5. Su propia cuenta.** Responde 409 con «Para tu cuenta usa Cambiar contraseña.». *Por qué:* si no, el administrador vería su propia temporal, que es una contraseña conocida por la pantalla.
+- **E8.** Un administrador protegido (403, ver 4.5).
 
 ### 4.4 Desactivar y activar
 
@@ -183,6 +187,23 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 **Flujos excepcionales**
 - **E6. Su propia cuenta.** Responde 409 con «No puedes desactivar tu propia cuenta.».
 - **E7. El último administrador activo.** Responde 409 con «Debe quedar al menos un administrador activo.». *Por qué:* sin administrador nadie podría crear usuarios ni reactivar cuentas, y el sistema quedaría huérfano.
+- **E8.** Desactivar o activar un administrador protegido (403, ver 4.5).
+
+### 4.5 El administrador principal
+
+Desactivar, activar, restablecer la contraseña y cambiar el correo le quitan o le devuelven el acceso a una cuenta. Sobre los administradores, esas cuatro operaciones siguen una regla aparte. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
+
+- Nadie modifica al principal desde la app, ni siquiera él mismo cambia su propio correo. Si lo cambiara, dejaría de coincidir con la variable y perdería su condición sin darse cuenta.
+- Solo el principal modifica a **otros** administradores.
+- Si la variable no está definida, ningún administrador modifica a otro.
+- Sobre productores y catadores, todo sigue igual para cualquier administrador. Editar el nombre está permitido siempre, y un administrador que no es el principal puede cambiar su propio correo.
+
+**Excepcional E8. Cuenta de administrador protegida.** Responde **403** con «Esta cuenta de administrador no se puede modificar desde la aplicación.», y la base no cambia.
+- La condición va en el filtro de la escritura: excluye el correo principal (expresión regular anclada, sin distinguir mayúsculas) y, si quien opera no es el principal, excluye `rol: administrador`. Así la comprobación y el cambio son una sola operación atómica. Si el filtro no coincide, una segunda lectura elige entre 404 y 403.
+- La lista (`GET /api/usuarios`) envía `acceso_modificable` en cada fila, calculado con la misma regla, y la pantalla oculta «Restablecer contraseña», «Desactivar» y «Activar» donde daría 403. La API sigue siendo la que decide.
+- Lo excepcional (por ejemplo, cambiar el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
+
+*Por qué:* sin esta regla, un administrador podría desactivar a los demás, o reactivar una cuenta que el principal desactivó a propósito, y quedarse con el control. Con la regla, el principal es la única cuenta que no se puede perder desde la app. Las demás cuentas de administrador dependen de él, y sin principal definido ninguna puede actuar contra otra.
 
 ---
 

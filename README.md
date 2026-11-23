@@ -204,6 +204,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
    | `NOMBRE_BD` | El nombre de la base. En local, `bitacora_cafetera_dev` (los datos de demostración solo se cargan en bases que terminan en `_dev`). |
    | `SECRET_KEY` | Un valor largo y aleatorio. Puedes generarlo con `python -c "import secrets; print(secrets.token_hex(32))"`. En producción la app exige al menos 32 caracteres. |
    | `ENTORNO` | `desarrollo` en local (`produccion` en el servidor). |
+   | `ADMIN_PRINCIPAL_CORREO` | Opcional. El correo del administrador principal, el único que puede desactivar, activar o restablecer a otros administradores. Si falta, ningún administrador modifica a otro. |
 
    El archivo `.env` está en `.gitignore` y nunca se sube al repositorio.
 
@@ -266,7 +267,7 @@ Si pasan semanas entre la carga y la consulta, las ventas más antiguas pueden s
 python -m pytest
 ```
 
-- Son **1002 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
+- Son **1018 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
 - Necesitan MongoDB encendido y el `.env` con `MONGODB_URI`.
 - Usan una base aparte, `bitacora_cafetera_pruebas`, que se crea al iniciar y se borra al terminar. No tocan la base de `NOMBRE_BD`.
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.

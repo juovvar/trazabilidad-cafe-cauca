@@ -62,8 +62,18 @@ def cargar_configuracion(sobrescribir=None):
             f"SECRET_KEY debe tener al menos {LONGITUD_MINIMA_SECRET_KEY} caracteres en producción."
         )
 
+    # Opcional. El administrador principal es el único que puede desactivar, activar,
+    # restablecer o cambiar el correo de otros administradores, y nadie lo modifica a él
+    # desde la app. Sin ella, ningún administrador toca a otro (flujos.md, caso 4).
+    if "ADMIN_PRINCIPAL_CORREO" in sobrescribir:
+        principal = sobrescribir.pop("ADMIN_PRINCIPAL_CORREO")
+    else:
+        principal = os.environ.get("ADMIN_PRINCIPAL_CORREO")
+    principal = (principal or "").strip().lower() or None
+
     configuracion = {
         **valores,
+        "ADMIN_PRINCIPAL_CORREO": principal,
         "PRODUCCION": produccion,
         "DEBUG": False,
         # Cookie de sesión

@@ -67,9 +67,12 @@ PATRON_TOKEN = re.compile(r'<meta name="csrf-token" content="([^"]+)"')
 def app(bd_limpia):
     """App de pruebas sobre la base de pruebas, con CSRF y rate limit activos.
 
-    Cada app nueva arranca el limitador con la memoria vacía.
+    Cada app nueva arranca el limitador con la memoria vacía. Sin administrador
+    principal, aunque el .env lo defina; las pruebas que lo necesitan lo fijan.
     """
-    aplicacion = crear_app({"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True})
+    aplicacion = crear_app(
+        {"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True, "ADMIN_PRINCIPAL_CORREO": None}
+    )
     yield aplicacion
     aplicacion.extensions["mongo"].close()
 

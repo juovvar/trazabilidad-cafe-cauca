@@ -5,7 +5,8 @@ import logging
 import pytest
 from bson import ObjectId
 
-from aplicacion.servicios.usuarios import generar_contrasena_temporal
+from aplicacion.configuracion import cargar_configuracion
+from aplicacion.servicios.usuarios import MENSAJE_CUENTA_PROTEGIDA, generar_contrasena_temporal
 from pruebas.conftest import (
     CONTRASENA_PRUEBA,
     crear_cuenta_de_productor,
@@ -86,7 +87,9 @@ def test_la_lista_no_trae_datos_sensibles(cliente, admin, bd_limpia):
     assert (datos["total"], datos["activos"]) == (2, 2)
     assert datos["tu_id"] == str(admin)
     for usuario in datos["usuarios"]:
-        assert set(usuario) <= {"_id", "nombre", "correo", "rol", "activo", "ultimo_ingreso", "productor_id"}
+        assert set(usuario) <= {
+            "_id", "nombre", "correo", "rol", "activo", "ultimo_ingreso", "productor_id", "acceso_modificable",
+        }
     assert "scrypt" not in cliente.get("/api/usuarios").get_data(as_text=True)
 
 
@@ -304,9 +307,10 @@ def test_no_puede_desactivarse_a_si_mismo(cliente, admin, bd_limpia):
     assert bd_limpia.usuarios.find_one({"_id": admin})["activo"] is True
 
 
-def test_siempre_queda_un_administrador_activo(cliente, admin, bd_limpia):
+def test_siempre_queda_un_administrador_activo(app, cliente, admin, bd_limpia):
+    app.config["ADMIN_PRINCIPAL_CORREO"] = "administrador@ejemplo.co"
     otro_admin = crear_usuario_prueba(bd_limpia, "administrador", correo="otra.admin@ejemplo.co")
-    # Con dos administradores activos, se puede desactivar al otro.
+    # Con dos administradores activos, el principal puede desactivar al otro.
     assert enviar(cliente, f"/api/usuarios/{otro_admin}/desactivar").status_code == 200
     assert enviar(cliente, f"/api/usuarios/{otro_admin}/activar").status_code == 200
 
@@ -318,10 +322,184 @@ def test_siempre_queda_un_administrador_activo(cliente, admin, bd_limpia):
         from aplicacion.utilidades.errores import ErrorApi
 
         with pytest.raises(ErrorApi) as error:
-            cambiar_estado(bd_limpia, admin, otro_admin, False)
+            actor = bd_limpia.usuarios.find_one({"_id": admin})
+            cambiar_estado(bd_limpia, actor, otro_admin, False, "administrador@ejemplo.co")
     assert error.value.codigo == "ultimo_administrador"
     assert bd_limpia.usuarios.find_one({"_id": otro_admin})["activo"] is True
 
 
 def test_desactivar_usuario_inexistente_responde_404(cliente, admin):
     assert enviar(cliente, f"/api/usuarios/{ID_FALSO}/desactivar").status_code == 404
+
+
+# ---------- Administrador principal (flujos.md, caso 4, E8) ----------
+
+PRINCIPAL = "administrador@ejemplo.co"  # el correo del fixture `admin`
+OTRA_ADMIN = "otra.admin@ejemplo.co"
+TERCER_ADMIN = "tercer.admin@ejemplo.co"
+
+# Operaciones que quitan o devuelven el acceso: (método, sufijo de la ruta, cuerpo).
+OPERACIONES_DE_ACCESO = [
+    ("POST", "/desactivar", None),
+    ("POST", "/activar", None),
+    ("POST", "/restablecer-contrasena", None),
+    ("PUT", "", {"nombre": "Nombre Cambiado", "correo": "correo.nuevo@ejemplo.co"}),
+]
+
+
+def _operar(cliente, usuario_id, metodo, sufijo, datos):
+    return enviar(cliente, f"/api/usuarios/{usuario_id}{sufijo}", datos, metodo=metodo)
+
+
+def _documento(bd, usuario_id):
+    return bd.usuarios.find_one({"_id": usuario_id})
+
+
+def _con_principal(app, correo=PRINCIPAL):
+    app.config["ADMIN_PRINCIPAL_CORREO"] = correo
+
+
+def test_el_principal_modifica_a_otro_administrador(app, cliente, admin, bd_limpia):
+    _con_principal(app)
+    otra = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+
+    assert enviar(cliente, f"/api/usuarios/{otra}/desactivar").status_code == 200
+    assert _documento(bd_limpia, otra)["activo"] is False
+    assert enviar(cliente, f"/api/usuarios/{otra}/activar").status_code == 200
+    assert _documento(bd_limpia, otra)["activo"] is True
+
+    respuesta = enviar(cliente, f"/api/usuarios/{otra}/restablecer-contrasena")
+    assert respuesta.status_code == 200
+    assert respuesta.get_json()["contrasena_temporal"]
+    assert _documento(bd_limpia, otra)["debe_cambiar_contrasena"] is True
+
+    datos = {"nombre": "Otra Administradora", "correo": "otra.nueva@ejemplo.co"}
+    assert enviar(cliente, f"/api/usuarios/{otra}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, otra)["correo"] == "otra.nueva@ejemplo.co"
+
+
+@pytest.mark.parametrize("metodo,sufijo,datos", OPERACIONES_DE_ACCESO)
+def test_otro_administrador_no_toca_al_principal_ni_a_un_tercero(app, admin, bd_limpia, metodo, sufijo, datos):
+    _con_principal(app)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    tercero = crear_usuario_prueba(bd_limpia, "administrador", correo=TERCER_ADMIN)
+    if sufijo == "/activar":
+        # Así se prueba que no deshace una desactivación hecha por el principal.
+        bd_limpia.usuarios.update_one({"_id": tercero}, {"$set": {"activo": False}})
+    otra = _otro_cliente(app, OTRA_ADMIN)
+
+    for objetivo in (admin, tercero):
+        antes = _documento(bd_limpia, objetivo)
+        respuesta = _operar(otra, objetivo, metodo, sufijo, datos)
+        assert respuesta.status_code == 403
+        assert respuesta.get_json()["error"] == MENSAJE_CUENTA_PROTEGIDA
+        assert _documento(bd_limpia, objetivo) == antes
+
+
+@pytest.mark.parametrize("metodo,sufijo,datos", OPERACIONES_DE_ACCESO)
+def test_sin_principal_ningun_administrador_toca_a_otro(app, cliente, admin, bd_limpia, metodo, sufijo, datos):
+    assert app.config["ADMIN_PRINCIPAL_CORREO"] is None
+    otra = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    if sufijo == "/activar":
+        bd_limpia.usuarios.update_one({"_id": otra}, {"$set": {"activo": False}})
+    antes = _documento(bd_limpia, otra)
+
+    respuesta = _operar(cliente, otra, metodo, sufijo, datos)
+
+    assert respuesta.status_code == 403
+    assert respuesta.get_json()["error"] == MENSAJE_CUENTA_PROTEGIDA
+    assert _documento(bd_limpia, otra) == antes
+
+
+def test_el_principal_no_cambia_su_correo_pero_si_su_nombre(app, cliente, admin, bd_limpia):
+    _con_principal(app)
+    antes = _documento(bd_limpia, admin)
+
+    datos = {"nombre": "Persona administrador", "correo": "principal.nuevo@ejemplo.co"}
+    respuesta = enviar(cliente, f"/api/usuarios/{admin}", datos, metodo="PUT")
+    assert respuesta.status_code == 403
+    assert respuesta.get_json()["error"] == MENSAJE_CUENTA_PROTEGIDA
+    assert _documento(bd_limpia, admin) == antes
+
+    datos = {"nombre": "Ana Lucía Principal", "correo": PRINCIPAL}
+    assert enviar(cliente, f"/api/usuarios/{admin}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, admin)["nombre"] == "Ana Lucía Principal"
+
+
+def test_otro_administrador_edita_el_nombre_del_principal_y_su_propio_correo(app, admin, bd_limpia):
+    _con_principal(app)
+    otra_id = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+
+    datos = {"nombre": "Nombre Corregido", "correo": PRINCIPAL}
+    assert enviar(otra, f"/api/usuarios/{admin}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, admin)["nombre"] == "Nombre Corregido"
+
+    datos = {"nombre": "Persona administrador", "correo": "otra.propia@ejemplo.co"}
+    assert enviar(otra, f"/api/usuarios/{otra_id}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, otra_id)["correo"] == "otra.propia@ejemplo.co"
+
+
+@pytest.mark.parametrize("principal", [None, PRINCIPAL])
+def test_productores_y_catadores_siguen_igual_para_cualquier_administrador(app, admin, bd_limpia, principal):
+    _con_principal(app, principal)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)  # no es la principal
+    catador = crear_usuario_prueba(bd_limpia, "catador")
+    productor_id = crear_productor_prueba(bd_limpia)
+    cuenta_productor = crear_cuenta_de_productor(bd_limpia, productor_id, "rosa@ejemplo.co")
+
+    for usuario_id, correo_nuevo in ((catador, "catador.nuevo@ejemplo.co"), (cuenta_productor, "rosa.nueva@ejemplo.co")):
+        for metodo, sufijo, _ in OPERACIONES_DE_ACCESO:
+            datos = {"nombre": "Nombre Cambiado", "correo": correo_nuevo} if metodo == "PUT" else None
+            assert _operar(otra, usuario_id, metodo, sufijo, datos).status_code == 200
+        assert _documento(bd_limpia, usuario_id)["correo"] == correo_nuevo
+
+    assert enviar(otra, f"/api/productores/{productor_id}/desactivar").status_code == 200
+    assert _documento(bd_limpia, cuenta_productor)["activo"] is False
+    assert enviar(otra, f"/api/productores/{productor_id}/activar").status_code == 200
+    assert _documento(bd_limpia, cuenta_productor)["activo"] is True
+
+
+def test_el_correo_principal_no_distingue_mayusculas(app, admin, bd_limpia):
+    obligatorias = {"MONGODB_URI": "mongodb://x", "NOMBRE_BD": "x_dev", "SECRET_KEY": "x", "ENTORNO": "desarrollo"}
+    configuracion = cargar_configuracion({**obligatorias, "ADMIN_PRINCIPAL_CORREO": "  Administrador@Ejemplo.CO "})
+    assert configuracion["ADMIN_PRINCIPAL_CORREO"] == PRINCIPAL
+    vacia = cargar_configuracion({**obligatorias, "ADMIN_PRINCIPAL_CORREO": "  "})
+    assert vacia["ADMIN_PRINCIPAL_CORREO"] is None
+
+    _con_principal(app, configuracion["ADMIN_PRINCIPAL_CORREO"])
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    # En la base el correo quedó con mayúsculas (por ejemplo, editado desde Compass).
+    bd_limpia.usuarios.update_one({"_id": admin}, {"$set": {"correo": "Administrador@EJEMPLO.co"}})
+    antes = _documento(bd_limpia, admin)
+
+    for metodo, sufijo, datos in OPERACIONES_DE_ACCESO:
+        assert _operar(otra, admin, metodo, sufijo, datos).status_code == 403
+    assert _documento(bd_limpia, admin) == antes
+
+
+def test_la_lista_marca_las_cuentas_que_se_pueden_modificar(app, cliente, admin, bd_limpia):
+    _con_principal(app)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    crear_usuario_prueba(bd_limpia, "catador")
+
+    def marcas(sesion):
+        datos = sesion.get("/api/usuarios").get_json()
+        return {usuario["correo"]: usuario["acceso_modificable"] for usuario in datos["usuarios"]}
+
+    # El principal: a sí mismo no se modifica; a la otra administradora y al catador, sí.
+    assert marcas(cliente) == {PRINCIPAL: False, OTRA_ADMIN: True, "catador@ejemplo.co": True}
+    # La otra administradora: al principal no; su propia fila no muestra esos botones.
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    assert marcas(otra) == {PRINCIPAL: False, OTRA_ADMIN: True, "catador@ejemplo.co": True}
+    # Sin principal definido, ningún administrador marca a otro como modificable.
+    _con_principal(app, None)
+    assert marcas(cliente) == {PRINCIPAL: True, OTRA_ADMIN: False, "catador@ejemplo.co": True}
+
+
+def test_un_id_inexistente_sigue_dando_404(app, cliente, admin):
+    _con_principal(app)
+    for metodo, sufijo, datos in OPERACIONES_DE_ACCESO:
+        assert _operar(cliente, ID_FALSO, metodo, sufijo, datos).status_code == 404
