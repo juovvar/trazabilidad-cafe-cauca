@@ -36,7 +36,8 @@ def test_login_correcto(cliente, bd_limpia):
 
     panel = cliente.get("/panel")
     assert panel.status_code == 200
-    assert "Hola, Persona productor · Productor" in panel.get_data(as_text=True)
+    # Saludo según la hora de Colombia («Buenos días», «Buenas tardes»…) con el primer nombre.
+    assert ", Persona</h1>" in panel.get_data(as_text=True)
     assert "scrypt" not in panel.get_data(as_text=True)
 
 

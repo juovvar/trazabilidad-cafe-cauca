@@ -16,13 +16,21 @@ Redondeo: el `$round` de MongoDB redondea al par («banker's rounding»:
 85,005 → 85,0). El proyecto redondea con 0,5 hacia arriba, igual que el total
 de la venta, así que los pipelines devuelven sumas y conteos exactos y Python
 redondea con Decimal y ROUND_HALF_UP. La fila «Todos» sale de las mismas sumas.
+Los porcentajes de 8.4 se reparten por mayor residuo para que sumen 100.
 """
 
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from aplicacion.catalogos import ESTADOS_LOTE, ETAPA_COMPLETADA, ROL_PRODUCTOR
+from aplicacion.catalogos import (
+    ESTADO_LISTO_PARA_CATA,
+    ESTADO_VENDIDO,
+    ESTADOS_LOTE,
+    ETAPA_COMPLETADA,
+    ROL_PRODUCTOR,
+)
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
+from aplicacion.servicios.lotes import PROYECCION_LOTE_LISTA
 from aplicacion.utilidades import fechas
 
 # Desfase fijo de Colombia (sin horario de verano), igual que fechas.ZONA_COLOMBIA.
@@ -132,6 +140,67 @@ def pipeline_notas_por_proceso(alcance, desde, hasta_exclusivo):
     ]
 
 
+# Filas de «Lotes recientes» del panel.
+RECIENTES_PANEL = 5
+
+
+def pipeline_panel(alcance, inicio_mes, inicio_mes_siguiente):
+    """8.5 Cifras del panel del administrador y del productor, en una sola ida a la base.
+
+    Para el productor, el `$match` con su productor_id va antes del `$facet` y usa
+    el índice lotes_productor_actividad. Para el administrador el `$match` queda
+    vacío: los sub-pipelines de un `$facet` no usan índices, así que hace COLLSCAN.
+    Se acepta porque el panel necesita de todos modos todos los lotes (activos,
+    recientes y los del mes), son cientos y es una sola consulta en vez de cinco.
+    Las sumas salen exactas; Python divide y redondea (sección 8).
+    """
+    return [
+        {"$match": {**alcance}},
+        {"$facet": {
+            # «Lotes activos: 37, en 22 fincas»
+            "activos": [
+                {"$match": {"estado": {"$ne": ESTADO_VENDIDO}}},
+                {"$group": {"_id": None, "lotes": {"$sum": 1}, "fincas": {"$addToSet": "$finca_id"}}},
+                {"$project": {"_id": 0, "lotes": 1, "fincas": {"$size": "$fincas"}}},
+            ],
+            # «Catados este mes: 14, promedio 85,10» (también los ya vendidos)
+            "catados_mes": [
+                {"$match": {"cata.fecha": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente}}},
+                {"$group": {"_id": None, "lotes": {"$sum": 1}, "suma_puntajes": {"$sum": "$cata.puntaje"}}},
+                {"$project": {"_id": 0}},
+            ],
+            # «Kg vendidos este mes: 3.412, 9 ventas»
+            "vendido_mes": [
+                {"$match": {
+                    "etapas.venta.estado": ETAPA_COMPLETADA,
+                    "etapas.venta.fecha_fin": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente},
+                }},
+                {"$group": {"_id": None, "ventas": {"$sum": 1}, "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"}}},
+                {"$project": {"_id": 0}},
+            ],
+            # «4 lotes esperan cata. El más antiguo, CAU-2026-0161, desde el 10 nov.»
+            # El mismo filtro y el mismo orden de servicios/catas.py.
+            "esperan_cata": [
+                {"$match": {"estado": ESTADO_LISTO_PARA_CATA, "cata": {"$exists": False}}},
+                {"$sort": {"etapas.secado.fecha_fin": 1, "codigo": 1}},
+                {"$group": {
+                    "_id": None,
+                    "lotes": {"$sum": 1},
+                    "mas_antiguo": {"$first": "$codigo"},
+                    "desde": {"$first": "$etapas.secado.fecha_fin"},
+                }},
+                {"$project": {"_id": 0}},
+            ],
+            # Tabla «Lotes recientes»: el mismo orden de la lista de lotes.
+            "recientes": [
+                {"$sort": {"actualizado_en": -1, "_id": -1}},
+                {"$limit": RECIENTES_PANEL},
+                {"$project": dict(PROYECCION_LOTE_LISTA)},
+            ],
+        }},
+    ]
+
+
 # ---------- Redondeo ----------
 
 
@@ -163,10 +232,27 @@ def _kilos(kg):
     return int(redondear_mitad_arriba(kg))
 
 
-def _porcentaje(parte, total):
+def porcentajes_que_suman_100(conteos):
+    """Porcentajes enteros que suman exactamente 100, por el método del mayor residuo.
+
+    Redondear cada uno por separado puede dar 99 o 102. Aquí se toma el piso de
+    cada porcentaje y los puntos que faltan se reparten, uno por uno, a los de
+    mayor parte decimal. Si empatan, gana el primero en el orden recibido (el de
+    ESTADOS_LOTE). Todo con enteros: c·100 // total es el piso y c·100 % total,
+    la parte decimal multiplicada por el total, así que no hay errores de redondeo.
+    Sin lotes, todos son 0.
+    """
+    conteos = list(conteos)
+    total = sum(conteos)
     if total == 0:
-        return 0
-    return int(redondear_mitad_arriba(Decimal(parte) * 100 / total))
+        return [0] * len(conteos)
+    porcentajes = [conteo * 100 // total for conteo in conteos]
+    residuos = [conteo * 100 % total for conteo in conteos]
+    faltan = 100 - sum(porcentajes)
+    orden = sorted(range(len(conteos)), key=lambda i: (-residuos[i], i))
+    for i in orden[:faltan]:
+        porcentajes[i] += 1
+    return porcentajes
 
 
 # ---------- Rango ----------
@@ -305,12 +391,16 @@ def precio_por_proceso(bd, alcance, desde_utc, hasta_utc):
 
 
 def lotes_por_estado(bd, alcance):
-    """Los cinco estados en el orden del proceso, con 0 si no hay lotes, y su porcentaje."""
-    conteos = {fila["estado"]: fila["lotes"] for fila in bd.lotes.aggregate(pipeline_lotes_por_estado(alcance))}
-    total = sum(conteos.values())
+    """Los cinco estados en el orden del proceso, con 0 si no hay lotes, y su porcentaje.
+
+    Los porcentajes suman exactamente 100 (mayor residuo).
+    """
+    encontrados = {fila["estado"]: fila["lotes"] for fila in bd.lotes.aggregate(pipeline_lotes_por_estado(alcance))}
+    conteos = [encontrados.get(estado, 0) for estado in ESTADOS_LOTE]
+    total = sum(conteos)
     filas = [
-        {"estado": estado, "lotes": conteos.get(estado, 0), "porcentaje": _porcentaje(conteos.get(estado, 0), total)}
-        for estado in ESTADOS_LOTE
+        {"estado": estado, "lotes": lotes, "porcentaje": porcentaje}
+        for estado, lotes, porcentaje in zip(ESTADOS_LOTE, conteos, porcentajes_que_suman_100(conteos))
     ]
     return {"filas": filas, "total": {"lotes": total}, "fecha_corte": fechas.hoy_colombia().isoformat()}
 

@@ -10,7 +10,7 @@ from aplicacion.seguridad.decoradores import requiere_rol, requiere_sesion, usua
 from aplicacion.servicios import catas as servicio_catas
 from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios import lotes as servicio_lotes
-from aplicacion.servicios.usuarios import ETIQUETAS_ROL
+from aplicacion.utilidades import fechas
 from aplicacion.utilidades.errores import ErrorApi
 
 bp = Blueprint("paginas", __name__)
@@ -48,10 +48,18 @@ def cambiar_contrasena():
 @bp.get("/panel")
 @requiere_sesion
 def panel():
+    # Solo el saludo y la fecha van en el HTML; las cifras las trae paginas/panel.js
+    # desde /api/panel, que aplica el alcance y la cata a ciegas de cada rol.
+    ahora = fechas.ahora_colombia()
+    hoy = ahora.date()
     return render_template(
         "panel.html",
-        nombre=g.usuario["nombre"],
-        rol=ETIQUETAS_ROL[g.usuario["rol"]],
+        rol=g.usuario["rol"],
+        primer_nombre=(g.usuario["nombre"].split() or [""])[0],
+        saludo=fechas.saludo(ahora.hour),
+        fecha_larga=fechas.formatear_dia_largo(hoy),
+        mes_largo=f"{fechas.MESES_LARGOS[hoy.month - 1]} {hoy.year}",
+        corte=f"{hoy.day} {fechas.MESES[hoy.month - 1]}",
     )
 
 

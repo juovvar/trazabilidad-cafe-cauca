@@ -1,6 +1,17 @@
 """Registro de los blueprints."""
 
-from aplicacion.rutas import autenticacion, catas, fincas, lotes, paginas, productores, reportes, salud, usuarios
+from aplicacion.rutas import (
+    autenticacion,
+    catas,
+    fincas,
+    lotes,
+    paginas,
+    panel,
+    productores,
+    reportes,
+    salud,
+    usuarios,
+)
 
 
 def registrar_rutas(app):
@@ -13,3 +24,4 @@ def registrar_rutas(app):
     app.register_blueprint(lotes.bp)
     app.register_blueprint(catas.bp)
     app.register_blueprint(reportes.bp)
+    app.register_blueprint(panel.bp)

@@ -999,7 +999,7 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `lotes` | `lotes_estado_actividad` | `{estado: 1, actualizado_en: -1}` | | Filtro por estado de la lista del administrador, catas pendientes y lotes activos. |
 | `lotes` | `lotes_municipio` | `{"origen.municipio": 1}` | | Filtro por municipio y reporte por municipio. |
 | `lotes` | `lotes_proceso` | `{proceso: 1}` | | Filtro por proceso y reporte de precio por proceso. |
-| `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador. |
+| `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador y el conteo «Tus catas» de su panel (8.5). |
 | `lotes` | `lotes_cata_fecha` | `{"cata.fecha": 1}` | | Reportes por rango de fechas de cata: puntaje por municipio (8.1) y notas por proceso (8.7). Desde el paso 7a. |
 | `lotes` | `lotes_venta_fecha` | `{"etapas.venta.fecha_fin": 1}` | | Reportes por rango de fechas de venta: kilos por mes (8.2) y precio por proceso (8.3). `fecha_fin` solo existe con la venta completada. Desde el paso 7a. |
 
@@ -1019,9 +1019,10 @@ Los reportes (pantalla «Reportes», capturas 34 y 35) son pipelines de agregaci
 | 8.2 Kilos vendidos por mes | `pipeline_kilos_por_mes` | `kilos_por_mes.js` |
 | 8.3 Precio por proceso | `pipeline_precio_por_proceso` | `precio_por_proceso.js` |
 | 8.4 Lotes por estado | `pipeline_lotes_por_estado` | `lotes_por_estado.js` |
+| 8.5 Panel (`$facet`) | `pipeline_panel` | `panel.js` |
 | 8.7 Notas por proceso | `pipeline_notas_por_proceso` | `notas_por_proceso.js` |
 
-Los `.js` se regeneran con `python -m herramientas.crear_colecciones --solo-exportar` (`herramientas/exportar_consultas.py`). Las funciones se llaman con marcadores en lugar de los valores, así que `desde`, `hasta_exclusivo` y `...alcance` quedan como variables de mongosh al inicio del archivo. Cada archivo termina con `printjson(db.lotes.aggregate(pipeline).toArray())`. El arreglo `pipeline` también se puede pegar en la pestaña Aggregations de Compass. La prueba `test_consultas_exportadas_al_dia` (`pruebas/test_reportes.py`) falla si el archivo y la app dejan de coincidir.
+Los `.js` se regeneran con `python -m herramientas.crear_colecciones --solo-exportar` (`herramientas/exportar_consultas.py`). Las funciones se llaman con marcadores en lugar de los valores, así que las fechas (`desde` y `hasta_exclusivo`, o `inicio_mes` e `inicio_mes_siguiente` en el panel) y `...alcance` quedan como variables de mongosh al inicio del archivo. Cada archivo termina con `printjson(db.lotes.aggregate(pipeline).toArray())`. El arreglo `pipeline` también se puede pegar en la pestaña Aggregations de Compass. La prueba `test_consultas_exportadas_al_dia` (`pruebas/test_reportes.py`) falla si el archivo y la app dejan de coincidir.
 
 **API:** `GET /api/reportes?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`, solo lectura, para el administrador y el productor. El catador recibe 403: sus cifras, siempre a ciegas, están en sus propias pantallas. La página es `/reportes` (`plantillas/reportes.html` y `js/paginas/reportes.js`). No tiene gráficas: las capturas solo muestran tablas, y la propuesta deja fuera las «gráficas elaboradas».
 
@@ -1040,7 +1041,7 @@ Los `.js` se regeneran con `python -m herramientas.crear_colecciones --solo-expo
   - `$round` de MongoDB redondea al par («banker's rounding»): 85,005 → 85,00 y 300,5 → 300.
   - El proyecto redondea con `ROUND_HALF_UP`, igual que el total de la venta. Por eso los pipelines devuelven **sumas y conteos exactos**, y Python divide y redondea con `Decimal`.
   - Antes de dividir, cada suma de valores con 2 decimales se cuantiza a la centésima, para que el ruido binario del `double` (172.00999…) no cambie el redondeo.
-  - Puntajes, a 2 decimales. Kilos, a entero. Precios, a pesos enteros. Porcentajes, a entero.
+  - Puntajes, a 2 decimales. Kilos, a entero. Precios, a pesos enteros. Porcentajes, a entero por el método del mayor residuo, para que sumen 100 (8.4).
 - **Totales:** la fila «Todos» o «Total» se calcula en Python con las mismas sumas de las filas: el promedio total se pondera por número de lotes (8.1) o por kilos (8.3), no es un promedio de promedios.
 - **Lotes vendidos:** siguen contando. 8.1 y 8.7 filtran por la fecha de la cata, no por el estado. 8.2 y 8.3, por la venta completada. 8.4 incluye `vendido`.
 
@@ -1161,86 +1162,133 @@ Es la foto del día, sin rango de fechas. Índice: `lotes_estado_actividad` para
 - **El `$in`:** lleva los cinco estados de `ESTADOS_LOTE`. No descarta ningún lote, porque el validador solo admite esos cinco. Sin él, el administrador haría `COLLSCAN`; con él, el conteo sale del índice sin leer documentos.
 - **Python:**
   - Ordena las filas en el orden del proceso (en proceso → listo para cata → catado → en venta → vendido) y pone 0 en los estados sin lotes.
-  - Calcula el porcentaje de cada uno: entero, con 0,5 hacia arriba. Por el redondeo, la suma puede no dar exactamente 100; el Total muestra «100 %».
+  - Calcula los porcentajes con `porcentajes_que_suman_100` (ver abajo). Con lotes, suman exactamente 100 y el Total muestra «100 %»; sin lotes, todos son 0, sin dividir por cero.
   - `fecha_corte` es hoy en Colombia («Estado al 19 nov 2026»).
 
-### 8.5 Cifras del panel del administrador
+**Porcentajes por mayor residuo.** Redondear cada porcentaje por separado puede no sumar 100. Con los datos de demostración, el administrador veía 102 % y una productora 99 %. Desde el paso 7b se reparte así:
 
-Un solo `aggregate` sobre `lotes` con `$facet` calcula todas las cifras de la captura 33. `inicio_mes` e `inicio_mes_siguiente` son los límites del mes actual.
+1. Cada porcentaje se redondea hacia abajo: `lotes × 100 // total`.
+2. Faltan `100 − Σ pisos` puntos (como mucho, uno menos que el número de estados).
+3. Se reparten de a uno a los estados con mayor parte decimal (`lotes × 100 % total`, exacta con enteros). Si empatan, gana el primero en el orden de `ESTADOS_LOTE`.
 
-> **Pendiente (paso 7b).** Decidido:
-> - Se mantiene un solo `$facet`. Los sub-pipelines de un `$facet` no pueden usar índices, así que para el administrador hace `COLLSCAN`. Se justifica porque el panel necesita de todos modos todos los lotes, son cientos y es una sola ida a Atlas en vez de cinco.
-> - El productor le antepone `{"$match": {"productor_id": ...}}`, que sí usa `lotes_productor_actividad`.
->
-> Ajustes para el 7b:
-> - `esperan_cata` debe filtrar también `cata: {$exists: false}` y desempatar por `codigo`, como `servicios/catas.py`.
-> - `recientes` debe proyectar con `PROYECCION_LOTE_LISTA` y formar las filas con `_para_lista`.
-> - Los promedios se redondean en Python, como en la sección 8.
+| Lotes (en proceso / listo / catado / en venta / vendido) | Exactos | Uno por uno | Mayor residuo |
+|---|---|---|---|
+| 5 / 5 / 5 / 4 / 13 (32) | 15,625 ×3 / 12,5 / 40,625 | 16+16+16+13+41 = **102** | 16 / 16 / 16 / 12 / 40 |
+| 1 / 1 / 1 / 1 / 3 (7) | 14,29 ×4 / 42,86 | 14+14+14+14+43 = **99** | 15 / 14 / 14 / 14 / 43 |
+| 5 / 5 / 5 / 4 / 11 (30) | 16,67 ×3 / 13,33 / 36,67 | 17+17+17+13+37 = **101** | 17 / 17 / 17 / 13 / 36 |
+
+En el último caso, «vendido» (36,67) queda en 36. Empata en parte decimal con los tres primeros y pierde por el orden. Es la regla de desempate elegida: estable y predecible. Ningún porcentaje se aleja más de un punto de su valor exacto.
+
+### 8.5 Paneles de cada rol (paso 7b)
+
+Pantalla «Panel» de cada rol (capturas 33, 03 y 31). **API:** `GET /api/panel`, solo lectura, para los tres roles. No recibe parámetros: cualquiera responde 400, así nadie elige el alcance desde la URL. Servicio: `aplicacion/servicios/panel.py`. Página: `/panel` (`plantillas/panel.html` y `js/paginas/panel.js`). La plantilla solo lleva el saludo según la hora de Colombia y la fecha; las cifras las pinta el JS con `textContent`.
+
+#### Administrador y productor: un solo `$facet`
+
+Un `aggregate` sobre `lotes` calcula todas las cifras en una ida a la base. `inicio_mes` e `inicio_mes_siguiente` son la medianoche de Colombia del día 1 del mes actual y del siguiente. El mes es entero: una venta registrada con fecha posterior a hoy, dentro del mes, también cuenta.
+
+```python
+def pipeline_panel(alcance, inicio_mes, inicio_mes_siguiente):
+    return [
+        {"$match": {**alcance}},   # {} o {"productor_id": <de la sesión>}
+        {"$facet": {
+            # «Lotes activos: 37, en 22 fincas»
+            "activos": [
+                {"$match": {"estado": {"$ne": "vendido"}}},
+                {"$group": {"_id": None, "lotes": {"$sum": 1}, "fincas": {"$addToSet": "$finca_id"}}},
+                {"$project": {"_id": 0, "lotes": 1, "fincas": {"$size": "$fincas"}}},
+            ],
+            # «Catados este mes: 14, promedio 85,10» (también los ya vendidos)
+            "catados_mes": [
+                {"$match": {"cata.fecha": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente}}},
+                {"$group": {"_id": None, "lotes": {"$sum": 1}, "suma_puntajes": {"$sum": "$cata.puntaje"}}},
+                {"$project": {"_id": 0}},
+            ],
+            # «Kg vendidos este mes: 3.412, 9 ventas»
+            "vendido_mes": [
+                {"$match": {
+                    "etapas.venta.estado": "completada",
+                    "etapas.venta.fecha_fin": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente},
+                }},
+                {"$group": {"_id": None, "ventas": {"$sum": 1}, "kg_vendidos": {"$sum": "$etapas.venta.kg_vendidos"}}},
+                {"$project": {"_id": 0}},
+            ],
+            # «4 lotes esperan cata. El más antiguo, CAU-2026-0161, desde el 10 nov.»
+            "esperan_cata": [
+                {"$match": {"estado": "listo_para_cata", "cata": {"$exists": False}}},
+                {"$sort": {"etapas.secado.fecha_fin": 1, "codigo": 1}},
+                {"$group": {
+                    "_id": None,
+                    "lotes": {"$sum": 1},
+                    "mas_antiguo": {"$first": "$codigo"},
+                    "desde": {"$first": "$etapas.secado.fecha_fin"},
+                }},
+                {"$project": {"_id": 0}},
+            ],
+            # Tabla «Lotes recientes» / «Mis últimos lotes»
+            "recientes": [
+                {"$sort": {"actualizado_en": -1, "_id": -1}},
+                {"$limit": 5},
+                {"$project": PROYECCION_LOTE_LISTA},
+            ],
+        }},
+    ]
+```
+
+- **Alcance antes del `$facet`:** para el productor, el primer `$match` lleva el `productor_id` de la sesión, así que ninguna faceta ve lotes ajenos. Para el administrador queda vacío.
+- **`esperan_cata`:** usa el mismo filtro de «Catas pendientes» (`servicios/catas.py`), que exige además `cata: {$exists: false}`, y el mismo orden: el secado más antiguo primero y el código para desempatar. La prueba `test_esperan_cata_coincide_con_las_catas_pendientes` lo comprueba.
+  - Un `fecha_fin` ausente se ordenaría primero en MongoDB y último en Python. Eso no pasa, porque la app pone `listo_para_cata` en la misma escritura que completa el secado con su `fecha_fin` (el validador no ata el estado del lote a sus etapas).
+- **`recientes`:** proyecta con `PROYECCION_LOTE_LISTA` y cada fila se arma con `_para_lista` (`servicios/lotes.py`), igual que la lista de lotes. El nombre del productor solo sale para el administrador.
+- **Python:** el promedio de puntajes es la suma cuantizada dividida por los lotes, a 2 decimales con 0,5 hacia arriba (85,00 y 85,01 dan 85,01). Los kilos se redondean a entero. Una faceta vacía (ninguna venta en el mes) se muestra en 0, y el promedio sin catas, como `null`. Ya no se usan `$avg` ni `$round` del diseño inicial.
+- **Exportado:** `base_de_datos/consultas/panel.js`, generado desde `pipeline_panel`.
+
+**«Productores activos: 26 de 29 registrados»** (solo administrador) sale de una agregación sobre `productores`, en lugar de dos `count_documents`:
 
 ```python
 [
-    {"$facet": {
-        # «Lotes activos: 37, en 22 fincas»
-        "activos": [
-            {"$match": {"estado": {"$ne": "vendido"}}},
-            {"$group": {"_id": None, "lotes": {"$sum": 1}, "fincas": {"$addToSet": "$finca_id"}}},
-            {"$project": {"_id": 0, "lotes": 1, "fincas": {"$size": "$fincas"}}},
-        ],
-        # «Catados este mes: 14, promedio 85,10»
-        "catados_mes": [
-            {"$match": {"cata.fecha": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente}}},
-            {"$group": {"_id": None, "lotes": {"$sum": 1}, "promedio": {"$avg": "$cata.puntaje"}}},
-            {"$project": {"_id": 0, "lotes": 1, "promedio": {"$round": ["$promedio", 2]}}},
-        ],
-        # «Kg vendidos este mes: 3.412, 9 ventas»
-        "vendido_mes": [
-            {"$match": {
-                "etapas.venta.estado": "completada",
-                "etapas.venta.fecha_fin": {"$gte": inicio_mes, "$lt": inicio_mes_siguiente},
-            }},
-            {"$group": {"_id": None, "ventas": {"$sum": 1}, "kg": {"$sum": "$etapas.venta.kg_vendidos"}}},
-            {"$project": {"_id": 0, "ventas": 1, "kg": {"$round": ["$kg", 0]}}},
-        ],
-        # «4 lotes esperan cata. El más antiguo, CAU-2026-0161, desde el 10 nov.»
-        "esperan_cata": [
-            {"$match": {"estado": "listo_para_cata"}},
-            {"$sort": {"etapas.secado.fecha_fin": 1}},
-            {"$group": {
-                "_id": None,
-                "lotes": {"$sum": 1},
-                "mas_antiguo": {"$first": "$codigo"},
-                "desde": {"$first": "$etapas.secado.fecha_fin"},
-            }},
-            {"$project": {"_id": 0}},
-        ],
-        # Tabla «Lotes recientes»
-        "recientes": [
-            {"$sort": {"actualizado_en": -1}},
-            {"$limit": 5},
-            {"$project": {
-                "codigo": 1, "origen.finca": 1, "origen.municipio": 1, "origen.productor": 1,
-                "proceso": 1, "etapas.beneficio.tipo_honey": 1, "estado": 1,
-                "etapas.cosecha.estado": 1, "etapas.beneficio.estado": 1,
-                "etapas.secado.estado": 1, "etapas.venta.estado": 1,
-                "actualizado_en": 1,
-            }},
-        ],
-    }},
+    {"$group": {"_id": None, "registrados": {"$sum": 1}, "activos": {"$sum": {"$cond": ["$activo", 1, 0]}}}},
+    {"$project": {"_id": 0}},
 ]
 ```
 
-Cada faceta devuelve un arreglo; si está vacío (por ejemplo, ninguna venta en el mes), Python muestra 0.
+El panel del administrador hace así dos idas a la base: el `$facet` y esta agregación.
 
-**«Productores activos: 26 de 29 registrados»** sale de dos conteos simples:
+**El productor** ve el mismo `$facet` con su alcance:
+- «Tienes 3 lotes en curso en 2 fincas» sale de `activos`.
+- Sus cifras del mes y el aviso de sus lotes que esperan cata.
+- «Mis últimos lotes», como tarjetas. La captura 03 muestra «Secado · día 15 · 13,4 %», pero esos datos no están en `PROYECCION_LOTE_LISTA`: la tarjeta muestra la etapa actual («Secado · en curso»), como «Mis lotes».
+
+#### Planes (`explain`)
+
+| Rol | Plan | Por qué |
+|---|---|---|
+| Administrador | **`COLLSCAN`** | Los sub-pipelines de un `$facet` no usan índices, y el `$match` vacío no filtra nada. Se acepta porque el panel necesita de todos modos todos los lotes (activos, recientes, los del mes), son cientos y es una sola ida a Atlas en vez de cinco consultas con índice. |
+| Productor | `IXSCAN lotes_productor_actividad` → `FETCH` | El `$match {productor_id}` va antes del `$facet` y es el que usa el índice: el `$facet` solo recibe los lotes del productor. |
+| Catador («Tus catas») | `IXSCAN lotes_catador` | `$match {"cata.catador_id": ...}` y un `$group`. |
+
+`pruebas/test_panel.py` fija los tres planes: si el administrador dejara de hacer `COLLSCAN`, la prueba lo avisa para actualizar esta justificación.
+
+#### Catador: solo cifras a ciegas
+
+El catador **no** corre el `$facet`, porque sus filas llevan el origen. Su panel tiene:
+- **«Por catar: 4 lotes. El más antiguo espera desde el 10 nov.»** y los tres primeros pendientes salen de `listar_pendientes` (`servicios/catas.py`). Usa `PROYECCION_CATA_CIEGA` y arma cada lote con `_para_catador`, la misma doble lista blanca de «Catas pendientes» (sección 9.3).
+- **«Tus catas: 3 este mes · 12 en total»** sale de un conteo de sus propias catas: solo números, sin puntajes ni lotes.
 
 ```python
-db.productores.count_documents({"activo": True})
-db.productores.count_documents({})
+[
+    {"$match": {"cata.catador_id": <de la sesión>}},
+    {"$group": {
+        "_id": None,
+        "total": {"$sum": 1},
+        "este_mes": {"$sum": {"$cond": [
+            {"$and": [{"$gte": ["$cata.fecha", inicio_mes]}, {"$lt": ["$cata.fecha", inicio_mes_siguiente]}]}, 1, 0,
+        ]}},
+    }},
+    {"$project": {"_id": 0}},
+]
 ```
 
-**Panel del productor** («Tienes 3 lotes en curso en 2 fincas»): es la faceta `activos` con `productor_id` en el `$match`.
-
-**Panel del catador** («Por catar: 4 lotes»): es la faceta `esperan_cata` sin el `$group`, con la proyección ciega de la sección 9.3.
+La respuesta tiene solo `fecha_corte`, `por_catar`, `mas_antiguo`, `pendientes` y `mis_catas`. Las pruebas recorren sus claves y valores (las mismas `CLAVES_PROHIBIDAS` de `test_catas.py`) en la API y en la página.
 
 ### 8.6 Columnas «Fincas» y «Lotes activos» de la lista de productores
 

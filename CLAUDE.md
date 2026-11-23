@@ -134,7 +134,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Propuesta, estructura de carpetas, diseño completo y fuentes.
   - Paso 1: `documentacion/modelo_de_datos.md`.
   - Paso 2: validadores `$jsonSchema`, índices y sus pruebas.
-  - Paso 3: base del backend con configuración, extensiones y seguridad transversal (CSP, cabeceras, CSRF, rate limit, validación, decoradores de sesión y rol), autenticación con bloqueo por correo y `version_sesion`, `crear_administrador`, CSS migrado y pantallas de inicio de sesión, cambio de contraseña, error y panel provisional.
+  - Paso 3: base del backend con configuración, extensiones y seguridad transversal (CSP, cabeceras, CSRF, rate limit, validación, decoradores de sesión y rol), autenticación con bloqueo por correo y `version_sesion`, `crear_administrador`, CSS migrado y pantallas de inicio de sesión, cambio de contraseña, error y un panel provisional (reemplazado en el 7b).
   - Despliegue temprano en Render.
   - Paso 4a: armazón (`armazon.html`, `js/armazon.js`, menú por rol en `aplicacion/navegacion.py`), productores y usuarios (API, pantallas y pruebas). `error.html` usa el armazón solo con sesión. Las secciones que faltan tienen ya su ruta definitiva y muestran «Próximamente» (`SECCIONES_PROXIMAS`); cada pantalla nueva reemplaza esa vista con el mismo endpoint.
   - Paso 4b: fincas (API, pantallas «Mis fincas», registrar y editar, vista de solo lectura del administrador y pruebas). `Campo` admite listas (`list`) y `decimales`. El índice de fincas usa `collation es`, y `preparar_base` recrea un índice cuando cambian sus opciones.
@@ -153,8 +153,14 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Se reconocen sin campos nuevos: usuarios con correo `@bitacora.example` (dominio reservado, RFC 2606), sus productores (con cédula de la demo) y las fincas y lotes de esos productores.
     - Solo corre en bases `*_dev`; otra base exige `--permitir-otra-base` y escribir su nombre. Si ya hay demo se detiene; `--reiniciar` (con la misma confirmación) borra solo la demo, sin tocar contadores, índices ni validadores. Una sola contraseña pedida con `getpass`, nunca en el repositorio.
     - `pruebas/test_demostracion.py` fija las cifras de los reportes (Inzá 87,55 el mejor puntaje; natural > honey > lavado en precio).
+  - Paso 7b: paneles de los tres roles (`modelo_de_datos.md`, sección 8.5).
+    - `GET /api/panel` (`rutas/panel.py`, `servicios/panel.py`; sin parámetros, 400 si llega alguno) y `/panel` (`js/paginas/panel.js`).
+    - Administrador y productor: un solo `$facet` (`reportes.pipeline_panel`) con el alcance en el `$match` de antes. El administrador hace COLLSCAN (justificado); el productor usa `lotes_productor_actividad`. Productores activos: un `$group` sobre `productores`.
+    - Catador: a ciegas, sin el `$facet`. Usa `listar_pendientes` y un conteo de sus catas (`lotes_catador`).
+    - `esperan_cata` exige `cata: {$exists: false}` y desempata por código, como `servicios/catas.py`. `recientes` usa `PROYECCION_LOTE_LISTA` y `_para_lista`. La fila y la tarjeta de lote están en `js/filas_lote.js`.
+    - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
+    - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
 - **Pendiente, en este orden:**
-  1. Paso 7b: el panel de cada rol (sección 8.5, un `$facet`; prueba de cata a ciegas del panel del catador). Revisarlo con los datos de demostración cargados.
-  2. Pruebas finales de extremo a extremo.
-  3. README. Incluir cómo cargar los datos de demostración (`despliegue.md`, paso 8), que las contraseñas de los usuarios de demo no están en el repositorio y las cifras que dan los reportes.
+  1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
+  2. README. Incluir cómo cargar los datos de demostración (`despliegue.md`, paso 8), que las contraseñas de los usuarios de demo no están en el repositorio y las cifras que dan los reportes.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

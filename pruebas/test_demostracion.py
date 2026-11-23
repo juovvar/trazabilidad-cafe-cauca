@@ -262,6 +262,8 @@ def test_reportes_del_administrador_cuentan_la_historia(cargado):
     estados = {fila["estado"]: fila["lotes"] for fila in resultado["estados"]["filas"]}
     assert all(estados[estado] > 0 for estado in ESTADOS_LOTE)
     assert resultado["estados"]["total"]["lotes"] == 30
+    # Mayor residuo: antes, redondeando uno por uno, el administrador veía 102 %.
+    assert sum(fila["porcentaje"] for fila in resultado["estados"]["filas"]) == 100
 
     desde, hasta = reportes.limites_utc(date(2026, 6, 1), REFERENCIA)
     assert reportes.notas_por_proceso(cargado, {}, desde, hasta)
@@ -274,6 +276,7 @@ def test_reportes_de_un_productor_solo_con_lo_suyo(cargado):
     assert resultado["procesos"]["filas"]
     assert resultado["meses"]["total"]["ventas"] == 3
     assert resultado["estados"]["total"]["lotes"] == 7
+    assert sum(fila["porcentaje"] for fila in resultado["estados"]["filas"]) == 100
 
 
 # ---------- Segunda corrida, --reiniciar y destino ----------

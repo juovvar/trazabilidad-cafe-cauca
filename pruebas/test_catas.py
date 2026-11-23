@@ -397,6 +397,7 @@ def test_ninguna_respuesta_del_catador_identifica_el_origen(cliente, catador, li
 
     # Y en el resto de sus pantallas.
     revisar(cliente.get("/panel"), "panel", 200)
+    revisar(cliente.get("/api/panel"), "api del panel", 200)
 
 
 def test_las_listas_del_catador_solo_tienen_campos_ciegos(cliente, catador, listo, bd_limpia):

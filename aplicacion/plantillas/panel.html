@@ -1,14 +1,169 @@
 {% extends "armazon.html" %}
+{% from "_macros.html" import icono, alerta %}
+{#
+  Panel de cada rol (paso 7b; modelo de datos, sección 8.5).
+  - Administrador (captura 33): cifras del mes, lotes que esperan cata y lotes recientes.
+  - Productor (captura 03): sus lotes en curso, sus cifras del mes y sus últimos lotes.
+  - Catador (captura 31): lotes por catar y sus propias catas, siempre a ciegas.
+  Aquí solo van el saludo y la fecha: las cifras las trae paginas/panel.js
+  desde /api/panel, que aplica el alcance de cada rol.
+#}
 
 {% block titulo %}Panel{% endblock %}
 
+{% block scripts_pagina %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/panel.js') }}"></script>
+{% endblock %}
+
 {% block contenido %}
-{# Panel provisional: las cifras de cada rol llegan con los lotes. #}
-<div class="contenedor">
-  <div class="pila pila--1">
-    <h1 class="titulo">Panel</h1>
-    <p class="cuenta">Hola, {{ nombre }} · {{ rol }}</p>
+{% if rol == "administrador" %}
+<div class="contenedor contenedor--ancho" id="pagina-panel" data-rol="administrador">
+  <div class="encabezado">
+    <div class="pila pila--1">
+      <h1 class="titulo">Panel</h1>
+      <p class="cuenta">{{ mes_largo }} · corte al {{ corte }}</p>
+    </div>
+    <a class="btn btn--secundario" href="{{ url_for('paginas.reportes') }}">{{ icono("reportes", "icono icono--sm") }}<span>Ver reportes</span></a>
   </div>
-  <p class="sec">Este panel es provisional. Las cifras de tu rol llegan cuando estén los lotes.</p>
+
+  {{ alerta("alerta-panel") }}
+
+  <section class="cifras" aria-label="Cifras del mes">
+    <div class="cifra">
+      <span class="cifra__rotulo">LOTES ACTIVOS</span>
+      <span class="cifra__n" id="cifra-activos">–</span>
+      <span class="cifra__nota" id="nota-activos"></span>
+    </div>
+    <div class="cifra">
+      <span class="cifra__rotulo">CATADOS ESTE MES</span>
+      <span class="cifra__n" id="cifra-catados">–</span>
+      <span class="cifra__nota" id="nota-catados"></span>
+    </div>
+    <div class="cifra">
+      <span class="cifra__rotulo">KG VENDIDOS ESTE MES</span>
+      <span class="cifra__n"><span id="cifra-kg">–</span> <span class="cifra__u">kg</span></span>
+      <span class="cifra__nota" id="nota-kg"></span>
+    </div>
+    <div class="cifra">
+      <span class="cifra__rotulo">PRODUCTORES ACTIVOS</span>
+      <span class="cifra__n" id="cifra-productores">–</span>
+      <span class="cifra__nota" id="nota-productores"></span>
+    </div>
+  </section>
+
+  <div class="alerta alerta--espera" id="aviso-esperan" role="status" hidden>
+    {{ icono("reloj") }}
+    <p><strong id="esperan-titulo"></strong> <span id="esperan-texto"></span></p>
+  </div>
+
+  <section class="pila pila--6" aria-labelledby="titulo-recientes">
+    <div class="titulo-fila">
+      <h2 id="titulo-recientes">Lotes recientes</h2>
+      <a class="btn btn--texto" href="{{ url_for('paginas.lotes') }}">Ver todos los lotes</a>
+    </div>
+    <div class="tabla-caja" id="caja-recientes" hidden>
+      <table class="tabla tabla--tarjetas" id="tabla-recientes">
+        <caption class="oculto">Lotes con actividad más reciente</caption>
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Finca</th>
+            <th scope="col">Productor</th>
+            <th scope="col">Proceso</th>
+            <th scope="col">Etapa actual</th>
+            <th scope="col" class="num">Última actividad</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="vacio" id="estado-vacio" hidden>
+      {{ icono("lotes", "vacio__icono") }}
+      <p class="texto-lg fuerte">Todavía no hay lotes</p>
+      <p class="sec">Cada productor registra sus lotes desde su cuenta.</p>
+    </div>
+  </section>
 </div>
+
+{% elif rol == "productor" %}
+<div class="contenedor" id="pagina-panel" data-rol="productor">
+  <div class="saludo">
+    <p class="cuenta">{{ fecha_larga }}</p>
+    <h1 class="titulo">{{ saludo }}, {{ primer_nombre }}</h1>
+    <p id="resumen-activos" aria-live="polite">Cargando…</p>
+  </div>
+
+  {{ alerta("alerta-panel") }}
+
+  <section class="cifras" aria-label="Tus cifras del mes">
+    <div class="cifra">
+      <span class="cifra__rotulo">CATADOS ESTE MES</span>
+      <span class="cifra__n" id="cifra-catados">–</span>
+      <span class="cifra__nota" id="nota-catados"></span>
+    </div>
+    <div class="cifra">
+      <span class="cifra__rotulo">KG VENDIDOS ESTE MES</span>
+      <span class="cifra__n"><span id="cifra-kg">–</span> <span class="cifra__u">kg</span></span>
+      <span class="cifra__nota" id="nota-kg"></span>
+    </div>
+  </section>
+
+  <div class="alerta alerta--espera" id="aviso-esperan" role="status" hidden>
+    {{ icono("reloj") }}
+    <p><strong id="esperan-titulo"></strong> <span id="esperan-texto"></span></p>
+  </div>
+
+  <section class="pila pila--6" aria-labelledby="titulo-recientes">
+    <div class="titulo-fila">
+      <h2 id="titulo-recientes">Mis últimos lotes</h2>
+      <a class="btn btn--texto" href="{{ url_for('paginas.lotes') }}">Ver todos</a>
+    </div>
+    <ul class="lista" id="lista-recientes" hidden></ul>
+    <div class="vacio" id="estado-vacio" hidden>
+      {{ icono("lotes", "vacio__icono") }}
+      <p class="texto-lg fuerte">Aún no tienes lotes registrados</p>
+      <p class="sec">Registra tu primer lote cuando recojas la cosecha. Toma unos tres minutos.</p>
+      <a class="btn btn--principal" href="{{ url_for('paginas.registrar_lote') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar mi primer lote</span></a>
+    </div>
+  </section>
+
+  <div class="pila pila--2" id="bloque-registrar" hidden>
+    <p class="peq sec">¿Hiciste algo hoy en la finca? Anótalo antes de que se olvide.</p>
+    <a class="btn btn--principal btn--bloque" href="{{ url_for('paginas.registrar_etapa') }}">{{ icono("mas", "icono icono--sm") }}<span>Registrar etapa</span></a>
+  </div>
+</div>
+
+{% else %}
+<div class="contenedor" id="pagina-panel" data-rol="catador">
+  <div class="saludo">
+    <p class="cuenta">{{ fecha_larga }}</p>
+    <h1 class="titulo">{{ saludo }}, {{ primer_nombre }}</h1>
+  </div>
+
+  {{ alerta("alerta-panel") }}
+
+  <section class="cifra cifra--sola" aria-label="Lotes por catar">
+    <span class="cifra__rotulo">POR CATAR</span>
+    <span class="cifra__n"><span id="cifra-pendientes">–</span> <span class="cifra__u" id="unidad-pendientes">lotes</span></span>
+    <span class="cifra__nota" id="nota-antiguo"></span>
+  </section>
+
+  <section class="pila pila--6" aria-labelledby="titulo-pendientes">
+    <div class="titulo-fila">
+      <h2 id="titulo-pendientes">Pendientes</h2>
+      <a class="btn btn--texto" id="ver-pendientes" href="{{ url_for('paginas.catas_pendientes') }}">Ver todos</a>
+    </div>
+    <ul class="lista" id="lista-pendientes" hidden></ul>
+    <div class="vacio" id="estado-vacio" hidden>
+      {{ icono("casilla", "vacio__icono") }}
+      <p class="texto-lg fuerte">No hay lotes por catar</p>
+      <p class="sec">Cuando un productor complete el secado de un lote, aparecerá aquí.</p>
+    </div>
+  </section>
+
+  <p class="cuenta" id="mis-catas" aria-live="polite"></p>
+
+  <a class="btn btn--principal btn--bloque" id="catar-siguiente" href="{{ url_for('paginas.catas_pendientes') }}" hidden><span>Catar el siguiente lote</span>{{ icono("flecha-der", "icono icono--sm") }}</a>
+</div>
+{% endif %}
 {% endblock %}

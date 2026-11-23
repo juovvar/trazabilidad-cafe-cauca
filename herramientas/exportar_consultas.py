@@ -1,9 +1,10 @@
-"""Exporta los pipelines de los reportes a base_de_datos/consultas/*.js.
+"""Exporta los pipelines de los reportes y del panel a base_de_datos/consultas/*.js.
 
 Los archivos se generan con las mismas funciones `pipeline_*` que usa la app
 (aplicacion/servicios/reportes.py), llamadas con marcadores en lugar de los
-valores: `desde`, `hasta_exclusivo` y `...alcance` quedan como variables de
-mongosh declaradas al inicio del archivo. Así lo que se muestra en Compass o
+valores: las fechas (`desde` y `hasta_exclusivo`, o `inicio_mes` e
+`inicio_mes_siguiente`) y `...alcance` quedan como variables de mongosh
+declaradas al inicio del archivo. Así lo que se muestra en Compass o
 mongosh es exactamente lo que corre la aplicación, y la prueba
 `test_consultas_exportadas_al_dia` falla si alguien cambia uno sin el otro.
 
@@ -38,46 +39,70 @@ class Esparcir:
 @dataclass(frozen=True)
 class Consulta:
     funcion: object
-    con_rango: bool
+    # Variables de fecha que recibe la función después del alcance, en orden:
+    # (nombre, ISODate de ejemplo).
+    variables: tuple
     pregunta: str
     detalle: tuple
     indices: str
+    # Comentario sobre las variables de fecha, antes de declararlas.
+    nota_variables: tuple = ()
+
+
+# El rango de las capturas 34 y 35: del 1 jun al 19 nov 2026.
+RANGO = (
+    ("desde", "2026-06-01T05:00:00Z"),
+    ("hasta_exclusivo", "2026-11-20T05:00:00Z"),
+)
+NOTA_RANGO = (
+    "Rango: del 1 jun al 19 nov 2026, en la medianoche de Colombia (05:00Z).",
+    "hasta_exclusivo es el día siguiente a «hasta».",
+)
+# El mes del corte de la captura 33: noviembre de 2026.
+MES = (
+    ("inicio_mes", "2026-11-01T05:00:00Z"),
+    ("inicio_mes_siguiente", "2026-12-01T05:00:00Z"),
+)
+NOTA_MES = ("Mes actual: noviembre de 2026, en la medianoche de Colombia (05:00Z).",)
 
 
 CONSULTAS = {
     "puntaje_por_municipio": Consulta(
         reportes.pipeline_puntaje_por_municipio,
-        True,
+        RANGO,
         "8.1 ¿Qué municipio saca mejor puntaje?",
         (
             "Puntaje promedio por municipio de los lotes catados en el rango (también los vendidos).",
             "La app redondea el promedio en Python con 0,5 hacia arriba: $round de MongoDB redondea al par.",
         ),
         "lotes_cata_fecha (cata.fecha); para un productor, también lotes_productor_actividad.",
+        nota_variables=NOTA_RANGO,
     ),
     "kilos_por_mes": Consulta(
         reportes.pipeline_kilos_por_mes,
-        True,
+        RANGO,
         "8.2 ¿Cuántos kilos se vendieron cada mes?",
         (
             "Ventas completadas en el rango, agrupadas por el mes de Colombia (UTC-5) de la fecha de venta.",
             "La app rellena con 0 los meses sin ventas y redondea los kilos a entero.",
         ),
         "lotes_venta_fecha (etapas.venta.fecha_fin); para un productor, también lotes_productor_actividad.",
+        nota_variables=NOTA_RANGO,
     ),
     "precio_por_proceso": Consulta(
         reportes.pipeline_precio_por_proceso,
-        True,
+        RANGO,
         "8.3 ¿Qué proceso se paga mejor?",
         (
             "Kilos e ingresos por proceso. Precio promedio = ingresos / kg (ponderado por kilos):",
             "un promedio simple de precios haría pesar igual una venta de 10 kg y una de 500 kg.",
         ),
         "lotes_venta_fecha (etapas.venta.fecha_fin); para un productor, también lotes_productor_actividad.",
+        nota_variables=NOTA_RANGO,
     ),
     "lotes_por_estado": Consulta(
         reportes.pipeline_lotes_por_estado,
-        False,
+        (),
         "8.4 ¿Cuántos lotes hay en cada estado?",
         (
             "Foto del día, sin rango. El $in con los cinco estados no descarta ningún lote,",
@@ -87,12 +112,27 @@ CONSULTAS = {
     ),
     "notas_por_proceso": Consulta(
         reportes.pipeline_notas_por_proceso,
-        True,
+        RANGO,
         "8.7 ¿Qué notas de sabor salen más en cada proceso?",
         (
             "Sin pantalla en la app: consulta de ejemplo con $unwind sobre el arreglo cata.notas.",
         ),
         "lotes_cata_fecha (cata.fecha); para un productor, también lotes_productor_actividad.",
+        nota_variables=NOTA_RANGO,
+    ),
+    "panel": Consulta(
+        reportes.pipeline_panel,
+        MES,
+        "8.5 Cifras del panel del administrador y del productor",
+        (
+            "Un solo aggregate con $facet: lotes activos y sus fincas, catados del mes (suma de puntajes),",
+            "kilos vendidos del mes, lotes que esperan cata (el más antiguo) y los 5 lotes recientes.",
+            "La app divide y redondea en Python con 0,5 hacia arriba: $round de MongoDB redondea al par.",
+            "Los sub-pipelines de un $facet no usan índices. El administrador hace COLLSCAN: el panel",
+            "necesita todos los lotes y es una sola ida a la base en vez de cinco.",
+        ),
+        "productor: lotes_productor_actividad, por el $match que va antes del $facet; administrador: ninguno.",
+        nota_variables=NOTA_MES,
     ),
 }
 
@@ -148,9 +188,7 @@ def pipeline_exportado(nombre):
     """El pipeline de la app, con marcadores en lugar de los valores."""
     consulta = CONSULTAS[nombre]
     alcance = {Esparcir("alcance"): None}
-    if consulta.con_rango:
-        return consulta.funcion(alcance, Variable("desde"), Variable("hasta_exclusivo"))
-    return consulta.funcion(alcance)
+    return consulta.funcion(alcance, *(Variable(variable) for variable, _ in consulta.variables))
 
 
 def texto_consulta_js(nombre):
@@ -169,13 +207,8 @@ def texto_consulta_js(nombre):
         "// Se usa var (no const) para poder cargar varios archivos en la misma sesión.",
         "",
     ]
-    if consulta.con_rango:
-        lineas += [
-            "// Rango: del 1 jun al 19 nov 2026, en la medianoche de Colombia (05:00Z).",
-            "// hasta_exclusivo es el día siguiente a «hasta».",
-            'var desde = ISODate("2026-06-01T05:00:00Z");',
-            'var hasta_exclusivo = ISODate("2026-11-20T05:00:00Z");',
-        ]
+    lineas += [f"// {linea}" for linea in consulta.nota_variables]
+    lineas += [f'var {variable} = ISODate("{ejemplo}");' for variable, ejemplo in consulta.variables]
     lineas += [
         "// Administrador: {}. Productor: { productor_id: ObjectId(\"<id del productor>\") }.",
         "var alcance = {};",

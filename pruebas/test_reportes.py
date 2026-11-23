@@ -209,12 +209,12 @@ def _mes(anio, mes, ventas=0, kg=0, desde_dia=None, hasta_dia=None):
     return {"anio": anio, "mes": mes, "ventas": ventas, "kg_vendidos": kg, "desde_dia": desde_dia, "hasta_dia": hasta_dia}
 
 
-def _estados(en_proceso, listo, catado, en_venta, vendido):
-    conteos = {"en_proceso": en_proceso, "listo_para_cata": listo, "catado": catado, "en_venta": en_venta, "vendido": vendido}
-    total = sum(conteos.values())
+def _estados(conteos, porcentajes):
+    """Filas de 8.4 con los porcentajes calculados a mano (mayor residuo)."""
+    estados = ("en_proceso", "listo_para_cata", "catado", "en_venta", "vendido")
     return [
-        {"estado": estado, "lotes": lotes, "porcentaje": int((Decimal(lotes * 100) / total).quantize(Decimal(1), "ROUND_HALF_UP"))}
-        for estado, lotes in conteos.items()
+        {"estado": estado, "lotes": lotes, "porcentaje": porcentaje}
+        for estado, lotes, porcentaje in zip(estados, conteos, porcentajes)
     ]
 
 
@@ -301,7 +301,9 @@ def test_aurelio_solo_ve_lo_suyo(como_aurelio):
     ]
     # 9.475.201 / 302,5 = 31.322,98 → 31.323
     assert datos["procesos"]["total"] == {"ventas": 4, "kg_vendidos": 303, "ingresos": 9475201, "precio_promedio": 31323}
-    assert datos["estados"]["filas"] == _estados(1, 0, 1, 1, 4)
+    # 14,29 / 0 / 14,29 / 14,29 / 57,14: los pisos suman 99 y el punto que falta va al
+    # primero de los tres empatados en mayor parte decimal (en proceso).
+    assert datos["estados"]["filas"] == _estados((1, 0, 1, 1, 4), (15, 0, 14, 14, 57))
     assert datos["estados"]["total"] == {"lotes": 7}
 
 
@@ -320,9 +322,7 @@ def test_rosa_solo_ve_lo_suyo(como_rosa):
     assert datos["procesos"]["filas"] == [
         {"proceso": "lavado", "ventas": 1, "kg_vendidos": 50, "ingresos": 1550000, "precio_promedio": 31000},
     ]
-    assert datos["estados"]["filas"] == _estados(0, 1, 0, 0, 2)
-    assert datos["estados"]["filas"][1]["porcentaje"] == 33
-    assert datos["estados"]["filas"][4]["porcentaje"] == 67
+    assert datos["estados"]["filas"] == _estados((0, 1, 0, 0, 2), (0, 33, 0, 0, 67))
 
 
 def test_el_productor_no_ve_textos_de_otros(como_rosa):
@@ -430,8 +430,47 @@ def test_redondeo_con_cinco_hacia_arriba():
     assert reportes._promedio_puntaje(85.0 + 85.01, 2) == 85.01
     assert reportes._precio(60001, Decimal(2)) == 30001
     assert reportes._kilos(Decimal("300.5")) == 301
-    assert reportes._porcentaje(1, 8) == 13  # 12,5 → 13
-    assert reportes._porcentaje(0, 0) == 0
+
+
+# ---------- Porcentajes por mayor residuo (8.4) ----------
+
+
+@pytest.mark.parametrize(
+    "conteos, esperados",
+    [
+        # 15,625 ×3 / 12,5 / 40,625: pisos 97; los 3 puntos van a los empatados en
+        # 0,625, en el orden de ESTADOS_LOTE (redondear uno por uno daba 16×3+13+41 = 102).
+        ((5, 5, 5, 4, 13), (16, 16, 16, 12, 40)),
+        # 14,29 ×4 / 42,86: pisos 98; primero vendido (0,86) y luego en proceso (0,29).
+        ((1, 1, 1, 1, 3), (15, 14, 14, 14, 43)),
+        # 16,67 ×3 / 13,33 / 36,67: pisos 97; empatan cuatro en 0,67 y vendido queda
+        # fuera por ser el último en el orden (redondear uno por uno daba 101).
+        ((5, 5, 5, 4, 11), (17, 17, 17, 13, 36)),
+        ((1, 1, 1, 1, 6), (10, 10, 10, 10, 60)),
+        ((0, 1, 0, 0, 2), (0, 33, 0, 0, 67)),
+        ((0, 0, 0, 0, 7), (0, 0, 0, 0, 100)),
+    ],
+)
+def test_porcentajes_por_mayor_residuo(conteos, esperados):
+    porcentajes = reportes.porcentajes_que_suman_100(conteos)
+    assert tuple(porcentajes) == esperados
+    assert sum(porcentajes) == 100
+
+
+def test_porcentajes_sin_lotes():
+    assert reportes.porcentajes_que_suman_100([0, 0, 0, 0, 0]) == [0, 0, 0, 0, 0]
+
+
+def test_porcentajes_siempre_suman_100():
+    for a in range(0, 8):
+        for b in range(0, 8):
+            for c in range(1, 8):
+                conteos = [a, b, c, a + b, 2 * c + 1]
+                porcentajes = reportes.porcentajes_que_suman_100(conteos)
+                assert sum(porcentajes) == 100, conteos
+                # Ninguno se aleja más de un punto de su valor exacto.
+                total = sum(conteos)
+                assert all(abs(p - n * 100 / total) < 1 for p, n in zip(porcentajes, conteos)), conteos
 
 
 def test_la_suma_se_cuantiza_antes_de_dividir():
@@ -469,6 +508,8 @@ def _explain(bd, pipeline):
 
 
 DESDE_UTC, HASTA_UTC = reportes.limites_utc(date(2026, 6, 1), HOY)
+# Los pipelines reciben dos fechas (el rango o el mes) o ninguna.
+VALORES = {0: (), 2: (DESDE_UTC, HASTA_UTC)}
 ALCANCES = {"administrador": {}, "productor": {"productor_id": ID_AURELIO}}
 INDICES_ESPERADOS = {
     ("puntaje_por_municipio", "administrador"): {"lotes_cata_fecha"},
@@ -488,7 +529,7 @@ INDICES_ESPERADOS = {
 def test_cada_pipeline_usa_un_indice(datos, nombre, rol):
     consulta = CONSULTAS[nombre]
     alcance = ALCANCES[rol]
-    pipeline = consulta.funcion(alcance, DESDE_UTC, HASTA_UTC) if consulta.con_rango else consulta.funcion(alcance)
+    pipeline = consulta.funcion(alcance, *VALORES[len(consulta.variables)])
     etapas, indices = _etapas_del_plan(_explain(datos, pipeline))
     assert "IXSCAN" in etapas, etapas
     assert "COLLSCAN" not in etapas, etapas
@@ -498,7 +539,7 @@ def test_cada_pipeline_usa_un_indice(datos, nombre, rol):
 def test_el_primer_paso_es_un_match_con_el_alcance():
     for nombre, consulta in CONSULTAS.items():
         alcance = {"productor_id": ID_AURELIO}
-        pipeline = consulta.funcion(alcance, DESDE_UTC, HASTA_UTC) if consulta.con_rango else consulta.funcion(alcance)
+        pipeline = consulta.funcion(alcance, *VALORES[len(consulta.variables)])
         primero = pipeline[0]
         assert list(primero) == ["$match"], nombre
         assert primero["$match"]["productor_id"] == ID_AURELIO, nombre

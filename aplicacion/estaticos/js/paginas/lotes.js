@@ -5,13 +5,8 @@
 
 import { pedir } from "../api.js";
 import { buscar, crear, icono, mostrar, ocultar, ponerTexto } from "../dom.js";
-import {
-  contar,
-  ETIQUETAS_ESTADO_ETAPA,
-  ETIQUETAS_ETAPA,
-  formatearFecha,
-  formatearProceso,
-} from "../formato.js";
+import { filaLote } from "../filas_lote.js";
+import { contar } from "../formato.js";
 import { mostrarAlerta, textoDeError } from "../formularios.js";
 
 const ESPERA_BUSQUEDA_MS = 300;
@@ -83,42 +78,6 @@ function guardarEnLaDireccion(parametros) {
 
 // ---------- Tabla ----------
 
-function celda(etiqueta, ...hijos) {
-  return crear("td", { atributos: { "data-etiqueta": etiqueta } }, ...hijos);
-}
-
-function insigniaEtapa(actual) {
-  const texto = `${ETIQUETAS_ETAPA[actual.etapa]} · ${ETIQUETAS_ESTADO_ETAPA[actual.estado]}`;
-  if (actual.estado === "en_curso") {
-    return crear("span", { clase: "insignia insignia--curso" }, icono("nodo-curso"), crear("span", { texto }));
-  }
-  if (actual.estado === "pendiente") {
-    return crear("span", { clase: "insignia insignia--pendiente" }, icono("nodo-pendiente"), crear("span", { texto }));
-  }
-  return crear("span", { clase: "insignia" }, icono("chulo"), crear("span", { texto }));
-}
-
-function fila(lote) {
-  const enlace = crear("a", {
-    clase: "codigo",
-    texto: lote.codigo,
-    atributos: { href: `/lotes/${encodeURIComponent(lote._id)}` },
-  });
-  const celdas = [
-    crear("td", {}, enlace),
-    celda("Finca", crear("span", { clase: "persona" }, crear("strong", { texto: lote.finca }), crear("span", { texto: lote.municipio }))),
-  ];
-  if (esAdministrador) celdas.push(celda("Productor", lote.productor));
-  celdas.push(
-    celda("Proceso", formatearProceso(lote.proceso, lote.tipo_honey)),
-    celda("Etapa actual", insigniaEtapa(lote.etapa_actual)),
-  );
-  const fecha = celda("Última actividad", formatearFecha(lote.actualizado_en));
-  fecha.className = "num";
-  celdas.push(fecha);
-  return crear("tr", {}, ...celdas);
-}
-
 function mostrarVacio(datos) {
   const conFiltros = activos().length > 0;
   buscar("#vacio-icono-lotes").hidden = conFiltros;
@@ -146,7 +105,7 @@ function pintar(datos) {
     cuenta,
     activos().length > 0 ? `${contar(datos.total, "lote", "lotes")} con estos filtros · ${datos.total_general} en total` : total,
   );
-  cuerpoTabla.replaceChildren(...datos.lotes.map(fila));
+  cuerpoTabla.replaceChildren(...datos.lotes.map((lote) => filaLote(lote, esAdministrador)));
   if (datos.lotes.length === 0) {
     mostrarVacio(datos);
   } else {

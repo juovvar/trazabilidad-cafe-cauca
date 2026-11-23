@@ -34,6 +34,11 @@ def a_fecha_utc(dia):
 
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+MESES_LARGOS = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+DIAS_SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 
 def a_dia_colombia(fecha):
@@ -46,3 +51,17 @@ def a_dia_colombia(fecha):
 def formatear_dia(dia):
     """date → «17 nov 2026», como lo muestran las pantallas."""
     return f"{dia.day:02d} {MESES[dia.month - 1]} {dia.year}"
+
+
+def formatear_dia_largo(dia):
+    """date → «jueves 19 nov 2026» (encabezado del panel)."""
+    return f"{DIAS_SEMANA[dia.weekday()]} {dia.day} {MESES[dia.month - 1]} {dia.year}"
+
+
+def saludo(hora):
+    """Hora de Colombia (0–23) → «Buenos días», «Buenas tardes» o «Buenas noches»."""
+    if 5 <= hora < 12:
+        return "Buenos días"
+    if 12 <= hora < 19:
+        return "Buenas tardes"
+    return "Buenas noches"
