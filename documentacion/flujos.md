@@ -156,6 +156,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 - **E1. Correo repetido.** Responde 409 con «Ya existe un usuario con ese correo.».
 - **E2. El productor elegido ya tiene cuenta, o lo desactivaron mientras tanto.** Responde 409 con «Ese productor ya tiene cuenta.» o 400 con «El productor no existe o está inactivo.». La pantalla vuelve a cargar el selector.
 - **E3. Se envía `productor_id` con otro rol.** Responde 400 con «Solo el rol productor tiene productor asociado.».
+- **E9. Correo reservado.** El correo es `ADMIN_PRINCIPAL_CORREO` (sin distinguir mayúsculas), exista o no esa cuenta: responde 409 con «Ese correo está reservado para el administrador principal.» (ver 4.5).
 
 ### 4.2 Editar
 
@@ -167,7 +168,10 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 **Flujos excepcionales**
 - **E4.** El correo ya lo usa otra cuenta (409).
-- **E8.** Cambiar el correo de un administrador protegido (403, ver 4.5). El nombre sí se edita siempre.
+- **E8.** Editar (nombre o correo) un administrador protegido (403, ver 4.5).
+- **E9.** Poner el correo del principal a cualquier otra cuenta, incluida la propia (409, ver 4.5).
+
+*Pendiente (Perfil):* cada usuario, incluido el principal, podrá cambiar su propio nombre desde una pantalla «Perfil», todavía sin implementar. Mientras tanto, el nombre del principal se corrige por Compass con `bitacora_admin`.
 
 ### 4.3 Restablecer la contraseña
 
@@ -191,17 +195,18 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ### 4.5 El administrador principal
 
-Desactivar, activar, restablecer la contraseña y cambiar el correo le quitan o le devuelven el acceso a una cuenta. Sobre los administradores, esas cuatro operaciones siguen una regla aparte. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
+Desactivar, activar, restablecer la contraseña y editar (nombre o correo) siguen una regla aparte cuando la cuenta es de un administrador. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
 
-- Nadie modifica al principal desde la app, ni siquiera él mismo cambia su propio correo. Si lo cambiara, dejaría de coincidir con la variable y perdería su condición sin darse cuenta.
+- Nadie modifica al principal desde la app, ni siquiera él mismo edita su cuenta (ni el nombre ni el correo). Si cambiara el correo, dejaría de coincidir con la variable y perdería su condición sin darse cuenta.
 - Solo el principal modifica a **otros** administradores.
 - Si la variable no está definida, ningún administrador modifica a otro.
-- Sobre productores y catadores, todo sigue igual para cualquier administrador. Editar el nombre está permitido siempre, y un administrador que no es el principal puede cambiar su propio correo.
+- Sobre productores y catadores, todo sigue igual para cualquier administrador. Un administrador que no es el principal edita su propio nombre y correo.
+- **El correo del principal está reservado.** La API no crea una cuenta con ese correo ni se lo pone a otra (incluida la propia), exista o no la cuenta del principal: responde 409 `correo_reservado` (E9). Si no, cualquiera podría convertirse en principal. La cuenta del principal se crea solo con la CLI `crear_administrador`.
 
 **Excepcional E8. Cuenta de administrador protegida.** Responde **403** con «Esta cuenta de administrador no se puede modificar desde la aplicación.», y la base no cambia.
 - La condición va en el filtro de la escritura: excluye el correo principal (expresión regular anclada, sin distinguir mayúsculas) y, si quien opera no es el principal, excluye `rol: administrador`. Así la comprobación y el cambio son una sola operación atómica. Si el filtro no coincide, una segunda lectura elige entre 404 y 403.
-- La lista (`GET /api/usuarios`) envía `acceso_modificable` en cada fila, calculado con la misma regla, y la pantalla oculta «Restablecer contraseña», «Desactivar» y «Activar» donde daría 403. La API sigue siendo la que decide.
-- Lo excepcional (por ejemplo, cambiar el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
+- La lista (`GET /api/usuarios`) envía `acceso_modificable` en cada fila, calculado con la misma regla, y la pantalla oculta «Editar», «Restablecer contraseña», «Desactivar» y «Activar» donde daría 403 (en su lugar muestra «Protegida», o solo «Tu cuenta» en la fila del principal). La API sigue siendo la que decide.
+- Lo excepcional (por ejemplo, cambiar el nombre o el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
 
 *Por qué:* sin esta regla, un administrador podría desactivar a los demás, o reactivar una cuenta que el principal desactivó a propósito, y quedarse con el control. Con la regla, el principal es la única cuenta que no se puede perder desde la app. Las demás cuentas de administrador dependen de él, y sin principal definido ninguna puede actuar contra otra.
 

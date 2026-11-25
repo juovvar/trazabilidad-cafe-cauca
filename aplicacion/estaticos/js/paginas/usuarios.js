@@ -55,16 +55,19 @@ function botonTexto(texto, alHacerClic) {
 }
 
 function fila(usuario, esPropia) {
-  // `acceso_modificable` lo calcula la API con la regla del administrador principal.
-  // La API vuelve a comprobarla: aquí solo se ocultan los botones que darían 403.
+  // `acceso_modificable` lo calcula la API con la regla del administrador principal
+  // (también para editar). La API vuelve a comprobarla: aquí solo se ocultan los
+  // botones que darían 403.
+  const editar = () => botonTexto("Editar", () => empezarEdicion(usuario));
   let acciones;
   if (esPropia) {
-    acciones = [crear("span", { clase: "peq sec", texto: "Tu cuenta" }), botonTexto("Editar", () => empezarEdicion(usuario))];
+    acciones = [crear("span", { clase: "peq sec", texto: "Tu cuenta" })];
+    if (usuario.acceso_modificable) acciones.push(editar());
   } else if (!usuario.acceso_modificable) {
-    acciones = [botonTexto("Editar", () => empezarEdicion(usuario))];
+    acciones = [crear("span", { clase: "peq sec", texto: "Protegida" })];
   } else {
     acciones = [
-      botonTexto("Editar", () => empezarEdicion(usuario)),
+      editar(),
       botonTexto("Restablecer contraseña", () => restablecer(usuario)),
       botonTexto(usuario.activo ? "Desactivar" : "Activar", () => cambiarEstado(usuario)),
     ];

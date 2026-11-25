@@ -66,6 +66,7 @@ ESQUEMA_EDITAR = {
 MENSAJE_CORREO_DUPLICADO = "Ya existe un usuario con ese correo."
 MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
+MENSAJE_CORREO_RESERVADO = "Ese correo está reservado para el administrador principal."
 
 ETIQUETAS_ROL = {
     "administrador": "Administrador",
@@ -222,9 +223,10 @@ def _campo_duplicado(error):
 
 # ---------- Administrador principal (flujos.md, caso 4, E8) ----------
 #
-# Desactivar, activar, restablecer la contraseña y cambiar el correo pueden quitarle
-# o devolverle el acceso a una cuenta. Sobre un administrador, eso solo lo hace el
-# principal (ADMIN_PRINCIPAL_CORREO), y al principal no lo toca nadie desde la app.
+# Desactivar, activar, restablecer la contraseña y editar (nombre o correo) a un
+# administrador solo lo hace el principal (ADMIN_PRINCIPAL_CORREO), y al principal no
+# lo toca nadie desde la app, ni él mismo. Su correo queda reservado: la API no deja
+# crear ni editar otra cuenta con él (solo la CLI `crear_administrador` lo crea).
 # `principal` llega ya en minúsculas, o None si la variable no está definida.
 
 
@@ -248,7 +250,8 @@ def _filtro_protegido(actor, usuario_id, principal):
 
 
 def puede_cambiar_acceso(actor, usuario, principal):
-    """Lo mismo que `_filtro_protegido`, en Python: solo para que la lista oculte botones."""
+    """Lo mismo que `_filtro_protegido`, en Python: solo para que la lista oculte botones
+    (Editar, Restablecer contraseña, Desactivar y Activar)."""
     if es_principal(usuario, principal):
         return False
     if usuario["_id"] == actor["_id"]:
@@ -261,6 +264,15 @@ def _no_coincidio(bd, usuario_id):
     if bd.usuarios.find_one({"_id": usuario_id}, {"_id": 1}) is None:
         return ErrorApi(404)
     return ErrorApi(403, MENSAJE_CUENTA_PROTEGIDA, "cuenta_protegida")
+
+
+def _correo_reservado(correo, principal):
+    """El correo (ya en minúsculas) es el del principal. Igual exista o no su cuenta."""
+    return principal is not None and correo == principal
+
+
+def _error_correo_reservado():
+    return ErrorApi(409, MENSAJE_CORREO_RESERVADO, "correo_reservado", {"campos": {"correo": MENSAJE_CORREO_RESERVADO}})
 
 
 def listar(bd, actor, principal):
@@ -278,13 +290,16 @@ def buscar_para_lista(bd, usuario_id):
     return bd.usuarios.find_one({"_id": usuario_id}, PROYECCION_LISTA_USUARIOS)
 
 
-def crear_con_temporal(bd, datos):
+def crear_con_temporal(bd, datos, principal):
     """Crea el usuario con una contraseña temporal y devuelve (usuario, temporal).
 
     Si el rol es productor, exige un productor activo que todavía no tenga
     cuenta. El índice único parcial sobre productor_id es la defensa final.
+    El correo del principal está reservado: esta ruta no crea su cuenta.
     """
     datos = validar(datos, ESQUEMA_CREAR_DESDE_API)
+    if _correo_reservado(datos["correo"].lower(), principal):
+        raise _error_correo_reservado()
     productor_id = None
     if datos["rol"] == ROL_PRODUCTOR:
         if "productor_id" not in datos:
@@ -316,9 +331,11 @@ def crear_con_temporal(bd, datos):
 def editar(bd, actor, usuario_id, datos, principal):
     """Cambia nombre y correo. Devuelve (usuario, sesiones_cerradas).
 
-    El correo es el dato de inicio de sesión: si cambia, se cierran todas las
-    sesiones de la cuenta (sube version_sesion). Por eso cambiarlo sigue la regla
-    del administrador principal; el nombre lo edita cualquier administrador.
+    Editar sigue la regla del administrador principal, cambie o no el correo: la
+    condición va siempre en el filtro del update_one. La lectura previa no decide
+    permisos; solo dice si el correo cambia. El correo es el dato de inicio de
+    sesión: si cambia, se cierran todas las sesiones de la cuenta (sube
+    version_sesion).
     """
     datos = validar(datos, ESQUEMA_EDITAR)
     datos["correo"] = datos["correo"].lower()
@@ -328,12 +345,14 @@ def editar(bd, actor, usuario_id, datos, principal):
     actual = bd.usuarios.find_one({"_id": usuario_id}, {"correo": 1})
     if actual is None:
         raise ErrorApi(404)
+    # Al propio principal lo frena el filtro (403); a cualquier otra cuenta, la reserva.
+    if _correo_reservado(datos["correo"], principal) and not es_principal(actual, principal):
+        raise _error_correo_reservado()
     cambio = {"$set": datos}
-    filtro = {"_id": usuario_id}
+    filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}
     cierra_sesiones = datos["correo"] != actual["correo"]
     if cierra_sesiones:
         cambio["$inc"] = {"version_sesion": 1}
-        filtro.update(_filtro_protegido(actor, usuario_id, principal))
     try:
         resultado = bd.usuarios.update_one(filtro, cambio)
     except DuplicateKeyError as error:

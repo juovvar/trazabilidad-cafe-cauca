@@ -37,7 +37,7 @@ def listar():
 @limite_escritura
 @requiere_rol(ROL_ADMINISTRADOR)
 def crear():
-    usuario, temporal = usuarios.crear_con_temporal(obtener_bd(), leer_json())
+    usuario, temporal = usuarios.crear_con_temporal(obtener_bd(), leer_json(), _principal())
     _registrar("creó", usuario["_id"])
     return jsonify(usuario=usuario, contrasena_temporal=temporal), 201
 

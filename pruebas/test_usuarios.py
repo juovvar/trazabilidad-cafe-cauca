@@ -6,7 +6,11 @@ import pytest
 from bson import ObjectId
 
 from aplicacion.configuracion import cargar_configuracion
-from aplicacion.servicios.usuarios import MENSAJE_CUENTA_PROTEGIDA, generar_contrasena_temporal
+from aplicacion.servicios.usuarios import (
+    MENSAJE_CORREO_RESERVADO,
+    MENSAJE_CUENTA_PROTEGIDA,
+    generar_contrasena_temporal,
+)
 from pruebas.conftest import (
     CONTRASENA_PRUEBA,
     crear_cuenta_de_productor,
@@ -411,33 +415,164 @@ def test_sin_principal_ningun_administrador_toca_a_otro(app, cliente, admin, bd_
     assert _documento(bd_limpia, otra) == antes
 
 
-def test_el_principal_no_cambia_su_correo_pero_si_su_nombre(app, cliente, admin, bd_limpia):
+@pytest.mark.parametrize(
+    "datos",
+    [
+        {"nombre": "Persona administrador", "correo": "principal.nuevo@ejemplo.co"},
+        {"nombre": "Ana Lucía Principal", "correo": PRINCIPAL},  # solo el nombre
+    ],
+)
+def test_el_principal_no_edita_su_propia_cuenta(app, cliente, admin, bd_limpia, datos):
+    # Su nombre se corregirá desde «Perfil» (pendiente); por ahora, por Compass.
     _con_principal(app)
     antes = _documento(bd_limpia, admin)
 
-    datos = {"nombre": "Persona administrador", "correo": "principal.nuevo@ejemplo.co"}
     respuesta = enviar(cliente, f"/api/usuarios/{admin}", datos, metodo="PUT")
+
     assert respuesta.status_code == 403
     assert respuesta.get_json()["error"] == MENSAJE_CUENTA_PROTEGIDA
     assert _documento(bd_limpia, admin) == antes
 
-    datos = {"nombre": "Ana Lucía Principal", "correo": PRINCIPAL}
-    assert enviar(cliente, f"/api/usuarios/{admin}", datos, metodo="PUT").status_code == 200
-    assert _documento(bd_limpia, admin)["nombre"] == "Ana Lucía Principal"
 
-
-def test_otro_administrador_edita_el_nombre_del_principal_y_su_propio_correo(app, admin, bd_limpia):
-    _con_principal(app)
+@pytest.mark.parametrize("principal", [None, PRINCIPAL])
+def test_otro_administrador_edita_su_propia_cuenta(app, admin, bd_limpia, principal):
+    _con_principal(app, principal)
     otra_id = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
     otra = _otro_cliente(app, OTRA_ADMIN)
 
-    datos = {"nombre": "Nombre Corregido", "correo": PRINCIPAL}
-    assert enviar(otra, f"/api/usuarios/{admin}", datos, metodo="PUT").status_code == 200
-    assert _documento(bd_limpia, admin)["nombre"] == "Nombre Corregido"
+    datos = {"nombre": "Otra Administradora", "correo": OTRA_ADMIN}
+    assert enviar(otra, f"/api/usuarios/{otra_id}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, otra_id)["nombre"] == "Otra Administradora"
 
-    datos = {"nombre": "Persona administrador", "correo": "otra.propia@ejemplo.co"}
+    datos = {"nombre": "Otra Administradora", "correo": "otra.propia@ejemplo.co"}
     assert enviar(otra, f"/api/usuarios/{otra_id}", datos, metodo="PUT").status_code == 200
     assert _documento(bd_limpia, otra_id)["correo"] == "otra.propia@ejemplo.co"
+
+
+@pytest.mark.parametrize("objetivo", ["principal", "tercero"])
+def test_otro_administrador_no_cambia_el_nombre_de_otro_administrador(app, admin, bd_limpia, objetivo):
+    _con_principal(app)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    tercero = crear_usuario_prueba(bd_limpia, "administrador", correo=TERCER_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    usuario_id, correo = (admin, PRINCIPAL) if objetivo == "principal" else (tercero, TERCER_ADMIN)
+    antes = _documento(bd_limpia, usuario_id)
+
+    datos = {"nombre": "Nombre Cambiado", "correo": correo}  # mismo correo: solo el nombre
+    respuesta = enviar(otra, f"/api/usuarios/{usuario_id}", datos, metodo="PUT")
+
+    assert respuesta.status_code == 403
+    assert respuesta.get_json()["error"] == MENSAJE_CUENTA_PROTEGIDA
+    assert _documento(bd_limpia, usuario_id) == antes
+
+
+def test_sin_principal_nadie_cambia_el_nombre_de_otro_administrador(app, cliente, admin, bd_limpia):
+    assert app.config["ADMIN_PRINCIPAL_CORREO"] is None
+    otra = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    antes = _documento(bd_limpia, otra)
+
+    datos = {"nombre": "Nombre Cambiado", "correo": OTRA_ADMIN}
+    respuesta = enviar(cliente, f"/api/usuarios/{otra}", datos, metodo="PUT")
+
+    assert respuesta.status_code == 403
+    assert _documento(bd_limpia, otra) == antes
+
+
+def test_el_principal_cambia_el_nombre_de_otro_administrador(app, cliente, admin, bd_limpia):
+    _con_principal(app)
+    otra = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+
+    datos = {"nombre": "Otra Administradora", "correo": OTRA_ADMIN}
+    respuesta = enviar(cliente, f"/api/usuarios/{otra}", datos, metodo="PUT")
+
+    assert respuesta.status_code == 200
+    documento = _documento(bd_limpia, otra)
+    assert documento["nombre"] == "Otra Administradora"
+    assert documento["version_sesion"] == 0  # no cambió el correo: sus sesiones siguen
+
+
+@pytest.mark.parametrize("principal", [None, PRINCIPAL])
+def test_otro_administrador_cambia_el_nombre_de_productores_y_catadores(app, admin, bd_limpia, principal):
+    _con_principal(app, principal)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    catador = crear_usuario_prueba(bd_limpia, "catador")
+    cuenta_productor = crear_cuenta_de_productor(bd_limpia, crear_productor_prueba(bd_limpia), "rosa@ejemplo.co")
+
+    for usuario_id, correo in ((catador, "catador@ejemplo.co"), (cuenta_productor, "rosa@ejemplo.co")):
+        datos = {"nombre": "Nombre Corregido", "correo": correo}
+        assert enviar(otra, f"/api/usuarios/{usuario_id}", datos, metodo="PUT").status_code == 200
+        assert _documento(bd_limpia, usuario_id)["nombre"] == "Nombre Corregido"
+
+
+# ---------- Correo del principal reservado ----------
+
+PRINCIPAL_SIN_CUENTA = "principal.ausente@ejemplo.co"
+
+
+def _principal_reservado(app, existe):
+    """Fija el principal: el `admin` del fixture (existe) o un correo sin cuenta."""
+    correo = PRINCIPAL if existe else PRINCIPAL_SIN_CUENTA
+    _con_principal(app, correo)
+    return correo
+
+
+def _es_correo_reservado(respuesta):
+    cuerpo = respuesta.get_json()
+    return (
+        respuesta.status_code == 409
+        and cuerpo["codigo"] == "correo_reservado"
+        and cuerpo["error"] == MENSAJE_CORREO_RESERVADO
+        and cuerpo["campos"] == {"correo": MENSAJE_CORREO_RESERVADO}
+    )
+
+
+@pytest.mark.parametrize("existe", [True, False])
+@pytest.mark.parametrize("rol", ["catador", "administrador"])
+def test_no_se_crea_una_cuenta_con_el_correo_del_principal(app, cliente, admin, bd_limpia, existe, rol):
+    correo = _principal_reservado(app, existe)
+    total = bd_limpia.usuarios.count_documents({})
+
+    datos = {"nombre": "Cuenta Impostora", "correo": correo.upper(), "rol": rol}
+    respuesta = enviar(cliente, "/api/usuarios", datos)
+
+    assert _es_correo_reservado(respuesta)
+    assert bd_limpia.usuarios.count_documents({}) == total
+
+
+@pytest.mark.parametrize("existe", [True, False])
+def test_no_se_edita_otra_cuenta_al_correo_del_principal(app, cliente, admin, bd_limpia, existe):
+    correo = _principal_reservado(app, existe)
+    catador = crear_usuario_prueba(bd_limpia, "catador")
+    antes = _documento(bd_limpia, catador)
+
+    datos = {"nombre": "Persona catador", "correo": correo.title()}
+    respuesta = enviar(cliente, f"/api/usuarios/{catador}", datos, metodo="PUT")
+
+    assert _es_correo_reservado(respuesta)
+    assert _documento(bd_limpia, catador) == antes
+
+
+@pytest.mark.parametrize("existe", [True, False])
+def test_un_administrador_no_toma_el_correo_del_principal_en_su_cuenta(app, admin, bd_limpia, existe):
+    correo = _principal_reservado(app, existe)
+    otra_id = crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    antes = _documento(bd_limpia, otra_id)
+
+    datos = {"nombre": "Persona administrador", "correo": correo.upper()}
+    respuesta = enviar(otra, f"/api/usuarios/{otra_id}", datos, metodo="PUT")
+
+    assert _es_correo_reservado(respuesta)
+    assert _documento(bd_limpia, otra_id) == antes
+    assert otra.get("/usuarios").status_code == 200  # su sesión sigue abierta
+
+
+def test_la_cli_si_crea_la_cuenta_del_principal(app, bd_limpia):
+    # `crear_usuario` (el de `crear_administrador`) no aplica la reserva: es la vía legítima.
+    _con_principal(app, PRINCIPAL_SIN_CUENTA)
+    usuario_id = crear_usuario_prueba(bd_limpia, "administrador", correo=PRINCIPAL_SIN_CUENTA)
+    assert _documento(bd_limpia, usuario_id)["correo"] == PRINCIPAL_SIN_CUENTA
 
 
 @pytest.mark.parametrize("principal", [None, PRINCIPAL])

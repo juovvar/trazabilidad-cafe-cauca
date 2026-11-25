@@ -70,7 +70,7 @@
   - Del usuario solo se editan el nombre y el correo; el rol no cambia nunca. Cambiar el correo cierra sus sesiones.
   - La contraseña temporal la genera el sistema al crear o restablecer, se guarda solo como hash y se muestra una sola vez al administrador.
   - El administrador no puede desactivarse ni restablecer su propia contraseña (usa «Cambiar contraseña»), y siempre queda al menos un administrador activo.
-  - Administrador principal (`ADMIN_PRINCIPAL_CORREO`, opcional; `flujos.md`, 4.5). Desactivar, activar, restablecer y cambiar el correo de un administrador solo lo hace el principal, y al principal nadie lo modifica desde la app (403). Sin la variable, ningún administrador toca a otro. La condición va en el filtro de la escritura (`_filtro_protegido`), y la lista envía `acceso_modificable`.
+  - Administrador principal (`ADMIN_PRINCIPAL_CORREO`, opcional; `flujos.md`, 4.5). Desactivar, activar, restablecer y editar (nombre o correo) a un administrador solo lo hace el principal, y al principal nadie lo modifica desde la app, ni él mismo (403). Sin la variable, ningún administrador toca a otro. La condición va siempre en el filtro de la escritura (`_filtro_protegido`), y la lista envía `acceso_modificable` (oculta también «Editar»). El correo del principal está reservado: la API no lo pone al crear ni al editar otra cuenta, exista o no la del principal (409 `correo_reservado`); esa cuenta solo la crea la CLI `crear_administrador`.
 - **Fincas:**
   - Solo el productor registra y edita las suyas. Su `productor_id` sale siempre de la sesión, nunca del cuerpo ni de la URL, y no cambia al editar (`$set` con la lista blanca, nunca `replace_one`).
   - Una finca ajena responde igual que una inexistente: 404.
@@ -162,9 +162,10 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1018), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1035), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
+  2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2).
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

@@ -63,7 +63,7 @@ def cargar_configuracion(sobrescribir=None):
         )
 
     # Opcional. El administrador principal es el único que puede desactivar, activar,
-    # restablecer o cambiar el correo de otros administradores, y nadie lo modifica a él
+    # restablecer o editar a otros administradores, y nadie lo modifica a él
     # desde la app. Sin ella, ningún administrador toca a otro (flujos.md, caso 4).
     if "ADMIN_PRINCIPAL_CORREO" in sobrescribir:
         principal = sobrescribir.pop("ADMIN_PRINCIPAL_CORREO")
