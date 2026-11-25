@@ -97,6 +97,12 @@ def cambiar_contrasena():
 @limite_escritura
 @requiere_sesion
 def cerrar_sesion():
+    if g.usuario.get("es_demo"):
+        # La cuenta la comparten varios visitantes: subir version_sesion los
+        # expulsaría a todos. Solo se borra la cookie de quien sale (flujos.md, 10).
+        session.clear()
+        current_app.logger.info("Cierre de sesión (solo la cookie) de la cuenta demo %s", g.usuario["_id"])
+        return "", 204
     usuarios.invalidar_sesiones(obtener_bd(), g.usuario["_id"])
     session.clear()
     current_app.logger.info("Cierre de sesión del usuario %s", g.usuario["_id"])

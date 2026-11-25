@@ -92,6 +92,13 @@
   - Solo el dueño elimina un lote, y solo sin cata ni venta: la condición va en el filtro del `delete_one` (si no coincide, 409). `se_puede_eliminar` es falso para cualquiera que no sea el dueño. Lo excepcional se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
 - **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409).
 - **Sesión:** dura 8 horas.
+- **Cuentas de demostración** (`es_demo: true`; `flujos.md`, sección 10):
+  - Guardia en `requiere_sesion` (`seguridad/decoradores.py`), después del chequeo de la contraseña temporal. Toda escritura (método distinto de GET, HEAD y OPTIONS) debe estar en `ENDPOINTS_PERMITIDOS_DEMO[rol]`; si no, 403 `demo_no_permitido`. Corre antes del chequeo de rol.
+  - Lista blanca: productor `fincas.crear`, `fincas.editar`, `lotes.crear`, `lotes.eliminar` y `lotes.registrar_etapa`; catador `catas.registrar`; todos `autenticacion.cerrar_sesion`. El administrador no escribe en la base. Una ruta nueva queda bloqueada para la demo hasta agregarla ahí.
+  - Cerrar sesión en la demo solo borra la cookie (no sube `version_sesion`). Cambiar la contraseña está bloqueado, y la página `/cambiar-contrasena` muestra un aviso sin el formulario.
+  - Topes en `catalogos.py`: `MAXIMO_LOTES_DEMO` 15 y `MAXIMO_FINCAS_DEMO` 4 (409 `tope_demo_lotes` / `tope_demo_fincas`). El de lotes va antes de `_asignar_codigo`. Se cuenta y luego se inserta, así que no es atómico (exceso de 3 como máximo con 4 hilos), y se acepta.
+  - El armazón recibe `usuario_armazon.es_demo` para ocultar lo bloqueado sin duplicar la lista blanca en JS.
+  - `pruebas/test_cuentas_demo.py` recorre `app.url_map`: cada escritura nueva debe estar en la lista blanca, ser pública (`ENDPOINTS_PUBLICOS`) o responder 403 de demo.
 
 ## Seguridad
 
@@ -164,10 +171,12 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1048), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1066), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
+  - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
-  2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2).
+  2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
+  3. Cuentas de demostración: botones de entrada sin contraseña y reinicio automático (riesgos anotados en `flujos.md`, sección 10).
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

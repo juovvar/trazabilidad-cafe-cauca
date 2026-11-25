@@ -133,6 +133,9 @@ def datos_del_armazon():
             "rol_etiqueta": ETIQUETAS_ROL[rol],
             "iniciales": iniciales(usuario["nombre"]),
             "con_buscador": rol in ROLES_CON_BUSCADOR,
+            # Para ocultar lo que la cuenta de demostración no puede hacer (por
+            # ejemplo «Cambiar contraseña»). La lista blanca vive solo en el backend.
+            "es_demo": bool(usuario.get("es_demo")),
         },
         "menu": MENUS[rol],
         "barra_inferior": BARRAS_INFERIORES[rol],

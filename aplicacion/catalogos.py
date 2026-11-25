@@ -72,6 +72,10 @@ ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 DOMINIO_DEMO = "bitacora.example"
 CORREO_DEMO_PRODUCTOR = f"rosa.chicangana@{DOMINIO_DEMO}"
 CORREO_DEMO_CATADOR = f"claudia.munoz@{DOMINIO_DEMO}"
+# Topes por productor de demostración (flujos.md, sección 10). Rosa empieza con
+# 7 lotes y 2 fincas. Las fincas no se borran, por eso su tope es más bajo.
+MAXIMO_LOTES_DEMO = 15
+MAXIMO_FINCAS_DEMO = 4
 
 ESTADO_EN_PROCESO = "en_proceso"
 ESTADO_LISTO_PARA_CATA = "listo_para_cata"

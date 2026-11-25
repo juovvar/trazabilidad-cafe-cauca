@@ -137,9 +137,10 @@ Los índices también están en [`base_de_datos/indices/crear_indices.js`](base_
 
 - **CSP estricta**, sin scripts ni estilos en línea, y cabeceras de seguridad en todas las respuestas (HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP).
 - **Token CSRF** en todo `POST`, `PUT`, `PATCH` y `DELETE`.
-- **Sesiones** de 8 horas en cookies `HttpOnly`, `Secure` y `SameSite=Lax`, que se invalidan al cerrar sesión, cambiar la contraseña o desactivar la cuenta.
+- **Sesiones** de 8 horas en cookies `HttpOnly`, `Secure` y `SameSite=Lax`, que se invalidan al cerrar sesión (salvo en las cuentas de demostración, que solo borran su cookie), cambiar la contraseña o desactivar la cuenta.
 - **Contraseñas** con `generate_password_hash` (scrypt); el hash nunca sale al frontend. Bloqueo temporal tras 5 fallos seguidos con el mismo correo.
 - **Roles y propiedad:** cada ruta declara sus roles con un decorador, y toda consulta del productor lleva su `productor_id`. Un recurso ajeno responde igual que uno inexistente (404).
+- **Cuentas de demostración** (`es_demo`): leen todo lo de su rol, pero solo escriben en una lista blanca por rol (el flujo principal); lo demás responde 403. Tienen tope de lotes y fincas, y cerrar sesión no expulsa a otros visitantes de la misma cuenta.
 - **Rate limit** con `flask-limiter` y `ProxyFix` para obtener la IP real detrás de Render.
 - **Validación por lista blanca** en cada ruta, con tipos forzados y rechazo de claves que empiezan por `$` o contienen `.` (inyección NoSQL). En el frontend, los datos se muestran con `textContent`, nunca con `innerHTML`.
 
@@ -267,7 +268,7 @@ Si pasan semanas entre la carga y la consulta, las ventas más antiguas pueden s
 python -m pytest
 ```
 
-- Son **1048 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
+- Son **1066 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
 - Necesitan MongoDB encendido y el `.env` con `MONGODB_URI`.
 - Usan una base aparte, `bitacora_cafetera_pruebas`, que se crea al iniciar y se borra al terminar. No tocan la base de `NOMBRE_BD`.
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.

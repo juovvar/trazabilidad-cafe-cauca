@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los nueve casos están construidos y probados (pasos 4a a 6).
+Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 reúne las reglas de las cuentas de demostración.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6).
 | 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado) | Productor dueño del lote | Construido (paso 4d) |
 | 8 | [Registrar la cata](#8-registrar-la-cata) | Catador (administrador y productor, solo consulta) | Construido (paso 5) |
 | 9 | [Registrar la venta](#9-registrar-la-venta) | Productor dueño del lote (administrador, solo consulta) | Construido (paso 6) |
+| 10 | [Cuentas de demostración](#10-cuentas-de-demostración) | Visitantes con una cuenta `es_demo` | Construido (paso C: guardia y topes) |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
@@ -545,3 +546,43 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E7. Lectura desactualizada o peticiones simultáneas.** Si otra pestaña completó la venta entre la lectura previa y la escritura, el filtro ya no coincide: 409 y no se escribe nada. Con cinco «Completar» simultáneos, exactamente uno gana. Si la cata cambió (corrección por Compass), responde 409 con «La cata cambió. Recarga e inténtalo otra vez.».
 - **E8. Eliminar un lote con venta.** Responde **409** («Este lote ya tiene cata o venta y no se puede eliminar.»): el filtro del `delete_one` exige `etapas.venta` inexistente (caso 6.4). El detalle ya no muestra «Eliminar lote».
 - **E9. Rol no autorizado o sesión inválida.** El administrador y el catador reciben **403**. Sin sesión, o con la sesión vencida o invalidada (`version_sesion`), la API responde **401** y no escribe nada. Sin token CSRF, 400 (ver «Convenciones»). Más de 30 escrituras por minuto desde la misma IP responden 429.
+
+## 10. Cuentas de demostración
+
+- **Quiénes:** las cuentas con `es_demo: true`, que crea `herramientas/cargar_demostracion.py` (productores y catadores; nunca un administrador). Las comparten visitantes anónimos del portafolio, que entran a la vez con la misma cuenta.
+- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), y los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`). Las pruebas están en `pruebas/test_cuentas_demo.py`.
+- **Idea clave, la lista blanca:** el visitante recorre el flujo principal de su rol, pero nada de lo que haga afecta cuentas, sesiones de otros visitantes ni la configuración. Las lecturas (`GET`, `HEAD` y `OPTIONS`) pasan como para cualquier usuario. Una escritura solo pasa si su endpoint está en la lista blanca de su rol:
+
+| Rol | Escrituras permitidas |
+|---|---|
+| Productor | Registrar y editar fincas (`fincas.crear` y `fincas.editar`), registrar y eliminar lotes (`lotes.crear` y `lotes.eliminar`) y registrar las etapas Beneficio, Secado y Venta (`lotes.registrar_etapa`) |
+| Catador | Registrar la cata (`catas.registrar`) |
+| Administrador | Ninguna en la base (no hay administrador de demostración; si existiera, queda de solo lectura) |
+| Todos | Cerrar sesión (`autenticacion.cerrar_sesion`), que en la demo no escribe en la base |
+
+*Por qué una lista blanca y no una negra:* una ruta nueva queda bloqueada para la demo hasta que alguien decida permitirla. La prueba que recorre `app.url_map` falla si aparece una escritura que no esté en la lista blanca, ni entre las públicas, ni bloqueada.
+
+*Por qué el guardia va en `requiere_sesion`:* ahí ya se releyó el usuario de la base, y todas las rutas con sesión pasan por ese decorador (también `requiere_rol`, que lo envuelve). Como corre antes del chequeo de rol, un productor demo que llame a una ruta del administrador recibe también `demo_no_permitido`.
+
+**Flujo normal**
+1. El visitante entra con la cuenta de demostración de su rol.
+2. Navega todas las pantallas de su rol. En «Mis fincas» y «Mis lotes» registra, edita, elimina y registra etapas como cualquier productor. El catador registra la cata a ciegas.
+3. Al «Cerrar sesión», el sistema borra solo su cookie. **No** sube `version_sesion`.
+
+*Por qué cerrar sesión no invalida las demás:* subir la versión expulsaría a todos los visitantes que usan la misma cuenta en ese momento. La contracara es que una cookie copiada antes de salir sigue valiendo hasta las 8 horas. En una cuenta pública eso no importa: cualquiera puede entrar igual.
+
+**Flujos alternativos**
+- **A1. Cambiar la contraseña.** La página `/cambiar-contrasena` muestra «Esta acción no está disponible en la cuenta de demostración.» y «Volver al panel», sin el formulario. *Por qué:* si un visitante cambiara la contraseña, dejaría fuera a todos los demás.
+- **A2. Pantallas futuras.** El armazón recibe `usuario_armazon.es_demo` para ocultar lo que la demo no puede hacer (por ejemplo, «Cambiar contraseña» en «Perfil»). La lista blanca vive solo en el backend; el frontend no la duplica.
+
+**Flujos excepcionales**
+- **E1. Escritura fuera de la lista blanca.** Responde **403** con `{"error": "Esta acción no está disponible en la cuenta de demostración.", "codigo": "demo_no_permitido"}` y no escribe nada. Si la pantalla llega a hacer la petición, muestra el mensaje del servidor.
+- **E2. Tope de fincas.** Si el productor demo ya tiene `MAXIMO_FINCAS_DEMO` (4) fincas, registrar otra responde **409** `tope_demo_fincas` con «La cuenta de demostración admite hasta 4 fincas.». Las fincas no se borran, por eso el tope es bajo (la productora pública empieza con 2).
+- **E3. Tope de lotes.** Con `MAXIMO_LOTES_DEMO` (15) lotes, registrar otro responde **409** `tope_demo_lotes` con «La cuenta de demostración admite hasta 15 lotes. Elimina uno para registrar otro.». Se comprueba antes de asignar el código, así que el rechazo no gasta números del contador (la productora pública empieza con 7 lotes).
+- **E4. Topes y peticiones simultáneas.** El tope se comprueba con `count_documents` y después se inserta: **no es atómico**. En Render corre un worker con 4 hilos (`despliegue.md`), así que hasta 4 registros simultáneos de la misma cuenta pueden pasar el conteo a la vez y superar el tope en 3 como máximo. *Por qué se acepta:* el exceso está acotado, el rate limit lo frena, y el reinicio de la demo lo limpia. Hacerlo atómico exigiría un contador por productor o una transacción solo para la demostración.
+
+**Pendiente (pasos posteriores)**
+- Entrada sin contraseña y reinicio automático de la demo.
+- **Riesgos conocidos:**
+  - Cada lote registrado gasta un número del contador anual (9.999). Un ciclo de registrar y eliminar desde la demo lo iría agotando para todos.
+  - Cinco contraseñas erróneas en el login bloquean la cuenta demo 5 minutos para todos los visitantes. Los botones de entrada sin contraseña lo resuelven.

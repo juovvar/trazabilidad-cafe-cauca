@@ -15,7 +15,7 @@ se borran (sección 5.3).
 
 from pymongo.errors import DuplicateKeyError
 
-from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, VARIEDADES
+from aplicacion.catalogos import MAXIMO_FINCAS_DEMO, MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, VARIEDADES
 from aplicacion.esquemas.indices import COLLATION_NOMBRES
 from aplicacion.seguridad.validacion import Campo, a_object_id, validar
 from aplicacion.servicios.usuarios import ahora_utc
@@ -49,6 +49,7 @@ ESQUEMA_FILTROS_PRODUCTOR = {}
 
 MENSAJE_DUPLICADO = "Ya tienes una finca con ese nombre."
 MENSAJE_NO_ENCONTRADA = "No se encontró la finca."
+MENSAJE_TOPE_DEMO = f"La cuenta de demostración admite hasta {MAXIMO_FINCAS_DEMO} fincas."
 
 
 def es_administrador(usuario):
@@ -127,8 +128,17 @@ def obtener(bd, usuario, finca_id):
 
 
 def crear(bd, usuario, datos):
-    """Registra una finca del productor en sesión."""
+    """Registra una finca del productor en sesión.
+
+    Una cuenta de demostración tiene tope (MAXIMO_FINCAS_DEMO). Contar y luego
+    insertar no es atómico: peticiones simultáneas pueden pasarlo por pocas
+    unidades (flujos.md, sección 10), lo que en la demostración no importa.
+    """
     datos = _limpiar(datos)
+    if usuario.get("es_demo") and bd.fincas.count_documents(
+        {"productor_id": usuario["productor_id"]}
+    ) >= MAXIMO_FINCAS_DEMO:
+        raise ErrorApi(409, MENSAJE_TOPE_DEMO, "tope_demo_fincas")
     documento = {"productor_id": usuario["productor_id"], **datos, "creado_en": ahora_utc()}
     try:
         finca_id = bd.fincas.insert_one(documento).inserted_id

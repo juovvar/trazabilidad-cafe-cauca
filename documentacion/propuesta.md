@@ -162,6 +162,11 @@ Estas cabeceras se agregan en un solo lugar del backend (un `after_request` de F
 - **Propiedad de los datos:** cuando un productor consulta o modifica algo, el backend agrega su `productor_id` al filtro de la consulta. Un productor no puede ver ni editar fincas o lotes ajenos aunque cambie un ID en la URL.
 - **Permisos del catador:** solo puede escribir los campos de cata del lote y nada más.
 - **Mínimo privilegio:** cada rol tiene solo los permisos que necesita.
+- **Cuentas de demostración (`es_demo: true`):** las comparten visitantes anónimos del portafolio.
+  - `@requiere_sesion` deja pasar sus lecturas, pero cualquier `POST`, `PUT`, `PATCH` o `DELETE` debe estar en la lista blanca de su rol (`ENDPOINTS_PERMITIDOS_DEMO`). Si no está, responde `403` con el código `demo_no_permitido`.
+  - Quedan fuera la contraseña, los productores y los usuarios.
+  - Cerrar sesión solo borra su cookie, sin subir `version_sesion`, para no expulsar a los demás visitantes.
+  - Los detalles están en `flujos.md`, sección 10.
 - **Respuestas de error:**
   - `401` si no ha iniciado sesión.
   - `403` si no tiene permiso.

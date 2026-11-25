@@ -6,7 +6,7 @@ from flask import Blueprint, g, redirect, render_template, request, url_for
 from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR
 from aplicacion.extensiones import obtener_bd
 from aplicacion.navegacion import SECCIONES_PROXIMAS
-from aplicacion.seguridad.decoradores import requiere_rol, requiere_sesion, usuario_de_la_sesion
+from aplicacion.seguridad.decoradores import MENSAJE_DEMO, requiere_rol, requiere_sesion, usuario_de_la_sesion
 from aplicacion.servicios import catas as servicio_catas
 from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios import lotes as servicio_lotes
@@ -38,10 +38,14 @@ def iniciar_sesion():
 @bp.get("/cambiar-contrasena")
 @requiere_sesion
 def cambiar_contrasena():
+    # En una cuenta de demostración la API lo rechaza (403 demo_no_permitido):
+    # la página muestra el aviso en lugar del formulario.
     return render_template(
         "cambiar_contrasena.html",
         primera_vez=g.usuario["debe_cambiar_contrasena"],
         correo=g.usuario["correo"],
+        es_demo=bool(g.usuario.get("es_demo")),
+        mensaje_demo=MENSAJE_DEMO,
     )
 
 

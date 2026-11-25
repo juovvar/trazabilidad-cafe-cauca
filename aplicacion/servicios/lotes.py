@@ -30,6 +30,7 @@ from aplicacion.catalogos import (
     ESTADO_VENDIDO,
     ESTADOS_LOTE,
     FILTRO_ACTIVOS,
+    MAXIMO_LOTES_DEMO,
     MUNICIPIOS_CAUCA,
     PROCESOS,
     ROL_PRODUCTOR,
@@ -96,6 +97,9 @@ MAXIMO_POR_ANIO = 9999
 MENSAJE_NO_ENCONTRADO = "No se encontró el lote."
 MENSAJE_FINCA_NO_ENCONTRADA = "No se encontró la finca."
 MENSAJE_NO_SE_PUEDE_ELIMINAR = "Este lote ya tiene cata o venta y no se puede eliminar."
+MENSAJE_TOPE_DEMO = (
+    f"La cuenta de demostración admite hasta {MAXIMO_LOTES_DEMO} lotes. Elimina uno para registrar otro."
+)
 
 
 # ---------- Datos calculados ----------
@@ -321,6 +325,10 @@ def crear(bd, usuario, datos):
 
     La cosecha queda completada desde el registro. El código se asigna al final,
     ya validado todo, para no gastar números en registros que se rechazan.
+
+    Una cuenta de demostración tiene tope (MAXIMO_LOTES_DEMO), comprobado antes
+    de asignar el código. Contar y luego insertar no es atómico: peticiones
+    simultáneas pueden pasarlo por pocas unidades (flujos.md, sección 10).
     """
     finca_id, datos = _limpiar_registro(datos)
     productor_id = usuario["productor_id"]
@@ -333,6 +341,8 @@ def crear(bd, usuario, datos):
     if finca is None or productor is None:
         # Ajena o inexistente: la misma respuesta, para no revelar qué fincas existen.
         raise ErrorApi(404, MENSAJE_FINCA_NO_ENCONTRADA)
+    if usuario.get("es_demo") and bd.lotes.count_documents({"productor_id": productor_id}) >= MAXIMO_LOTES_DEMO:
+        raise ErrorApi(409, MENSAJE_TOPE_DEMO, "tope_demo_lotes")
 
     ahora = fechas.ahora_utc()
     documento = {

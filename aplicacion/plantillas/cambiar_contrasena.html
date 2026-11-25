@@ -4,7 +4,9 @@
 {% block titulo %}{% if primera_vez %}Crea tu contraseña{% else %}Cambiar contraseña{% endif %}{% endblock %}
 
 {% block scripts %}
+  {% if not es_demo %}
   <script type="module" src="{{ url_for('static', filename='js/paginas/cambiar_contrasena.js') }}"></script>
+  {% endif %}
 {% endblock %}
 
 {% block cuerpo %}
@@ -18,6 +20,17 @@
   <main class="login__cuerpo">
     <div class="login-movil-cab">{{ marca(40) }}</div>
 
+    {% if es_demo %}
+    {# Cuenta de demostración: la API rechaza el cambio, así que no se muestra el formulario. #}
+    <div class="login__form" id="aviso-demo">
+      <h1 class="titulo">Cambiar contraseña</h1>
+      <div class="alerta alerta--espera" role="status">
+        {{ icono("alerta") }}
+        <p><strong>No disponible.</strong> <span>{{ mensaje_demo }}</span></p>
+      </div>
+      <a class="btn btn--principal btn--bloque btn--grande" href="{{ url_for('paginas.panel') }}">Volver al panel</a>
+    </div>
+    {% else %}
     <form class="login__form" id="form-contrasena" method="post" novalidate>
       <div class="pila pila--2">
         {% if primera_vez %}
@@ -74,6 +87,7 @@
         {{ icono("chulo", "icono icono--sm") }}<span>Guardar contraseña</span>
       </button>
     </form>
+    {% endif %}
   </main>
 </div>
 {% endblock %}
