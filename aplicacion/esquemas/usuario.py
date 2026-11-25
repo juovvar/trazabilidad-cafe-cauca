@@ -33,6 +33,8 @@ VALIDADOR_USUARIOS = {
             "bloqueado_hasta": {"bsonType": ["date", "null"]},
             "ultimo_ingreso": {"bsonType": ["date", "null"]},
             "creado_en": fecha(),
+            # Solo lo pone cargar_demostracion. Sin el campo, la cuenta no es de demostración.
+            "es_demo": booleano(),
         },
         # productor_id es obligatorio para el productor y prohibido en los demás roles.
         "anyOf": [

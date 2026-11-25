@@ -28,6 +28,8 @@ VALIDOS = [
     ("productor", "productores", ej.productor_aurelio),
     ("usuario productor", "usuarios", ej.usuario_productor),
     ("usuario catador", "usuarios", ej.usuario_catador),
+    ("usuario de demostración", "usuarios", lambda: {**ej.usuario_catador(), "es_demo": True}),
+    ("usuario con es_demo false", "usuarios", lambda: {**ej.usuario_productor(), "es_demo": False}),
     ("finca", "fincas", ej.finca_la_esperanza),
     ("lote 0147 en venta", "lotes", ej.lote_0147_en_venta),
     ("lote 0147 vendido", "lotes", ej.lote_0147_vendido),
@@ -116,6 +118,21 @@ INVALIDOS = [
         "version_sesion negativa",
         "usuarios",
         _modificado(ej.usuario_catador, lambda u: u.update(version_sesion=-1)),
+    ),
+    (
+        "es_demo como texto",
+        "usuarios",
+        _modificado(ej.usuario_catador, lambda u: u.update(es_demo="true")),
+    ),
+    (
+        "es_demo como número",
+        "usuarios",
+        _modificado(ej.usuario_catador, lambda u: u.update(es_demo=1)),
+    ),
+    (
+        "es_demo nulo",
+        "usuarios",
+        _modificado(ej.usuario_catador, lambda u: u.update(es_demo=None)),
     ),
     # Campos que el modelo no define
     (

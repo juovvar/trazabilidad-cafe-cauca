@@ -7,7 +7,8 @@ Uso, desde la raíz del proyecto (después de crear_colecciones):
     python -m herramientas.cargar_demostracion --permitir-otra-base   # por ejemplo, Atlas
 
 Carga 5 productores con su usuario, 7 fincas, 2 catadores y 30 lotes en los
-cinco estados (base_de_datos/semillas/generar_datos.py). Pide una contraseña
+cinco estados (base_de_datos/semillas/generar_datos.py). Cada usuario lleva
+`es_demo: true`, y ninguno es administrador. Pide una contraseña
 para los 7 usuarios de demostración, sin mostrarla, y no la guarda ni la
 imprime. Lee MONGODB_URI y NOMBRE_BD del archivo .env y nunca imprime la URI.
 
@@ -19,6 +20,8 @@ Protecciones:
   cargar. Nunca borra índices, validadores ni contadores, ni toca usuarios que
   no sean de demostración.
 - Todo pasa por los validadores $jsonSchema: nada se inserta saltándolos.
+  Si el validador de la base no es el de la aplicación (por ejemplo, después
+  de añadir `es_demo`), se niega a correr: primero va crear_colecciones.
 """
 
 import argparse
@@ -34,7 +37,13 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError, WriteError
 
-from aplicacion.catalogos import ESTADOS_LOTE, ROL_CATADOR, ROL_PRODUCTOR
+from aplicacion.catalogos import (
+    CORREO_DEMO_CATADOR,
+    CORREO_DEMO_PRODUCTOR,
+    ESTADOS_LOTE,
+    ROL_CATADOR,
+    ROL_PRODUCTOR,
+)
 from aplicacion.esquemas import VALIDADORES, _misma_validacion
 from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, error_contrasena_nueva
 from aplicacion.seguridad.validacion import ErrorValidacion
@@ -109,8 +118,10 @@ def colecciones_sin_validador(bd):
 
 
 def buscar_datos_demo(bd):
-    """Qué hay de la demo en la base, sin agregar campos a los documentos.
+    """Qué hay de la demo en la base.
 
+    No se busca por `es_demo`, para encontrar también lo cargado antes de esa
+    marca (y cualquier cuenta del dominio, la tenga o no):
     - Usuarios: correo @bitacora.example.
     - Productores: los vinculados a esos usuarios y con una cédula de la demo.
     - Fincas y lotes: los de esos productores.
@@ -174,7 +185,7 @@ def cargar(bd, contrasena, referencia=None):
         })
         usuario_id = crear_usuario(
             bd, nombre=productor["nombre"], correo=productor["correo"], contrasena=contrasena,
-            rol=ROL_PRODUCTOR, productor_id=creado["_id"], debe_cambiar=False,
+            rol=ROL_PRODUCTOR, productor_id=creado["_id"], debe_cambiar=False, es_demo=True,
         )
         momento = alta + timedelta(minutes=10 * indice)
         bd.productores.update_one({"_id": creado["_id"]}, {"$set": {"creado_en": momento}})
@@ -185,7 +196,7 @@ def cargar(bd, contrasena, referencia=None):
     for indice, catador in enumerate(datos.CATADORES):
         usuario_id = crear_usuario(
             bd, nombre=catador["nombre"], correo=catador["correo"], contrasena=contrasena,
-            rol=ROL_CATADOR, debe_cambiar=False,
+            rol=ROL_CATADOR, debe_cambiar=False, es_demo=True,
         )
         bd.usuarios.update_one(
             {"_id": usuario_id}, {"$set": {"creado_en": alta + timedelta(hours=1, minutes=10 * indice)}}
@@ -234,10 +245,11 @@ def imprimir_resumen(por_estado):
         print(f"  {estado:<16} {por_estado.get(estado, 0)}")
     print(f"  {'total':<16} {sum(por_estado.values())}")
     print("\nUsuarios (todos con la contraseña que escribiste):")
-    for productor in datos.PRODUCTORES:
-        print(f"  productor  {productor['correo']}")
-    for catador in datos.CATADORES:
-        print(f"  catador    {catador['correo']}")
+    publicas = {CORREO_DEMO_PRODUCTOR, CORREO_DEMO_CATADOR}
+    for rol, personas in (("productor", datos.PRODUCTORES), ("catador", datos.CATADORES)):
+        for persona in personas:
+            marca = "  (cuenta pública)" if persona["correo"] in publicas else ""
+            print(f"  {rol:<10} {persona['correo']}{marca}")
     print("\nEl administrador es el de crear_administrador.")
 
 

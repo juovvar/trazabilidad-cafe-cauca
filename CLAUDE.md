@@ -151,7 +151,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - `pruebas/test_reportes.py` comprueba las cifras exactas, el aislamiento, `explain()` con IXSCAN y que los `.js` estén al día.
   - Paso 8: datos de demostración (`despliegue.md`, paso 8 y «Datos de demostración en Atlas»).
     - Datos en `base_de_datos/semillas/generar_datos.py` (puro, sin base): 5 productores, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados, con fechas relativas al día de la carga y semilla fija. Comando en `herramientas/cargar_demostracion.py`; productores, usuarios y fincas se crean con los servicios de la app, y los códigos con `_asignar_codigo`.
-    - Se reconocen sin campos nuevos: usuarios con correo `@bitacora.example` (dominio reservado, RFC 2606), sus productores (con cédula de la demo) y las fincas y lotes de esos productores.
+    - Los usuarios que crea el script llevan `es_demo: true` (booleano opcional en el validador; sin el campo, la cuenta no es demo). La API no lo acepta (400) y `crear_usuario` lanza `ValueError` con `es_demo` y rol administrador: no hay administrador demo. `PROYECCION_USUARIO` lo deja en `g.usuario`; las respuestas de `/api/usuarios` no lo envían.
+    - El borrado (`--reiniciar`) no usa `es_demo`: sigue por correo `@bitacora.example` (dominio reservado, RFC 2606), sus productores (con cédula de la demo) y las fincas y lotes de esos productores, así que limpia también cargas anteriores a la marca.
+    - Cuentas públicas en `aplicacion/catalogos.py` (`CORREO_DEMO_PRODUCTOR`: Rosa, con 7 lotes en los cinco estados; `CORREO_DEMO_CATADOR`: Claudia, con 10 catas). `generar_datos.py` las importa. Tras cambiar un validador, `crear_colecciones` va antes que `cargar_demostracion`, que si no se niega a correr.
     - Solo corre en bases `*_dev`; otra base exige `--permitir-otra-base` y escribir su nombre. Si ya hay demo se detiene; `--reiniciar` (con la misma confirmación) borra solo la demo, sin tocar contadores, índices ni validadores. Una sola contraseña pedida con `getpass`, nunca en el repositorio.
     - `pruebas/test_demostracion.py` fija las cifras de los reportes (Inzá 87,55 el mejor puntaje; natural > honey > lavado en precio).
   - Paso 7b: paneles de los tres roles (`modelo_de_datos.md`, sección 8.5).
@@ -162,7 +164,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1035), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1048), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
 - **Pendiente:**

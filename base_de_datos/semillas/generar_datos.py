@@ -16,14 +16,19 @@ Los datos son deterministas:
   los reportes (seis meses de calendario), y nada queda en el futuro.
 
 Los correos usan `bitacora.example`, un dominio reservado (RFC 2606) que no
-pertenece a nadie. Así se reconocen los usuarios de demostración sin agregar
-campos a los documentos.
+pertenece a nadie. El cargador marca además cada usuario con `es_demo: true`,
+pero borra la demo por el dominio y las cédulas, para limpiar también las
+cargas anteriores a esa marca. Las dos cuentas públicas (CORREO_DEMO_PRODUCTOR
+y CORREO_DEMO_CATADOR) están en aplicacion/catalogos.py.
 """
 
 import random
 from datetime import timedelta
 
 from aplicacion.catalogos import (
+    CORREO_DEMO_CATADOR,
+    CORREO_DEMO_PRODUCTOR,
+    DOMINIO_DEMO,
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ESTADO_CATADO,
@@ -44,7 +49,7 @@ from aplicacion.servicios.etapas import calcular_total
 from aplicacion.utilidades.fechas import a_dia_colombia, a_fecha_utc
 
 SEMILLA = 2026
-DOMINIO_CORREO = "bitacora.example"
+DOMINIO_CORREO = DOMINIO_DEMO
 # Días antes de la referencia en que se registran productores, usuarios y fincas.
 DIAS_ALTA = 185
 # Máximo de días hacia atrás de una cata o una venta (el rango por defecto
@@ -55,7 +60,7 @@ DIAS_MAXIMOS_CATA_VENTA = 145
 
 PRODUCTORES = (
     {"clave": "rosa", "nombre": "Rosa Elvira Chicangana", "documento": "25281734",
-     "municipio": "Inzá", "telefono": "3127745210", "correo": f"rosa.chicangana@{DOMINIO_CORREO}"},
+     "municipio": "Inzá", "telefono": "3127745210", "correo": CORREO_DEMO_PRODUCTOR},
     {"clave": "jesus", "nombre": "Jesús Antonio Quilindo", "documento": "10547823",
      "municipio": "Cajibío", "telefono": "3146083371", "correo": f"jesus.quilindo@{DOMINIO_CORREO}"},
     {"clave": "maria", "nombre": "María Fernanda Ledezma", "documento": "34329561",
@@ -69,7 +74,7 @@ PRODUCTORES = (
 CEDULAS_DEMO = tuple(productor["documento"] for productor in PRODUCTORES)
 
 CATADORES = (
-    {"nombre": "Claudia Patricia Muñoz", "correo": f"claudia.munoz@{DOMINIO_CORREO}"},
+    {"nombre": "Claudia Patricia Muñoz", "correo": CORREO_DEMO_CATADOR},
     {"nombre": "Óscar Iván Realpe", "correo": f"oscar.realpe@{DOMINIO_CORREO}"},
 )
 

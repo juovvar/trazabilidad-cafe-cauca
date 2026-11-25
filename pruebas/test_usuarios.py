@@ -9,6 +9,7 @@ from aplicacion.configuracion import cargar_configuracion
 from aplicacion.servicios.usuarios import (
     MENSAJE_CORREO_RESERVADO,
     MENSAJE_CUENTA_PROTEGIDA,
+    crear_usuario,
     generar_contrasena_temporal,
 )
 from pruebas.conftest import (
@@ -166,6 +167,8 @@ def test_un_productor_no_puede_tener_dos_cuentas(cliente, admin, bd_limpia):
         ({**CATADORA, "rol": "productor", "productor_id": ID_FALSO}, "productor_id"),
         ({**CATADORA, "contrasena": "elegida-por-mi-123"}, "contrasena"),
         ({**CATADORA, "activo": False}, "activo"),
+        ({**CATADORA, "es_demo": True}, "es_demo"),
+        ({**CATADORA, "es_demo": False}, "es_demo"),
     ],
 )
 def test_validaciones_al_crear(cliente, admin, bd_limpia, datos, campo):
@@ -246,6 +249,44 @@ def test_editar_no_cambia_el_rol(cliente, admin, bd_limpia):
     respuesta = enviar(cliente, f"/api/usuarios/{usuario_id}", datos, metodo="PUT")
     assert respuesta.status_code == 400
     assert bd_limpia.usuarios.find_one({"_id": usuario_id})["rol"] == "catador"
+
+
+@pytest.mark.parametrize("valor", [True, False])
+def test_editar_no_fija_es_demo(cliente, admin, bd_limpia, valor):
+    usuario_id = crear_usuario_prueba(bd_limpia, "catador")
+    datos = {"nombre": "Persona catador", "correo": "catador@ejemplo.co", "es_demo": valor}
+    respuesta = enviar(cliente, f"/api/usuarios/{usuario_id}", datos, metodo="PUT")
+    assert respuesta.status_code == 400
+    assert "es_demo" in respuesta.get_json()["campos"]
+    assert "es_demo" not in bd_limpia.usuarios.find_one({"_id": usuario_id})
+
+
+def test_es_demo_no_sale_en_las_respuestas(cliente, admin, bd_limpia):
+    # Aunque el documento lo tenga, las respuestas usan PROYECCION_LISTA_USUARIOS (de inclusión).
+    catador = crear_usuario_prueba(bd_limpia, "catador")
+    bd_limpia.usuarios.update_one({"_id": catador}, {"$set": {"es_demo": True}})
+
+    lista = cliente.get("/api/usuarios").get_json()["usuarios"]
+    assert all("es_demo" not in usuario for usuario in lista)
+
+    datos = {"nombre": "Persona catador", "correo": "catador@ejemplo.co"}
+    editado = enviar(cliente, f"/api/usuarios/{catador}", datos, metodo="PUT").get_json()["usuario"]
+    assert "es_demo" not in editado
+
+    creado = enviar(cliente, "/api/usuarios", CATADORA)
+    assert creado.status_code == 201
+    assert "es_demo" not in creado.get_json()["usuario"]
+    # Creado desde la API, el documento no lleva la marca.
+    assert "es_demo" not in bd_limpia.usuarios.find_one({"correo": CATADORA["correo"]})
+
+
+def test_no_hay_administrador_de_demostracion(bd_limpia):
+    with pytest.raises(ValueError):
+        crear_usuario(
+            bd_limpia, nombre="Administración Demo", correo="admin@bitacora.example",
+            contrasena=CONTRASENA_PRUEBA, rol="administrador", es_demo=True,
+        )
+    assert bd_limpia.usuarios.count_documents({}) == 0
 
 
 def test_editar_usuario_inexistente_responde_404(cliente, admin):

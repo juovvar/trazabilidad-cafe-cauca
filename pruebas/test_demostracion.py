@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from aplicacion.catalogos import ETAPA_COMPLETADA, ESTADOS_LOTE
+from aplicacion.catalogos import CORREO_DEMO_CATADOR, CORREO_DEMO_PRODUCTOR, ETAPA_COMPLETADA, ESTADOS_LOTE
 from aplicacion.esquemas import VALIDADORES
 from aplicacion.servicios import reportes
 from aplicacion.servicios.catas import clasificar
@@ -76,11 +76,30 @@ def test_usuarios_de_demostracion(cargado):
     assert all(usuario["correo"].endswith("@bitacora.example") for usuario in usuarios)
     assert Counter(usuario["rol"] for usuario in usuarios) == {"productor": 5, "catador": 2}
     assert not any(usuario["debe_cambiar_contrasena"] for usuario in usuarios)
+    # Todas llevan la marca, y ninguna es de administrador.
+    assert all(usuario.get("es_demo") is True for usuario in usuarios)
+    assert cargado.usuarios.count_documents({"es_demo": True, "rol": "administrador"}) == 0
     # La contraseña escrita sirve para entrar; solo se guarda su hash.
     from aplicacion.seguridad.contrasenas import verificar
 
     assert all(verificar(usuario["hash_contrasena"], CONTRASENA_PRUEBA) for usuario in usuarios)
     assert all(CONTRASENA_PRUEBA not in usuario["hash_contrasena"] for usuario in usuarios)
+
+
+def test_cuentas_publicas(cargado):
+    # La productora pública tiene lotes en los cinco estados.
+    productora = cargado.usuarios.find_one({"correo": CORREO_DEMO_PRODUCTOR})
+    assert productora["rol"] == "productor" and productora["es_demo"] is True
+    assert CORREO_DEMO_PRODUCTOR in {productor["correo"] for productor in datos.PRODUCTORES}
+    estados = {lote["estado"] for lote in cargado.lotes.find({"productor_id": productora["productor_id"]})}
+    assert estados == set(ESTADOS_LOTE)
+
+    # La catadora pública tiene catas y hay lotes que esperan cata (todos los catadores los ven).
+    catadora = cargado.usuarios.find_one({"correo": CORREO_DEMO_CATADOR})
+    assert catadora["rol"] == "catador" and catadora["es_demo"] is True
+    assert CORREO_DEMO_CATADOR in {catador["correo"] for catador in datos.CATADORES}
+    assert cargado.lotes.count_documents({"cata.catador_id": catadora["_id"]}) == 10
+    assert cargado.lotes.count_documents({"estado": "listo_para_cata", "cata": {"$exists": False}}) == 5
 
 
 # ---------- Reglas del backend ----------
@@ -322,6 +341,31 @@ def test_correrlo_dos_veces_no_duplica_y_reiniciar_borra_solo_la_demo(consola, c
     # Los validadores e índices siguen ahí.
     assert cargador.colecciones_sin_validador(bd) == []
     assert {nombre: bd[nombre].index_information() for nombre in VALIDADORES} == indices_antes
+
+
+def test_reiniciar_borra_cuentas_demo_con_y_sin_es_demo(consola, capsys):
+    bd = consola
+    principal = crear_usuario_prueba(bd, "administrador", correo="principal@ejemplo.co")
+    ajeno = crear_usuario_prueba(bd, "catador", correo="catadora@ejemplo.co")
+    assert cargador.main(["--permitir-otra-base"]) == 0
+    # Como una carga anterior a la marca: algunas cuentas de la demo sin es_demo.
+    sin_marca = bd.usuarios.update_many(
+        {"correo": {"$in": [CORREO_DEMO_PRODUCTOR, CORREO_DEMO_CATADOR]}}, {"$unset": {"es_demo": ""}}
+    )
+    assert sin_marca.modified_count == 2
+    antes = {usuario_id: bd.usuarios.find_one({"_id": usuario_id}) for usuario_id in (principal, ajeno)}
+    viejos = {usuario["_id"] for usuario in bd.usuarios.find(cargador.FILTRO_USUARIOS_DEMO, {"_id": 1})}
+
+    assert cargador.main(["--permitir-otra-base", "--reiniciar"]) == 0
+    assert "Borrado: 30 lotes, 7 fincas, 7 usuarios, 5 productores" in capsys.readouterr().out
+    demo = list(bd.usuarios.find(cargador.FILTRO_USUARIOS_DEMO))
+    assert len(demo) == 7
+    assert not viejos & {usuario["_id"] for usuario in demo}
+    assert all(usuario["es_demo"] is True for usuario in demo)
+    # El principal y la cuenta ajena siguen iguales, sin la marca.
+    for usuario_id, documento in antes.items():
+        assert bd.usuarios.find_one({"_id": usuario_id}) == documento
+        assert "es_demo" not in documento
 
 
 def test_se_detiene_si_una_cedula_de_la_demo_ya_esta_ocupada(consola, capsys):

@@ -85,6 +85,7 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 | `bloqueado_hasta` | date o null | no | Registro de cuándo termina el bloqueo después de 5 fallos seguidos. |
 | `ultimo_ingreso` | date o null | no | |
 | `creado_en` | date | sí | |
+| `es_demo` | bool | no | Marca las cuentas de demostración. Solo lo pone `herramientas/cargar_demostracion.py` (siempre `true`, nunca en un administrador). Sin el campo, la cuenta no es de demostración. La API no lo acepta al crear ni al editar (400, «Campo no permitido»). |
 
 ```js
 {
@@ -694,7 +695,8 @@ En los fragmentos, `ENTERO` significa `["int", "long"]` y `DECIMAL` significa `[
     version_sesion:          { bsonType: ENTERO, minimum: 0 },
     bloqueado_hasta:         { bsonType: ["date", "null"] },
     ultimo_ingreso:          { bsonType: ["date", "null"] },
-    creado_en:               { bsonType: "date" }
+    creado_en:               { bsonType: "date" },
+    es_demo:                 { bsonType: "bool" }        // opcional: solo las cuentas de demostración
   },
   anyOf: [
     { properties: { rol: { enum: ["productor"] } }, required: ["productor_id"] },
@@ -1326,7 +1328,8 @@ Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a ma
 
 | Constante | Uso | Excluye o limita |
 |---|---|---|
-| `PROYECCION_USUARIO` | Lista de usuarios y usuario en sesión. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. |
+| `PROYECCION_USUARIO` | Usuario en sesión (`g.usuario`) y resultado del inicio de sesión; ninguna ruta lo serializa. | Excluye `hash_contrasena`, `intentos_fallidos` y `bloqueado_hasta`. Deja `es_demo`, que necesitará el backend para las cuentas de demostración. |
+| `PROYECCION_LISTA_USUARIOS` | Lista de usuarios y respuestas de crear, editar, desactivar y activar. | Es de inclusión: `nombre`, `correo`, `rol`, `activo`, `ultimo_ingreso` y `productor_id`. No envía `es_demo`. |
 | `PROYECCION_PRODUCTOR` | Lista de productores. | Incluye `documento`, pero el backend lo reemplaza por sus últimos 4 dígitos (`documento_final: "4821"`) antes de responder. La cédula completa nunca sale. La lista agrega `cedula_editable` (sin fincas ni lotes): solo entonces el administrador puede escribir una cédula nueva; si no, ver la sección 5.4. |
 | `PROYECCION_FINCA` | Lista y detalle de fincas. | Es de inclusión: `productor_id`, `nombre`, `vereda`, `municipio`, `altura_msnm`, `hectareas_cafe` y `variedades`. Para el administrador, la lista agrega el nombre del productor, que se lee de `productores` con una sola consulta `$in`. |
 | `PROYECCION_LOTE` | Detalle del lote (productor dueño y administrador). | Es de inclusión: `codigo`, `origen`, `variedad`, `proceso`, `estado`, `etapas`, `cata`, `creado_en` y `actualizado_en`. No envía `productor_id` ni `finca_id`. El backend agrega `etapa_actual`, `etapas_completadas` y `se_puede_eliminar`. |

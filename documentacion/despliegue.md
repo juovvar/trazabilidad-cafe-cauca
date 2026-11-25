@@ -86,7 +86,7 @@ Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea a
 
 ### 8. Cargar los datos de demostración (opcional)
 
-Después de `crear_colecciones` (paso 4):
+Después de `crear_colecciones` (paso 4). **Si actualizaste el código** (por ejemplo, cuando llegó `es_demo` al validador de `usuarios`), vuelve a correr primero `python -m herramientas.crear_colecciones`, que actualiza los validadores con `collMod`. Si el validador de la base no es el de la aplicación, el script se niega a correr («Faltan colecciones o validadores al día (usuarios)»).
 
 ```bash
 python -m herramientas.cargar_demostracion
@@ -104,19 +104,19 @@ Usuarios (todos con la contraseña que escribiste):
 
 | Rol | Correo |
 |---|---|
-| Productor (Inzá) | `rosa.chicangana@bitacora.example` |
+| Productor (Inzá), **cuenta pública** | `rosa.chicangana@bitacora.example` |
 | Productor (Cajibío) | `jesus.quilindo@bitacora.example` |
 | Productor (El Tambo) | `maria.ledezma@bitacora.example` |
 | Productor (Popayán y Timbío) | `hernan.guzman@bitacora.example` |
 | Productor (Piendamó) | `luz.pito@bitacora.example` |
-| Catador | `claudia.munoz@bitacora.example` |
+| Catador, **cuenta pública** | `claudia.munoz@bitacora.example` |
 | Catador | `oscar.realpe@bitacora.example` |
 
-`bitacora.example` es un dominio reservado (RFC 2606) que no pertenece a nadie.
+`bitacora.example` es un dominio reservado (RFC 2606) que no pertenece a nadie. Las dos cuentas públicas (`CORREO_DEMO_PRODUCTOR` y `CORREO_DEMO_CATADOR` en `aplicacion/catalogos.py`) son las que se abrirán al público. Rosa tiene 7 lotes en los cinco estados y dos fincas; Claudia tiene 10 catas y ve los 5 lotes que esperan cata. No hay administrador de demostración.
 
-**Cómo se reconocen los datos de demostración.** Los validadores no admiten campos extra (`additionalProperties: false`), así que no hay una marca en los documentos:
+**Cómo se reconocen los datos de demostración.** Los usuarios que crea el script llevan `es_demo: true`. Es el único campo de demostración que admite un validador, porque todos usan `additionalProperties: false`. Para borrar no se usa esa marca, sino lo de siempre, así `--reiniciar` limpia también las cargas anteriores a `es_demo`:
 
-- usuarios: el correo termina en `@bitacora.example`;
+- usuarios: el correo termina en `@bitacora.example` (tengan o no `es_demo`);
 - productores: los vinculados a esos usuarios que además tienen una de las cédulas de la demo;
 - fincas y lotes: los de esos productores (las catas van dentro de los lotes).
 
@@ -243,16 +243,17 @@ Para revisar el resultado, conéctate desde **Compass** con la URI de `bitacora_
 Para que la app publicada tenga datos (los mismos del paso 8 del entorno local):
 
 1. Abre otra terminal temporal y define las variables como en el paso 3, con la URI de **`bitacora_admin`** y `NOMBRE_BD = "bitacora_cafetera"`.
-2. Corre el script con la opción para bases que no terminan en `_dev`:
+2. Si el código cambió desde la última vez (por ejemplo, el campo `es_demo` de `usuarios`), corre primero `python -m herramientas.crear_colecciones` en esa misma terminal. Sin el validador al día, el script siguiente se niega a cargar.
+3. Corre el script con la opción para bases que no terminan en `_dev`:
 
    ```powershell
    python -m herramientas.cargar_demostracion --permitir-otra-base
    ```
 
-3. Revisa que diga `Base de datos: bitacora_cafetera` y **escribe ese nombre** cuando lo pida. Si no coincide, sale sin conectarse y sin cambiar nada.
-4. Escribe la contraseña de los usuarios de demostración. Usa una distinta de la de tu `.env` local.
-5. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez).
-6. **Cierra la terminal.**
+4. Revisa que diga `Base de datos: bitacora_cafetera` y **escribe ese nombre** cuando lo pida. Si no coincide, sale sin conectarse y sin cambiar nada.
+5. Escribe la contraseña de los usuarios de demostración. Usa una distinta de la de tu `.env` local.
+6. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez).
+7. **Cierra la terminal.**
 
 Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`, así que una terminal con las variables de producción olvidadas no carga datos por error.
 

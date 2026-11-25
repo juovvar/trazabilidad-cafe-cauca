@@ -66,6 +66,13 @@ ROL_PRODUCTOR = "productor"
 ROL_CATADOR = "catador"
 ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 
+# Datos de demostración (base_de_datos/semillas/generar_datos.py). `bitacora.example`
+# es un dominio reservado (RFC 2606). Las dos cuentas públicas son una productora
+# con lotes en los cinco estados y una catadora; no hay administrador de demostración.
+DOMINIO_DEMO = "bitacora.example"
+CORREO_DEMO_PRODUCTOR = f"rosa.chicangana@{DOMINIO_DEMO}"
+CORREO_DEMO_CATADOR = f"claudia.munoz@{DOMINIO_DEMO}"
+
 ESTADO_EN_PROCESO = "en_proceso"
 ESTADO_LISTO_PARA_CATA = "listo_para_cata"
 ESTADO_CATADO = "catado"

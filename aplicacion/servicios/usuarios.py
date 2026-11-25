@@ -155,12 +155,16 @@ def invalidar_sesiones(bd, usuario_id):
     bd.usuarios.update_one({"_id": usuario_id}, {"$inc": {"version_sesion": 1}})
 
 
-def crear_usuario(bd, nombre, correo, contrasena, rol, productor_id=None, debe_cambiar=True):
+def crear_usuario(bd, nombre, correo, contrasena, rol, productor_id=None, debe_cambiar=True, es_demo=False):
     """Valida los datos, crea el usuario y devuelve su _id.
 
     Lanza ErrorValidacion si algún dato no sirve, y DuplicateKeyError si el
-    correo ya existe.
+    correo ya existe. `es_demo` solo lo pasa cargar_demostracion (la API no lo
+    acepta) y nunca con el rol administrador: eso es un error de programación
+    (ValueError), no un dato del usuario.
     """
+    if es_demo and rol == ROL_ADMINISTRADOR:
+        raise ValueError("No hay cuentas de demostración con rol administrador.")
     datos = validar({"nombre": nombre, "correo": correo, "rol": rol}, ESQUEMA_USUARIO_NUEVO)
     datos["correo"] = datos["correo"].lower()
 
@@ -192,6 +196,8 @@ def crear_usuario(bd, nombre, correo, contrasena, rol, productor_id=None, debe_c
     }
     if productor_id is not None:
         documento["productor_id"] = productor_id
+    if es_demo:
+        documento["es_demo"] = True
     return bd.usuarios.insert_one(documento).inserted_id
 
 

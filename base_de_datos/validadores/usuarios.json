@@ -75,6 +75,9 @@
       },
       "creado_en": {
         "bsonType": "date"
+      },
+      "es_demo": {
+        "bsonType": "bool"
       }
     },
     "anyOf": [

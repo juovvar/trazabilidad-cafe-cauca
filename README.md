@@ -267,7 +267,7 @@ Si pasan semanas entre la carga y la consulta, las ventas más antiguas pueden s
 python -m pytest
 ```
 
-- Son **1035 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
+- Son **1048 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
 - Necesitan MongoDB encendido y el `.env` con `MONGODB_URI`.
 - Usan una base aparte, `bitacora_cafetera_pruebas`, que se crea al iniciar y se borra al terminar. No tocan la base de `NOMBRE_BD`.
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.
