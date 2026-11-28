@@ -1,6 +1,8 @@
 {% extends "armazon.html" if usuario_armazon else "suelta.html" %}
 {% from "_macros.html" import icono %}
 {# Con sesión válida, la página de error se ve dentro del armazón; sin sesión, sola. #}
+{# Así la guía no muestra aquí la pista de la pantalla que falló (armazon.html, data-pantalla). #}
+{% set pantalla_guia = "error" %}
 
 {% block titulo %}{{ titulo }}{% endblock %}
 

@@ -604,3 +604,33 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
     .cata-form__sello { order: 0; }
   }
 }
+
+/* ---------- Guía de uso (js/guia.js, estaticos/datos/guia.json) ---------- */
+/* Botón «Guía»: en la barra superior del celular y en el pie de la barra lateral del
+   escritorio. En el celular la barra lateral es un cajón: allí no se repite. */
+@media (max-width: 760px) {
+  .armazon__guia { display: none; }
+}
+
+/* Modal de bienvenida */
+.guia__pasos { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding-left: var(--sp-6); }
+.guia__pasos li { overflow-wrap: anywhere; }
+.guia__enlace { font-weight: 700; white-space: nowrap; }
+.guia__nota { padding-top: var(--sp-3); border-top: var(--borde-regla); font-size: var(--fs-sm); color: var(--color-tinta-suave); }
+/* En pantallas bajas o angostas el modal se desplaza por dentro. */
+.velo .dialogo { max-height: 100%; overflow-y: auto; }
+
+/* Pista de la pantalla: arriba del contenido, descartable. */
+.pista { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-6); padding: 14px; border: 2px dashed var(--color-borde); background: var(--color-arena); }
+.pista__titulo { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; }
+.pista__siguiente { font-size: var(--fs-sm); }
+.pista__siguiente a { font-weight: 700; }
+.pista__acciones { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding-top: var(--sp-1); }
+@container principal (max-width: 480px) {
+  .pista__acciones { flex-direction: column; align-items: stretch; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 480px) {
+    .pista__acciones { flex-direction: column; align-items: stretch; }
+  }
+}

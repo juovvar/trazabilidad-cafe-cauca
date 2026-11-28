@@ -10,7 +10,7 @@ la provisional con el mismo endpoint, y los enlaces no cambian.
 
 from dataclasses import dataclass
 
-from flask import g, request
+from flask import g, request, session
 
 from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR, ROLES
 from aplicacion.servicios.usuarios import ETIQUETAS_ROL
@@ -110,6 +110,17 @@ SECCION_DE_ENDPOINT = {
 ROLES_CON_BUSCADOR = ADMIN_Y_PRODUCTOR
 
 
+# Bandera de un solo uso en la sesión: si está, el armazón abre la guía al cargar
+# y la borra (flujos.md, sección 11). Hoy nada la pone; la pondrá la entrada demo.
+CLAVE_MOSTRAR_GUIA = "mostrar_guia"
+
+
+def consumir_mostrar_guia():
+    """Lee y borra la bandera. Solo la llama armazon.html, para que una página sin
+    armazón (por ejemplo /cambiar-contrasena) no la gaste."""
+    return bool(session.pop(CLAVE_MOSTRAR_GUIA, False))
+
+
 def iniciales(nombre):
     """«Aurelio Muñoz» → «AM»: primera letra del primer y del último nombre."""
     partes = [parte for parte in str(nombre).split() if parte]
@@ -140,6 +151,9 @@ def datos_del_armazon():
         "menu": MENUS[rol],
         "barra_inferior": BARRAS_INFERIORES[rol],
         "endpoint_actual": SECCION_DE_ENDPOINT.get(request.endpoint, request.endpoint),
+        # Pantalla exacta (no su sección): la guía elige la pista con este dato.
+        "pantalla_actual": request.endpoint,
+        "consumir_mostrar_guia": consumir_mostrar_guia,
     }
 
 

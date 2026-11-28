@@ -99,6 +99,13 @@
   - Topes en `catalogos.py`: `MAXIMO_LOTES_DEMO` 15 y `MAXIMO_FINCAS_DEMO` 4 (409 `tope_demo_lotes` / `tope_demo_fincas`). El de lotes va antes de `_asignar_codigo`. Se cuenta y luego se inserta, así que no es atómico (exceso de 3 como máximo con 4 hilos), y se acepta.
   - El armazón recibe `usuario_armazon.es_demo` para ocultar lo bloqueado sin duplicar la lista blanca en JS.
   - `pruebas/test_cuentas_demo.py` recorre `app.url_map`: cada escritura nueva debe estar en la lista blanca, ser pública (`ENDPOINTS_PUBLICOS`) o responder 403 de demo.
+- **Guía de uso** (`flujos.md`, sección 11):
+  - Botón «Guía» en el armazón (barra superior en el celular, pie de la barra lateral en el escritorio), modal de bienvenida por rol y una pista por pantalla. El comportamiento está en `js/guia.js`.
+  - El contenido está en `estaticos/datos/guia.json`, con una entrada por rol y por endpoint. **Cada pantalla nueva con armazón necesita su pista ahí**: `pruebas/test_guia.py` recorre `app.url_map` y falla si falta o si sobra. Las secciones de `SECCIONES_PROXIMAS` quedan fuera.
+  - La pantalla es `data-pantalla` en `#armazon` (`pantalla_actual`, el `request.endpoint` exacto). `error.html` la cambia por `error`.
+  - Estado en `sessionStorage` (`bitacora.guia.<rol>`), siempre con try/catch.
+  - Bandera de un solo uso `mostrar_guia` (`CLAVE_MOSTRAR_GUIA`): la consume `consumir_mostrar_guia()` solo desde `armazon.html`. Hoy nada la pone.
+  - Textos de dos o tres frases cortas, sin códigos de lote concretos y fieles a `flujos.md`. Si cambia una regla que la guía menciona, se actualiza el JSON.
 
 ## Seguridad
 
@@ -171,12 +178,14 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1066), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1095), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
+  - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
-  3. Cuentas de demostración: botones de entrada sin contraseña y reinicio automático (riesgos anotados en `flujos.md`, sección 10).
+  3. Cuentas de demostración: botones de entrada sin contraseña y reinicio automático (riesgos anotados en `flujos.md`, sección 10). La entrada demo pondrá `mostrar_guia` en la sesión para abrir la guía.
+  4. Solo el administrador principal crea cuentas de administrador. Hoy `crear_con_temporal` (`servicios/usuarios.py`) no recibe a quien opera, y cualquier administrador crea administradores con `POST /api/usuarios`, también sin `ADMIN_PRINCIPAL_CORREO`. Falta pasarle el actor, responder 403 y agregar su prueba, y actualizar `flujos.md` (4.1 y 4.5). La guía ya describe la regla nueva, así que el texto va por delante del backend.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

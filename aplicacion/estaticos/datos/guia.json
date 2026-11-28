@@ -1,0 +1,160 @@
+{
+  "roles": {
+    "productor": {
+      "bienvenida": {
+        "titulo": "Guía del productor",
+        "texto": "Aquí llevas la historia de cada lote, de la finca a la venta. El recorrido es este:",
+        "pasos": [
+          { "texto": "Registra tus fincas.", "enlace": "Mis fincas", "ruta": "/fincas" },
+          { "texto": "Registra un lote con su cosecha.", "enlace": "Registrar lote", "ruta": "/lotes/registrar" },
+          { "texto": "Anota el beneficio y el secado.", "enlace": "Registrar etapa", "ruta": "/etapas/registrar" },
+          { "texto": "Al completar el secado, el lote queda listo para cata y un catador lo califica sin saber de quién es.", "enlace": "Mis lotes", "ruta": "/lotes" },
+          { "texto": "Con la cata registrada, anota la venta.", "enlace": "Registrar etapa", "ruta": "/etapas/registrar" },
+          { "texto": "Revisa tus cifras.", "enlace": "Reportes", "ruta": "/reportes" }
+        ]
+      },
+      "pistas": {
+        "paginas.panel": {
+          "titulo": "Tu panel",
+          "texto": "Aquí ves tus lotes en curso, tus cifras del mes y tus últimos lotes. Si hiciste algo hoy en la finca, anótalo con «Registrar etapa».",
+          "siguiente": { "texto": "Mis fincas", "ruta": "/fincas" }
+        },
+        "paginas.fincas": {
+          "titulo": "Mis fincas",
+          "texto": "Cada lote sale de una finca: registra primero las tuyas. Puedes editarlas cuando quieras, y los lotes ya registrados no cambian.",
+          "siguiente": { "texto": "Registrar lote", "ruta": "/lotes/registrar" }
+        },
+        "paginas.registrar_finca": {
+          "titulo": "Registrar finca",
+          "texto": "Llena los datos de la finca y de una a cinco variedades. No repitas el nombre de otra de tus fincas. Las fincas no se borran.",
+          "siguiente": { "texto": "Registrar lote", "ruta": "/lotes/registrar" }
+        },
+        "paginas.editar_finca": {
+          "titulo": "Editar finca",
+          "texto": "Corrige los datos con las mismas reglas del registro. Los lotes que ya registraste conservan el origen que tenían.",
+          "siguiente": { "texto": "Mis fincas", "ruta": "/fincas" }
+        },
+        "paginas.lotes": {
+          "titulo": "Mis lotes",
+          "texto": "Están todos tus lotes con su etapa actual. Filtra, busca por código y abre un lote para ver su trazabilidad.",
+          "siguiente": { "texto": "Registrar lote", "ruta": "/lotes/registrar" }
+        },
+        "paginas.registrar_lote": {
+          "titulo": "Registrar lote",
+          "texto": "Elige la finca, la variedad y el proceso, y anota la cosecha. El proceso no se puede cambiar después. El código lo asigna el sistema al guardar.",
+          "siguiente": { "texto": "Registrar etapa", "ruta": "/etapas/registrar" }
+        },
+        "paginas.detalle_lote": {
+          "titulo": "Detalle del lote",
+          "texto": "La línea de trazabilidad muestra las cuatro etapas y la cata, cuando la tenga. «Registrar etapa» aparece cuando te toca una. Solo puedes eliminar el lote mientras no tenga cata ni venta.",
+          "siguiente": { "texto": "Registrar etapa", "ruta": "/etapas/registrar" }
+        },
+        "paginas.registrar_etapa": {
+          "titulo": "Registrar etapa",
+          "texto": "Las etapas van en orden: beneficio, secado y venta. Puedes guardar en curso varias veces, pero una etapa completada ya no cambia. Al completar el secado, el lote pasa a cata, y la venta se registra después de la cata.",
+          "siguiente": { "texto": "Mis lotes", "ruta": "/lotes" }
+        },
+        "paginas.reportes": {
+          "titulo": "Reportes",
+          "texto": "Elige un rango de fechas y pulsa «Aplicar». Verás puntajes, kilos vendidos, precios y lotes por estado. Solo incluye tu producción.",
+          "siguiente": { "texto": "Panel", "ruta": "/panel" }
+        }
+      }
+    },
+    "catador": {
+      "bienvenida": {
+        "titulo": "Guía del catador",
+        "texto": "Calificas los lotes a ciegas. Ves el código, el proceso y la variedad, pero nunca el productor ni la finca: así la calificación no depende de quién cultivó el café.",
+        "pasos": [
+          { "texto": "Revisa la cola.", "enlace": "Catas pendientes", "ruta": "/catas/pendientes" },
+          { "texto": "Abre un lote y registra el puntaje SCA, las notas de sabor y las observaciones.", "enlace": "Catas pendientes", "ruta": "/catas/pendientes" },
+          { "texto": "Consulta tu historial.", "enlace": "Catas realizadas", "ruta": "/catas/realizadas" },
+          { "texto": "Busca un lote por su código.", "enlace": "Buscar", "ruta": "/buscar" }
+        ]
+      },
+      "pistas": {
+        "paginas.panel": {
+          "titulo": "Tu panel",
+          "texto": "Aquí ves cuántos lotes esperan cata. Todos los catadores ven los mismos lotes, y el primero que guarda la cata se queda con ella.",
+          "siguiente": { "texto": "Catas pendientes", "ruta": "/catas/pendientes" }
+        },
+        "paginas.catas_pendientes": {
+          "titulo": "Catas pendientes",
+          "texto": "El lote que más tiempo lleva esperando va primero. No ves el productor ni la finca, para que no influyan en la calificación. Elige un lote o pulsa «Catar el siguiente lote»."
+        },
+        "paginas.registrar_cata": {
+          "titulo": "Registrar cata",
+          "texto": "Escribe el puntaje SCA y marca las notas de sabor. La clasificación la calcula el sistema. La cata no se corrige después: revísala antes de guardar.",
+          "siguiente": { "texto": "Catas realizadas", "ruta": "/catas/realizadas" }
+        },
+        "paginas.catas_realizadas": {
+          "titulo": "Catas realizadas",
+          "texto": "Aquí están solo tus catas, de la más reciente a la más antigua. Siguen a ciegas aunque el lote ya se haya vendido.",
+          "siguiente": { "texto": "Catas pendientes", "ruta": "/catas/pendientes" }
+        },
+        "paginas.buscar": {
+          "titulo": "Buscar lote",
+          "texto": "Busca solo por el código del lote. Buscar por productor o por finca revelaría el origen.",
+          "siguiente": { "texto": "Catas pendientes", "ruta": "/catas/pendientes" }
+        }
+      }
+    },
+    "administrador": {
+      "bienvenida": {
+        "titulo": "Guía del administrador",
+        "texto": "Como cooperativa, gestionas a los productores y las cuentas, y consultas toda la información. Las fincas, los lotes y las catas los registran los productores y los catadores: tú los ves en solo lectura.",
+        "pasos": [
+          { "texto": "Mira el resumen del mes.", "enlace": "Panel", "ruta": "/panel" },
+          { "texto": "Registra a los productores.", "enlace": "Productores", "ruta": "/productores" },
+          { "texto": "Crea las cuentas de productores y catadores.", "enlace": "Usuarios", "ruta": "/usuarios" },
+          { "texto": "Sigue los lotes.", "enlace": "Lotes", "ruta": "/lotes" },
+          { "texto": "Sigue las catas.", "enlace": "Catas", "ruta": "/catas" },
+          { "texto": "Consulta las cifras por periodo.", "enlace": "Reportes", "ruta": "/reportes" }
+        ],
+        "nota": "Solo el administrador principal crea, edita, desactiva, activa o restablece a otros administradores, y su propia cuenta no se modifica desde la aplicación. Los demás administradores gestionan productores y catadores y editan su propio nombre y correo."
+      },
+      "pistas": {
+        "paginas.panel": {
+          "titulo": "Panel",
+          "texto": "Resume el mes: lotes activos, catas, kilos vendidos y productores activos. Para otro periodo, usa «Reportes».",
+          "siguiente": { "texto": "Productores", "ruta": "/productores" }
+        },
+        "paginas.productores": {
+          "titulo": "Productores",
+          "texto": "Registra a cada productor antes de crearle la cuenta. Desactivarlo también desactiva su cuenta, y conserva sus fincas y lotes. La cédula solo se corrige si aún no tiene fincas ni lotes.",
+          "siguiente": { "texto": "Usuarios", "ruta": "/usuarios" }
+        },
+        "paginas.usuarios": {
+          "titulo": "Usuarios",
+          "texto": "La contraseña temporal se muestra una sola vez, y el rol no cambia nunca. Solo el administrador principal crea, edita, desactiva, activa o restablece a otros administradores. Donde no puedes actuar, la fila dice «Protegida».",
+          "siguiente": { "texto": "Lotes", "ruta": "/lotes" }
+        },
+        "paginas.lotes": {
+          "titulo": "Lotes",
+          "texto": "Están los lotes de todos los productores, con filtros y búsqueda por código o por productor. Son de solo lectura: cada productor registra los suyos.",
+          "siguiente": { "texto": "Catas", "ruta": "/catas" }
+        },
+        "paginas.detalle_lote": {
+          "titulo": "Detalle del lote",
+          "texto": "Muestra el origen, las cuatro etapas y la cata, si la tiene. Es de solo lectura.",
+          "siguiente": { "texto": "Lotes", "ruta": "/lotes" }
+        },
+        "paginas.fincas": {
+          "titulo": "Fincas",
+          "texto": "Están las fincas de todos los productores, con un filtro por productor. Cada productor registra y edita las suyas.",
+          "siguiente": { "texto": "Lotes", "ruta": "/lotes" }
+        },
+        "paginas.catas": {
+          "titulo": "Catas",
+          "texto": "Muestra los lotes que esperan cata y las catas registradas, con su origen. Los catadores catan a ciegas, y una cata no se corrige desde la aplicación.",
+          "siguiente": { "texto": "Reportes", "ruta": "/reportes" }
+        },
+        "paginas.reportes": {
+          "titulo": "Reportes",
+          "texto": "Elige un rango de fechas y pulsa «Aplicar». Verás las cifras de toda la cooperativa.",
+          "siguiente": { "texto": "Panel", "ruta": "/panel" }
+        }
+      }
+    }
+  }
+}

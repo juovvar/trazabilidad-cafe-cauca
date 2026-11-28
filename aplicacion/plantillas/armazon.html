@@ -5,21 +5,26 @@
   Escritorio: barra lateral que se contrae. Celular: barra superior con menú
   hamburguesa, cajón lateral y barra inferior fija. El comportamiento está en
   estaticos/js/armazon.js; el menú de cada rol, en aplicacion/navegacion.py.
+  La guía (botones «Guía», modal y pistas) está en estaticos/js/guia.js, y su
+  contenido en estaticos/datos/guia.json. data-pantalla es el endpoint de la
+  pantalla; error.html lo cambia por «error» con pantalla_guia.
 #}
 {% set u = usuario_armazon %}
 
 {% block scripts %}
   <script type="module" src="{{ url_for('static', filename='js/armazon.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/guia.js') }}"></script>
   {% block scripts_pagina %}{% endblock %}
 {% endblock %}
 
 {% block cuerpo %}
-<div class="armazon" id="armazon">
+<div class="armazon" id="armazon" data-rol="{{ u.rol }}" data-pantalla="{{ pantalla_guia | default(pantalla_actual) }}" data-abrir-guia-al-cargar="{{ 'true' if consumir_mostrar_guia() else 'false' }}">
   <a class="saltar" href="#contenido">Saltar al contenido</a>
 
   <header class="barra-sup armazon__sup">
     <button class="icon-btn" type="button" aria-label="Abrir el menú" aria-controls="lateral" aria-expanded="false" data-abrir-cajon>{{ icono("menu") }}</button>
     <span class="barra-sup__titulo">{{ self.titulo() }}</span>
+    <button class="icon-btn armazon__guia-sup" type="button" aria-label="Guía" title="Guía" aria-haspopup="dialog" data-abrir-guia>{{ icono("ayuda") }}</button>
     <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
   </header>
 
@@ -51,6 +56,7 @@
     </nav>
 
     <div class="lateral__pie">
+      <button class="nav-item armazon__guia" type="button" title="Guía" aria-haspopup="dialog" data-abrir-guia>{{ icono("ayuda") }}<span class="nav-item__txt">Guía</span></button>
       <div class="usuario">
         <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
         <span class="usuario__txt"><strong>{{ u.nombre }}</strong><span class="peq sec">{{ u.rol_etiqueta }}</span></span>

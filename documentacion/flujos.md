@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 reúne las reglas de las cuentas de demostración.
+Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 reúne las reglas de las cuentas de demostración, y la 11 describe la guía de uso.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 | 8 | [Registrar la cata](#8-registrar-la-cata) | Catador (administrador y productor, solo consulta) | Construido (paso 5) |
 | 9 | [Registrar la venta](#9-registrar-la-venta) | Productor dueño del lote (administrador, solo consulta) | Construido (paso 6) |
 | 10 | [Cuentas de demostración](#10-cuentas-de-demostración) | Visitantes con una cuenta `es_demo` | Construido (paso C: guardia y topes) |
+| 11 | [Guía de uso](#11-guía-de-uso) | Todos | Construido (paso G) |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
@@ -586,3 +587,32 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **Riesgos conocidos:**
   - Cada lote registrado gasta un número del contador anual (9.999). Un ciclo de registrar y eliminar desde la demo lo iría agotando para todos.
   - Cinco contraseñas erróneas en el login bloquean la cuenta demo 5 minutos para todos los visitantes. Los botones de entrada sin contraseña lo resuelven.
+
+## 11. Guía de uso
+
+- **Actor:** cualquier usuario con sesión (administrador, productor o catador).
+- **Dónde está:** el botón «Guía» del armazón (`plantillas/armazon.html`), el comportamiento en `estaticos/js/guia.js` y el contenido en `estaticos/datos/guia.json`. Las pruebas están en `pruebas/test_guia.py`.
+- **Formato:** un modal de bienvenida por rol y una pista por pantalla. No es un recorrido que resalte elementos.
+
+**Flujo normal**
+1. La persona pulsa «Guía». En el celular está en la barra superior; en el escritorio, en el pie de la barra lateral, encima de «Cerrar sesión».
+2. Se abre el modal de su rol (`role="dialog"`, `aria-modal`) con un resumen del recorrido en pocos pasos, cada uno con el enlace a su pantalla, y los botones «Cerrar» y «Ver pistas en cada pantalla». El foco queda atrapado dentro, Esc lo cierra y al cerrar el foco vuelve al botón «Guía».
+3. «Ver pistas en cada pantalla» activa la guía. Desde ahí, cada pantalla muestra arriba de su contenido un recuadro con qué se hace ahí y, casi siempre, el enlace «Siguiente: …» al paso que sigue del flujo.
+4. Cada pista tiene «Ocultar esta pista», que la descarta solo en esa pantalla, y «Terminar guía», que apaga todas las pistas.
+
+**Reglas**
+- **Contenido en un JSON estático**, con una entrada por rol y por pantalla. Se eligió un JSON y no un módulo JS porque las pruebas de Python lo leen directamente: comprueban que cada pantalla de cada rol tenga su pista y que cada enlace exista. `guia.js` lo pide con `fetch` la primera vez que hace falta (`connect-src 'self'`, así que la CSP no cambia).
+- **La pantalla actual la entrega el armazón:** `data-pantalla` es el endpoint de Flask (`request.endpoint`, por ejemplo `paginas.detalle_lote`), no su sección del menú. El JS nunca la deduce de la URL. Las páginas de error dentro del armazón usan `error`, que no tiene pista, para no mostrar la de la pantalla que falló.
+- **Estado en `sessionStorage`**, con la clave `bitacora.guia.<rol>`: si la guía está activa y qué pistas se descartaron. Toda lectura y escritura va en try/catch: sin almacenamiento, la guía funciona igual pero no recuerda nada. La clave lleva el rol para que otra cuenta en la misma pestaña no herede el estado.
+- **Bandera de un solo uso `mostrar_guia`** (`CLAVE_MOSTRAR_GUIA` en `aplicacion/navegacion.py`). Si la sesión la trae, el armazón pinta `data-abrir-guia-al-cargar="true"`, el modal se abre al cargar y la bandera se borra de la sesión. La borra `consumir_mostrar_guia()`, que solo llama `armazon.html`, para que una página sin armazón (`/cambiar-contrasena`) o la API no la gasten. Hoy nada la pone: la pondrá la entrada de las cuentas de demostración.
+- **Textos:** dos o tres frases cortas por pista, fieles a este documento y sin códigos de lote concretos. La cata a ciegas se le explica al catador. Al administrador se le explica que solo el principal crea, edita, desactiva, activa o restablece a otros administradores, y que donde no puede actuar la fila dice «Protegida» (caso 4.5).
+- **CSP estricta:** sin scripts ni estilos en línea, sin `onclick` y sin `innerHTML`. Los estilos están en el bloque «Guía» de `bitacora.css`, y las acciones de la pista pasan a una columna en un área angosta.
+
+*Pendiente:* hoy la API deja que cualquier administrador cree cuentas de administrador (`crear_con_temporal` no recibe a quien opera). La guía ya describe la regla de que solo el principal los crea, y esa corrección queda para un paso aparte.
+
+**Qué comprueban las pruebas**
+- El armazón tiene los dos botones «Guía» y `data-pantalla` para los tres roles, y no aparecen sin sesión.
+- Recorriendo `app.url_map`, las pantallas con armazón de cada rol coinciden exactamente con las pistas del JSON. Por eso la prueba falla si se agrega una pantalla sin pista. Quedan fuera las secciones «Próximamente» (`SECCIONES_PROXIMAS`), hasta que se construyan.
+- Cada enlace del modal y de «Siguiente» responde 200 al rol.
+- La bandera abre la guía una sola vez, y ni `/cambiar-contrasena` ni la API la gastan.
+- La CSP es la misma de siempre.

@@ -1,6 +1,7 @@
 // Diálogos modales armados con createElement (nunca innerHTML):
 // - confirmar(): «¿Desactivar a …?» (captura 47);
-// - mostrarContrasenaTemporal(): la contraseña temporal, que se muestra una sola vez.
+// - mostrarContrasenaTemporal(): la contraseña temporal, que se muestra una sola vez;
+// - abrir(): la base de los dos, que también usa la guía (guia.js).
 
 import { buscar, crear, icono } from "./dom.js";
 
@@ -23,19 +24,21 @@ function atraparFoco(evento, dialogo) {
 
 /**
  * Abre un diálogo modal. `alEscape` decide qué pasa con Esc (null: no hace nada).
+ * `rol` es "alertdialog" (confirmaciones) o "dialog" (la guía). Al cerrar, el foco
+ * vuelve a `devolverA` o, si no se indica, al elemento que lo tenía al abrir.
  * Devuelve la función que lo cierra.
  */
-function abrir({ titulo, texto, iconoNombre, contenido = [], acciones, alEscape }) {
+export function abrir({ titulo, texto, iconoNombre, contenido = [], acciones, alEscape, rol = "alertdialog", devolverA = null }) {
   contador += 1;
   const idTitulo = `dialogo-titulo-${contador}`;
   const idTexto = `dialogo-texto-${contador}`;
-  const anterior = document.activeElement;
+  const anterior = devolverA ?? document.activeElement;
 
   const dialogo = crear(
     "div",
     {
       clase: "dialogo",
-      atributos: { role: "alertdialog", "aria-modal": "true", "aria-labelledby": idTitulo, "aria-describedby": idTexto },
+      atributos: { role: rol, "aria-modal": "true", "aria-labelledby": idTitulo, "aria-describedby": idTexto },
     },
     ...(iconoNombre ? [icono(iconoNombre, "icono icono--lg")] : []),
     crear("h2", { clase: "dialogo__titulo", texto: titulo, atributos: { id: idTitulo } }),
