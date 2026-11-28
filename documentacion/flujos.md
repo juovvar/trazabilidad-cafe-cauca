@@ -142,7 +142,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 ### 4.1 Crear un usuario
 
 **Flujo normal**
-1. El administrador escribe nombre y correo, y elige el rol: productor, catador o administrador.
+1. El administrador escribe nombre y correo, y elige el rol: productor o catador. La opción administrador solo aparece para el administrador principal (ver 4.5).
 2. El sistema valida, genera una **contraseña temporal** al azar (por ejemplo `k7Pq-x3Mz-9tRw`), guarda solo su hash y marca `debe_cambiar_contrasena`.
 3. Muestra la contraseña **una sola vez**, en un diálogo con un botón «Copiar». Al pulsar «Listo», se borra de la pantalla. Esc no cierra el diálogo, para no perderla por accidente.
 4. El administrador se la entrega a la persona, que la cambia en su primer ingreso (caso 2).
@@ -152,13 +152,14 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 **Flujos alternativos**
 - **A1. Rol productor.** Aparece el selector con los productores **activos que todavía no tienen cuenta**, y debajo «¿No está? Regístralo primero en Productores», con enlace a `/productores`. *Por qué:* la persona tiene que existir como productor (cédula, municipio) antes de tener cuenta.
 - **A2. Rol productor sin productores disponibles.** El aviso «Todos los productores activos ya tienen cuenta.» y el enlace a Productores reemplazan al selector. Si se intenta guardar, el error dice «Primero registra al productor en Productores».
-- **A3. Rol administrador.** Antes de crear la cuenta se pide confirmación: «Vas a crear una cuenta con acceso total al sistema. ¿Continuar?». Si cancela, no se crea nada. *Por qué:* es el rol con más poder, y un clic equivocado en el selector no debería bastar para crearlo.
+- **A3. Rol administrador (solo el principal).** Antes de crear la cuenta se pide confirmación: «Vas a crear una cuenta con acceso total al sistema. ¿Continuar?». Si cancela, no se crea nada. *Por qué:* es el rol con más poder, y un clic equivocado en el selector no debería bastar para crearlo.
 
 **Flujos excepcionales**
 - **E1. Correo repetido.** Responde 409 con «Ya existe un usuario con ese correo.».
 - **E2. El productor elegido ya tiene cuenta, o lo desactivaron mientras tanto.** Responde 409 con «Ese productor ya tiene cuenta.» o 400 con «El productor no existe o está inactivo.». La pantalla vuelve a cargar el selector.
 - **E3. Se envía `productor_id` con otro rol.** Responde 400 con «Solo el rol productor tiene productor asociado.».
 - **E9. Correo reservado.** El correo es `ADMIN_PRINCIPAL_CORREO` (sin distinguir mayúsculas), exista o no esa cuenta: responde 409 con «Ese correo está reservado para el administrador principal.» (ver 4.5).
+- **E10. Crear un administrador sin ser el principal.** Si el rol pedido es administrador y quien opera no es el principal (o `ADMIN_PRINCIPAL_CORREO` no está definida), responde 403 `cuenta_protegida` con «Solo el administrador principal crea cuentas de administrador.» y no crea nada. La pantalla muestra ese mensaje. Va después de la validación (400) y del correo reservado (409, E9).
 
 ### 4.2 Editar
 
@@ -197,17 +198,18 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ### 4.5 El administrador principal
 
-Desactivar, activar, restablecer la contraseña y editar (nombre o correo) siguen una regla aparte cuando la cuenta es de un administrador. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
+Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) siguen una regla aparte cuando la cuenta es de un administrador. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
 
 - Nadie modifica al principal desde la app, ni siquiera él mismo edita su cuenta (ni el nombre ni el correo). Si cambiara el correo, dejaría de coincidir con la variable y perdería su condición sin darse cuenta.
-- Solo el principal modifica a **otros** administradores.
-- Si la variable no está definida, ningún administrador modifica a otro.
+- Solo el principal crea o modifica a **otros** administradores. Crear uno sin ser el principal responde 403 (E10 de 4.1). La CLI `crear_administrador` no pasa por la API y sigue siendo la vía para crear al principal.
+- Si la variable no está definida, ningún administrador crea ni modifica a otro desde la app.
 - Sobre productores y catadores, todo sigue igual para cualquier administrador. Un administrador que no es el principal edita su propio nombre y correo.
 - **El correo del principal está reservado.** La API no crea una cuenta con ese correo ni se lo pone a otra (incluida la propia), exista o no la cuenta del principal: responde 409 `correo_reservado` (E9). Si no, cualquiera podría convertirse en principal. La cuenta del principal se crea solo con la CLI `crear_administrador`.
 
 **Excepcional E8. Cuenta de administrador protegida.** Responde **403** con «Esta cuenta de administrador no se puede modificar desde la aplicación.», y la base no cambia.
 - La condición va en el filtro de la escritura: excluye el correo principal (expresión regular anclada, sin distinguir mayúsculas) y, si quien opera no es el principal, excluye `rol: administrador`. Así la comprobación y el cambio son una sola operación atómica. Si el filtro no coincide, una segunda lectura elige entre 404 y 403.
 - La lista (`GET /api/usuarios`) envía `acceso_modificable` en cada fila, calculado con la misma regla, y la pantalla oculta «Editar», «Restablecer contraseña», «Desactivar» y «Activar» donde daría 403 (en su lugar muestra «Protegida», o solo «Tu cuenta» en la fila del principal). La API sigue siendo la que decide.
+- La página `/usuarios` recibe `puede_crear_administradores` (`servicios/usuarios.py`, calculado con la misma regla) y solo con ese dato dibuja la opción de rol administrador. El JavaScript no repite la regla.
 - Lo excepcional (por ejemplo, cambiar el nombre o el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
 
 *Por qué:* sin esta regla, un administrador podría desactivar a los demás, o reactivar una cuenta que el principal desactivó a propósito, y quedarse con el control. Con la regla, el principal es la única cuenta que no se puede perder desde la app. Las demás cuentas de administrador dependen de él, y sin principal definido ninguna puede actuar contra otra.

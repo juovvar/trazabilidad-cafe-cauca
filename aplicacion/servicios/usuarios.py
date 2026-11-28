@@ -66,6 +66,7 @@ ESQUEMA_EDITAR = {
 MENSAJE_CORREO_DUPLICADO = "Ya existe un usuario con ese correo."
 MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
+MENSAJE_SOLO_PRINCIPAL_CREA = "Solo el administrador principal crea cuentas de administrador."
 MENSAJE_CORREO_RESERVADO = "Ese correo está reservado para el administrador principal."
 
 ETIQUETAS_ROL = {
@@ -229,15 +230,22 @@ def _campo_duplicado(error):
 
 # ---------- Administrador principal (flujos.md, caso 4, E8) ----------
 #
-# Desactivar, activar, restablecer la contraseña y editar (nombre o correo) a un
-# administrador solo lo hace el principal (ADMIN_PRINCIPAL_CORREO), y al principal no
-# lo toca nadie desde la app, ni él mismo. Su correo queda reservado: la API no deja
-# crear ni editar otra cuenta con él (solo la CLI `crear_administrador` lo crea).
+# Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) a
+# un administrador solo lo hace el principal (ADMIN_PRINCIPAL_CORREO), y al principal
+# no lo toca nadie desde la app, ni él mismo. Sin la variable, nadie crea ni modifica
+# administradores desde la app. Su correo queda reservado: la API no deja crear ni
+# editar otra cuenta con él (solo la CLI `crear_administrador` lo crea).
 # `principal` llega ya en minúsculas, o None si la variable no está definida.
 
 
 def es_principal(usuario, principal):
     return principal is not None and usuario["correo"].lower() == principal
+
+
+def puede_crear_administradores(actor, principal):
+    """Solo el principal crea cuentas de administrador. La página de usuarios lo usa
+    para mostrar u ocultar ese rol; `crear_con_temporal` lo vuelve a comprobar."""
+    return es_principal(actor, principal)
 
 
 def _filtro_protegido(actor, usuario_id, principal):
@@ -296,16 +304,20 @@ def buscar_para_lista(bd, usuario_id):
     return bd.usuarios.find_one({"_id": usuario_id}, PROYECCION_LISTA_USUARIOS)
 
 
-def crear_con_temporal(bd, datos, principal):
+def crear_con_temporal(bd, actor, datos, principal):
     """Crea el usuario con una contraseña temporal y devuelve (usuario, temporal).
 
     Si el rol es productor, exige un productor activo que todavía no tenga
     cuenta. El índice único parcial sobre productor_id es la defensa final.
     El correo del principal está reservado: esta ruta no crea su cuenta.
+    Una cuenta de administrador solo la crea el principal (403); sin principal
+    definido, nadie la crea por la API.
     """
     datos = validar(datos, ESQUEMA_CREAR_DESDE_API)
     if _correo_reservado(datos["correo"].lower(), principal):
         raise _error_correo_reservado()
+    if datos["rol"] == ROL_ADMINISTRADOR and not puede_crear_administradores(actor, principal):
+        raise ErrorApi(403, MENSAJE_SOLO_PRINCIPAL_CREA, "cuenta_protegida")
     productor_id = None
     if datos["rol"] == ROL_PRODUCTOR:
         if "productor_id" not in datos:

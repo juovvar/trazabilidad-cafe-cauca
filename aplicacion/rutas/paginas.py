@@ -1,7 +1,7 @@
 """Páginas HTML. Los datos de cada pantalla los trae su JavaScript desde la API."""
 
 from bson import ObjectId
-from flask import Blueprint, g, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, g, redirect, render_template, request, url_for
 
 from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR
 from aplicacion.extensiones import obtener_bd
@@ -10,6 +10,7 @@ from aplicacion.seguridad.decoradores import MENSAJE_DEMO, requiere_rol, requier
 from aplicacion.servicios import catas as servicio_catas
 from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios import lotes as servicio_lotes
+from aplicacion.servicios import usuarios as servicio_usuarios
 from aplicacion.utilidades import fechas
 from aplicacion.utilidades.errores import ErrorApi
 
@@ -76,7 +77,12 @@ def productores():
 @bp.get("/usuarios")
 @requiere_rol(ROL_ADMINISTRADOR)
 def usuarios():
-    return render_template("usuarios.html")
+    # El rol administrador solo se ofrece al principal; la API lo vuelve a comprobar.
+    principal = current_app.config.get("ADMIN_PRINCIPAL_CORREO")
+    return render_template(
+        "usuarios.html",
+        puede_crear_administradores=servicio_usuarios.puede_crear_administradores(g.usuario, principal),
+    )
 
 
 # Texto de la página 404 de una finca: el genérico habla de lotes.

@@ -73,11 +73,14 @@
               <span class="opcion__texto"><span class="opcion__titulo">Catador</span><span class="opcion__det">Califica lotes listos para cata</span></span>
               {{ icono("chulo", "icono opcion__ok") }}
             </label>
+            {# Solo el administrador principal crea administradores (flujos.md, 4.5). #}
+            {% if puede_crear_administradores %}
             <label class="opcion">
               <input type="radio" name="rol" value="administrador">
               <span class="opcion__texto"><span class="opcion__titulo">Administrador</span><span class="opcion__det">Ve todo y gestiona usuarios</span></span>
               {{ icono("chulo", "icono opcion__ok") }}
             </label>
+            {% endif %}
           </div>
           {{ error_campo("rol") }}
         </fieldset>

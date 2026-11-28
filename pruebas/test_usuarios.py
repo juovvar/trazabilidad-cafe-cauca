@@ -9,11 +9,15 @@ from aplicacion.configuracion import cargar_configuracion
 from aplicacion.servicios.usuarios import (
     MENSAJE_CORREO_RESERVADO,
     MENSAJE_CUENTA_PROTEGIDA,
+    MENSAJE_SOLO_PRINCIPAL_CREA,
     crear_usuario,
+    es_principal,
     generar_contrasena_temporal,
 )
+from herramientas import crear_administrador as cli_crear_administrador
 from pruebas.conftest import (
     CONTRASENA_PRUEBA,
+    NOMBRE_BD_PRUEBAS,
     crear_cuenta_de_productor,
     crear_productor_prueba,
     crear_usuario_prueba,
@@ -609,11 +613,104 @@ def test_un_administrador_no_toma_el_correo_del_principal_en_su_cuenta(app, admi
     assert otra.get("/usuarios").status_code == 200  # su sesión sigue abierta
 
 
-def test_la_cli_si_crea_la_cuenta_del_principal(app, bd_limpia):
-    # `crear_usuario` (el de `crear_administrador`) no aplica la reserva: es la vía legítima.
+def test_la_cli_si_crea_la_cuenta_del_principal(app, bd_limpia, monkeypatch):
+    # La CLI `crear_administrador` (con `crear_usuario` directo) es la vía legítima: no
+    # aplica la reserva del correo ni la regla de quién crea administradores.
     _con_principal(app, PRINCIPAL_SIN_CUENTA)
-    usuario_id = crear_usuario_prueba(bd_limpia, "administrador", correo=PRINCIPAL_SIN_CUENTA)
-    assert _documento(bd_limpia, usuario_id)["correo"] == PRINCIPAL_SIN_CUENTA
+    monkeypatch.setenv("NOMBRE_BD", NOMBRE_BD_PRUEBAS)
+    monkeypatch.setenv("ADMIN_PRINCIPAL_CORREO", PRINCIPAL_SIN_CUENTA)
+    respuestas = iter(["Ana Lucía Principal", PRINCIPAL_SIN_CUENTA.upper()])
+    monkeypatch.setattr("builtins.input", lambda _pregunta: next(respuestas))
+    monkeypatch.setattr(cli_crear_administrador, "getpass", lambda _pregunta: CONTRASENA_PRUEBA)
+
+    assert cli_crear_administrador.main() == 0
+
+    documento = bd_limpia.usuarios.find_one({"correo": PRINCIPAL_SIN_CUENTA})
+    assert documento["rol"] == "administrador"
+    assert documento["debe_cambiar_contrasena"] is False
+    assert es_principal(documento, PRINCIPAL_SIN_CUENTA)
+    # Y esa cuenta ya entra como principal: puede crear administradores por la API.
+    principal = _otro_cliente(app, PRINCIPAL_SIN_CUENTA)
+    nueva = {"nombre": "Otra Administradora", "correo": OTRA_ADMIN, "rol": "administrador"}
+    assert enviar(principal, "/api/usuarios", nueva).status_code == 201
+
+
+# ---------- Solo el principal crea administradores ----------
+
+NUEVA_ADMIN = {"nombre": "Nueva Administradora", "correo": "nueva.admin@ejemplo.co", "rol": "administrador"}
+
+
+def _es_creacion_prohibida(respuesta):
+    cuerpo = respuesta.get_json()
+    return (
+        respuesta.status_code == 403
+        and cuerpo["codigo"] == "cuenta_protegida"
+        and cuerpo["error"] == MENSAJE_SOLO_PRINCIPAL_CREA
+    )
+
+
+def test_el_principal_crea_administradores(app, cliente, admin, bd_limpia):
+    _con_principal(app)
+    respuesta = enviar(cliente, "/api/usuarios", NUEVA_ADMIN)
+
+    assert respuesta.status_code == 201
+    assert respuesta.get_json()["contrasena_temporal"]
+    documento = bd_limpia.usuarios.find_one({"correo": NUEVA_ADMIN["correo"]})
+    assert documento["rol"] == "administrador"
+    assert documento["debe_cambiar_contrasena"] is True
+
+
+def test_otro_administrador_no_crea_administradores(app, admin, bd_limpia):
+    _con_principal(app)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+    total = bd_limpia.usuarios.count_documents({})
+
+    respuesta = enviar(otra, "/api/usuarios", NUEVA_ADMIN)
+
+    assert _es_creacion_prohibida(respuesta)
+    assert bd_limpia.usuarios.count_documents({}) == total
+
+
+def test_sin_principal_nadie_crea_administradores(app, cliente, admin, bd_limpia):
+    assert app.config["ADMIN_PRINCIPAL_CORREO"] is None
+    total = bd_limpia.usuarios.count_documents({})
+
+    respuesta = enviar(cliente, "/api/usuarios", NUEVA_ADMIN)
+
+    assert _es_creacion_prohibida(respuesta)
+    assert bd_limpia.usuarios.count_documents({}) == total
+
+
+@pytest.mark.parametrize("principal", [None, PRINCIPAL])
+def test_cualquier_administrador_crea_productores_y_catadores(app, admin, bd_limpia, principal):
+    _con_principal(app, principal)
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)  # no es la principal
+    productor_id = crear_productor_prueba(bd_limpia)
+
+    assert enviar(otra, "/api/usuarios", CATADORA).status_code == 201
+    datos = {"nombre": "Rosa Elvira Chicangana", "correo": "rosa@ejemplo.co", "rol": "productor",
+             "productor_id": str(productor_id)}
+    assert enviar(otra, "/api/usuarios", datos).status_code == 201
+    assert bd_limpia.usuarios.count_documents({"rol": {"$in": ["catador", "productor"]}}) == 2
+
+
+def test_la_pagina_ofrece_el_rol_administrador_solo_al_principal(app, cliente, admin, bd_limpia):
+    opcion = 'value="administrador"'
+    crear_usuario_prueba(bd_limpia, "administrador", correo=OTRA_ADMIN)
+    otra = _otro_cliente(app, OTRA_ADMIN)
+
+    _con_principal(app)
+    assert opcion in cliente.get("/usuarios").get_data(as_text=True)
+    assert opcion not in otra.get("/usuarios").get_data(as_text=True)
+    # Sin principal definido, la opción no aparece para nadie.
+    _con_principal(app, None)
+    assert opcion not in cliente.get("/usuarios").get_data(as_text=True)
+    assert opcion not in otra.get("/usuarios").get_data(as_text=True)
+    # Productor y catador siguen disponibles.
+    texto = otra.get("/usuarios").get_data(as_text=True)
+    assert 'value="productor"' in texto and 'value="catador"' in texto
 
 
 @pytest.mark.parametrize("principal", [None, PRINCIPAL])

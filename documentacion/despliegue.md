@@ -295,7 +295,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
 
    Da 64 caracteres; la app exige al menos 32 en producción. Pégala directamente en Render. No la guardes en el repositorio, y no reutilices la de tu `.env`: si alguien la conoce, puede firmar cookies de sesión válidas.
 
-   `ADMIN_PRINCIPAL_CORREO` es el correo de la cuenta de administrador que puede desactivar, activar, restablecer la contraseña y editar (nombre o correo) a otros administradores. Nadie la modifica a ella desde la app, y ninguna otra cuenta puede tomar ese correo (`flujos.md`, caso 4.5). Si no la defines, la app arranca igual, pero ningún administrador puede modificar a otro. Si cambias el correo de esa cuenta por Compass, actualiza también la variable.
+   `ADMIN_PRINCIPAL_CORREO` es el correo de la única cuenta de administrador que puede crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) a otros administradores. Nadie la modifica a ella desde la app, y ninguna otra cuenta puede tomar ese correo (`flujos.md`, caso 4.5). Si no la defines, la app arranca igual, pero ningún administrador puede crear ni modificar a otro (el primero se crea con `crear_administrador`). Si cambias el correo de esa cuenta por Compass, actualiza también la variable.
 
    Si falta alguna variable obligatoria, la app no arranca y el registro (*Logs*) dice cuál, sin mostrar valores.
 
