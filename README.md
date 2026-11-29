@@ -8,9 +8,26 @@ Sistema web de trazabilidad de café para pequeños productores del Cauca (Colom
 
 **Aplicación publicada:** https://bitacora-cafetera.onrender.com
 
-Credenciales de demostración disponibles a solicitud.
+Se puede probar sin contraseña como productor o como catador: ver [Probar la demo](#probar-la-demo).
 
-> La aplicación corre en el plan gratuito de Render: el servicio se apaga tras unos 15 minutos sin visitas, y la primera petición después puede tardar cerca de un minuto en despertarlo.
+---
+
+## Probar la demo
+
+Entra a **https://bitacora-cafetera.onrender.com** y, debajo del formulario de inicio de sesión, pulsa uno de los dos botones. No hace falta correo ni contraseña.
+
+| Botón | Entras como | Qué puedes hacer |
+|---|---|---|
+| **Probar como productor** | Rosa Elvira Chicangana, de Inzá (2 fincas y 7 lotes en los cinco estados) | Registrar y editar fincas, registrar y eliminar lotes, registrar el beneficio, el secado y la venta, y ver los reportes de su producción |
+| **Probar como catador** | Claudia Patricia Muñoz (5 lotes esperan cata y ya tiene 10 catas) | Catar a ciegas los lotes pendientes (sin ver productor ni finca) y consultar sus catas realizadas |
+
+- **Guía de uso:** al entrar se abre sola una bienvenida con el recorrido del rol. Para volver a verla, usa el botón «Guía» (en el pie de la barra lateral; en el celular, en la barra superior) o «Ver guía» en la franja «Modo demostración». Desde ahí puedes activar una pista en cada pantalla.
+- **Los datos se restablecen cada hora** (y antes, si nadie deja lotes por catar). La franja «Modo demostración» dice cuándo fue el último restablecimiento. Las cuentas se comparten entre todos los visitantes, así que otra persona puede haber avanzado un lote mientras tanto.
+- **Qué no se puede hacer en la demo:** cambiar la contraseña, gestionar productores o usuarios, ni entrar como administrador. La página «Cambiar contraseña» lo avisa sin mostrar el formulario.
+- **Topes:** hasta 4 fincas y 15 lotes por cuenta (para registrar otro lote, elimina uno), y observaciones de cata de hasta 200 caracteres.
+- **Primera carga lenta:** la aplicación corre en el plan gratuito de Render. El servicio se apaga tras unos 15 minutos sin visitas, y la primera petición después puede tardar alrededor de un minuto en despertarlo.
+
+**¿Y la vista del administrador?** La vista de la cooperativa no está abierta al público, para proteger la gestión de usuarios: un administrador demo podría desactivar cuentas o restablecer contraseñas para todos. Se puede ver en las capturas del [panel](documentacion/capturas/01-panel-administrador.png), de los [reportes](documentacion/capturas/06-reportes.png) y de las [catas con su origen](documentacion/capturas/05-catas-administrador.png). También se puede recorrer completa al instalar la aplicación en local ([Cómo correrlo localmente](#cómo-correrlo-localmente)).
 
 ---
 
@@ -82,29 +99,32 @@ La interfaz se adapta al celular: el menú lateral se recoge y aparece una barra
 
 ## Recorrido sugerido
 
-Para quien entra por primera vez a la [aplicación publicada](https://bitacora-cafetera.onrender.com). Hay una cuenta de demostración por rol (administrador, productor y catador); las credenciales se entregan a solicitud. Los datos son los de la demostración: 5 productores, 7 fincas en 6 municipios y 30 lotes en los cinco estados.
+Para quien entra por primera vez a la [aplicación publicada](https://bitacora-cafetera.onrender.com). Los recorridos del productor y del catador se hacen con los botones de [Probar la demo](#probar-la-demo); el del administrador, con las capturas de este README o con una instalación local. Los datos son los de la demostración: 5 productores, 7 fincas en 6 municipios y 30 lotes en los cinco estados, con códigos fijos de `CAU-2026-0002` a `CAU-2026-0031`, que son los mismos después de cada restablecimiento.
 
-### Como administrador
+### Como administrador (en las capturas o en local)
 
 1. **Panel:** los lotes activos, los catados y los kilos vendidos en el mes, el aviso de los lotes que esperan cata (con el más antiguo) y los lotes recientes (captura de la cabecera).
 2. **Reportes:** con el rango por defecto, Inzá saca el mejor puntaje promedio (87,55) y el natural es el proceso que mejor se paga ($35.229/kg). Cambia «Desde» y «Hasta» a un rango más corto y mira cómo cambian las cuatro tablas.
 3. **Catas:** las 20 catas con la finca, el municipio y el productor de cada lote, es decir, el origen de lo que el catador calificó a ciegas (compara con las capturas de «La cata a ciegas»).
 4. **Productores:** los 5 productores de la demostración con su municipio, sus fincas, sus lotes activos y su estado, y los filtros por municipio y estado. Desde «Lotes» y «Fincas» se puede consultar todo con filtros, pero el administrador no registra lotes ni etapas.
 
-### Como productor (Rosa Elvira Chicangana, de Inzá)
+### Como productor (botón «Probar como productor»: Rosa Elvira Chicangana, de Inzá)
 
 1. **Panel:** el resumen de su propia producción; solo ve sus fincas (Alto de los Andes y El Cedro) y sus lotes.
-2. **Mis lotes:** sus lotes en distintos estados, del lote en proceso a los vendidos.
-3. **Detalle de un lote vendido:** por ejemplo, el honey rojo de Alto de los Andes con 89,50 puntos (`CAU-2026-0011` en la carga actual), con sus 4 etapas completadas en la línea de trazabilidad, la cata y la venta (captura del detalle, arriba).
-4. **Registrar una etapa:** abre el lote lavado de El Cedro que está en secado y usa «Registrar etapa». Puedes guardarlo en curso o completarlo (humedad final entre 10 % y 12 %); al completarlo, el lote queda listo para cata y le aparece al catador.
+2. **Mis lotes:** sus 7 lotes en distintos estados, del lote en proceso a los vendidos.
+3. **Detalle de un lote vendido:** por ejemplo, `CAU-2026-0011`, el honey rojo de Alto de los Andes con 89,50 puntos, con sus 4 etapas completadas en la línea de trazabilidad, la cata y la venta (captura del detalle, arriba).
+4. **Registrar una etapa:** abre `CAU-2026-0027`, el lote lavado de El Cedro que está en secado, y usa «Registrar etapa». Puedes guardarlo en curso o completarlo (humedad final entre 10 % y 12 %); al completarlo, el lote queda listo para cata y le aparece al catador.
+5. **Registrar la venta:** `CAU-2026-0023` (lavado, ya catado) espera su venta, y `CAU-2026-0012` (natural) tiene una venta en curso por completar. Los kilos no pueden superar el pergamino seco, y el total lo calcula el servidor.
 
-### Como catador
+### Como catador (botón «Probar como catador»: Claudia Patricia Muñoz)
 
-1. **Catas pendientes:** los lotes listos para cata con su código, proceso, variedad y fecha, sin finca, municipio ni productor (captura de «La cata a ciegas»).
+1. **Catas pendientes:** los 5 lotes listos para cata con su código, proceso, variedad y fecha, sin finca, municipio ni productor (captura de «La cata a ciegas»).
 2. **Catar un lote:** abre uno, por ejemplo el más antiguo con «Catar el siguiente lote», y registra el puntaje SCA, las notas de sabor y las observaciones. La clasificación la calcula el servidor.
-3. **Catas realizadas:** el lote recién catado aparece con su puntaje y su clasificación, todavía sin origen. Si luego entras como administrador, lo verás en «Catas» con su finca y su productor.
+3. **Catas realizadas:** el lote recién catado aparece con su puntaje y su clasificación, todavía sin origen. El administrador lo vería en «Catas» con su finca y su productor (captura de «La cata a ciegas»).
 
-> **Nota:** las acciones de la demostración modifican los datos de la aplicación publicada (una cata registrada o una etapa completada no se deshacen desde la app). Evita desactivar usuarios o restablecer contraseñas, porque las cuentas de demostración dejarían de funcionar. Si algo queda raro, el autor puede recargar los datos de demostración.
+Los dos recorridos se cruzan: `CAU-2026-0025`, uno de los pendientes, es un honey de Rosa. Después de catarlo como Claudia, entra como productor y ese lote ya admite «Registrar etapa» para la venta.
+
+> **Nota:** lo que registres queda en la aplicación publicada y lo ven los demás visitantes de la misma cuenta. Una cata o una etapa completada no se deshacen desde la app, pero el restablecimiento de cada hora devuelve los datos de demostración a su estado inicial. Si un lote del recorrido ya no está donde dice esta guía, es que otro visitante lo avanzó: prueba con otro o vuelve después del siguiente restablecimiento.
 
 ## Por qué MongoDB y cómo se aprovecha
 
@@ -140,7 +160,8 @@ Los índices también están en [`base_de_datos/indices/crear_indices.js`](base_
 - **Sesiones** de 8 horas en cookies `HttpOnly`, `Secure` y `SameSite=Lax`, que se invalidan al cerrar sesión (salvo en las cuentas de demostración, que solo borran su cookie), cambiar la contraseña o desactivar la cuenta.
 - **Contraseñas** con `generate_password_hash` (scrypt); el hash nunca sale al frontend. Bloqueo temporal tras 5 fallos seguidos con el mismo correo.
 - **Roles y propiedad:** cada ruta declara sus roles con un decorador, y toda consulta del productor lleva su `productor_id`. Un recurso ajeno responde igual que uno inexistente (404).
-- **Cuentas de demostración** (`es_demo`): leen todo lo de su rol, pero solo escriben en una lista blanca por rol (el flujo principal); lo demás responde 403. Tienen tope de lotes y fincas, y cerrar sesión no expulsa a otros visitantes de la misma cuenta.
+- **Cuentas de demostración** (`es_demo`): leen todo lo de su rol, pero solo escriben en una **lista blanca** por rol (el flujo principal); lo demás responde 403, y una ruta nueva queda bloqueada hasta agregarla ahí (una prueba recorre todas las rutas). Tienen tope de lotes y fincas, y cerrar sesión solo borra la cookie, para no expulsar a otros visitantes de la misma cuenta.
+- **Entrada sin contraseña** con los botones de la demo: solo para las cuentas demo de productor y catador (nunca administrador), con token CSRF y un límite propio por IP. No pasa por el bloqueo por correo, para que nadie pueda dejar la demo fuera, y no escribe en `usuarios`. El detalle está en [`flujos.md`, sección 10](documentacion/flujos.md#10-cuentas-de-demostración).
 - **Rate limit** con `flask-limiter` y `ProxyFix` para obtener la IP real detrás de Render.
 - **Validación por lista blanca** en cada ruta, con tipos forzados y rechazo de claves que empiezan por `$` o contienen `.` (inyección NoSQL). En el frontend, los datos se muestran con `textContent`, nunca con `innerHTML`.
 
@@ -206,6 +227,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
    | `SECRET_KEY` | Un valor largo y aleatorio. Puedes generarlo con `python -c "import secrets; print(secrets.token_hex(32))"`. En producción la app exige al menos 32 caracteres. |
    | `ENTORNO` | `desarrollo` en local (`produccion` en el servidor). |
    | `ADMIN_PRINCIPAL_CORREO` | Opcional. El correo del administrador principal, el único que puede crear, desactivar, activar, restablecer o editar a otros administradores. Ninguna otra cuenta puede tomar ese correo. Si falta, ningún administrador crea ni modifica a otro. |
+   | `DEMO_HABILITADA` | Opcional, `false` por defecto. Con `true`, el inicio de sesión muestra los botones «Probar como productor» y «Probar como catador» (hace falta cargar antes los datos de demostración del paso 8). |
 
    El archivo `.env` está en `.gitignore` y nunca se sube al repositorio.
 
@@ -234,7 +256,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
    - Carga 5 productores con su usuario, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados (en proceso, listo para cata, catado, en venta y vendido). No crea administrador: se entra con el del paso 7.
    - Pide una contraseña para los 7 usuarios de demostración, sin mostrarla, y no la guarda ni la imprime. **Las contraseñas de demostración no están en el repositorio:** anótala.
    - Los correos de demostración usan el dominio reservado `bitacora.example` y el script los muestra al terminar.
-   - Solo corre en bases cuyo nombre termina en `_dev`. Si ya hay datos de demostración, se detiene; con `--reiniciar` borra solo la demostración y la vuelve a cargar.
+   - Solo corre en bases cuyo nombre termina en `_dev`. Si ya hay datos de demostración, se detiene; con `--reiniciar` borra solo la demostración y la vuelve a cargar, y con `--solo-datos` restablece solo sus fincas y sus lotes, sin tocar las cuentas.
    - Las fechas son relativas al día de la carga, así que con el rango por defecto de «Reportes» las cifras son siempre las mismas (ver la tabla de abajo).
 
 9. Arranca la aplicación:
@@ -314,6 +336,8 @@ Los archivos de `base_de_datos/validadores/`, `base_de_datos/indices/` y `base_d
 - **Mantenimientos de Atlas M0.** Después de un mantenimiento del cluster gratuito, el proceso de Gunicorn puede quedarse sin encontrar los servidores. `/salud` hace un ping a MongoDB y responde 503 para que Render lo detecte; la solución manual es reiniciar el servicio (ver «Problemas conocidos» en [`despliegue.md`](documentacion/despliegue.md)).
 - **Un solo proceso de Gunicorn.** Los contadores del rate limit y del bloqueo por correo viven en memoria, así que el servicio corre con `--workers 1` y los contadores se reinician con cada despliegue.
 - **La cata y las cédulas con historial no se corrigen desde la app.** Los casos excepcionales se corrigen en Compass con un usuario de base de datos administrativo (`modelo_de_datos.md`, secciones 5.3 y 5.4).
+- **Una demo pública que se restablece sola.** Al entrar con un botón, la app recarga las fincas y los lotes de la demo si pasó una hora, si la cola de cata quedó vacía o si el contador de códigos del año creció de más. Un candado atómico en la colección `control_demo` (`find_one_and_update` con upsert y vencimiento) evita que dos visitantes reinicien a la vez. El reinicio no toca `usuarios`, así que las sesiones abiertas siguen valiendo ([`flujos.md`, 10.3](documentacion/flujos.md#103-reinicio-de-los-datos)).
+- **Guía de uso dentro de la app.** Cada rol tiene un modal de bienvenida y una pista por pantalla. El contenido está en un JSON, y una prueba falla si una pantalla queda sin pista ([`flujos.md`, sección 11](documentacion/flujos.md#11-guía-de-uso)).
 - **Fuera del alcance:** gráficas elaboradas, recuperación de contraseña por correo, registro abierto y carga de fotos.
 
 ### Mejoras futuras
