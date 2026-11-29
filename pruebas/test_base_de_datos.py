@@ -230,6 +230,39 @@ def test_contador_da_numeros_distintos(bd_limpia):
     assert valores == [1, 2]
 
 
+# ---------- Control del reinicio de la demo ----------
+
+
+@pytest.mark.parametrize(
+    "documento",
+    [
+        {"_id": "reinicio", "en_curso": False},
+        {"_id": "reinicio", "en_curso": True, "en_curso_desde": ej.utc(2026, 11, 20, 15)},
+        {"_id": "reinicio", "en_curso": False, "ultimo_reinicio": ej.utc(2026, 11, 20, 15)},
+    ],
+)
+def test_control_demo_valido_se_acepta(bd_limpia, documento):
+    bd_limpia.control_demo.insert_one(documento)
+    assert bd_limpia.control_demo.count_documents({}) == 1
+
+
+@pytest.mark.parametrize(
+    "documento",
+    [
+        {"_id": "otro", "en_curso": False},
+        {"_id": "reinicio"},
+        {"_id": "reinicio", "en_curso": "no"},
+        {"_id": "reinicio", "en_curso": False, "ultimo_reinicio": "2026-11-20"},
+        {"_id": "reinicio", "en_curso": False, "extra": 1},
+    ],
+    ids=["otro_id", "sin_en_curso", "en_curso_texto", "fecha_texto", "campo_extra"],
+)
+def test_control_demo_invalido_se_rechaza(bd_limpia, documento):
+    with pytest.raises(WriteError) as error:
+        bd_limpia.control_demo.insert_one(documento)
+    assert error.value.code == FALLA_VALIDACION
+
+
 # ---------- Script idempotente y archivos exportados ----------
 
 

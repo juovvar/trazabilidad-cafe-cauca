@@ -21,7 +21,7 @@ la cooperativa por Compass con `bitacora_admin` (modelo de datos, sección 5.3).
 
 import re
 
-from aplicacion.catalogos import NOTAS_SABOR
+from aplicacion.catalogos import MAXIMO_OBSERVACIONES, MAXIMO_OBSERVACIONES_DEMO, NOTAS_SABOR
 from aplicacion.seguridad.validacion import Campo, validar
 from aplicacion.utilidades import fechas
 from aplicacion.utilidades.errores import ErrorApi
@@ -70,7 +70,7 @@ PROYECCION_CATA_ADMIN = {
 ESQUEMA_CATA_ENTRADA = {
     "puntaje": Campo(float, minimo=0, maximo=100, decimales=2),
     "notas": Campo(list, obligatorio=False, maximo=len(NOTAS_SABOR), opciones=NOTAS_SABOR),
-    "observaciones": Campo(str, obligatorio=False, maximo=1000),
+    "observaciones": Campo(str, obligatorio=False, maximo=MAXIMO_OBSERVACIONES),
 }
 
 LARGO_BUSQUEDA = 40
@@ -190,8 +190,21 @@ def listar_realizadas(bd, usuario, parametros):
     return {"lotes": lotes, "total": len(lotes), "total_general": bd.lotes.count_documents(base)}
 
 
+def maximo_observaciones(usuario):
+    """Largo máximo de las observaciones: más corto en las cuentas de demostración.
+
+    Lo usan la validación y la página «Registrar cata» (maxlength), así la regla
+    vive en un solo lugar.
+    """
+    return MAXIMO_OBSERVACIONES_DEMO if usuario.get("es_demo") else MAXIMO_OBSERVACIONES
+
+
 def _armar_cata(datos, usuario):
-    datos = validar(datos, ESQUEMA_CATA_ENTRADA)
+    esquema = {
+        **ESQUEMA_CATA_ENTRADA,
+        "observaciones": Campo(str, obligatorio=False, maximo=maximo_observaciones(usuario)),
+    }
+    datos = validar(datos, esquema)
     puntaje = float(datos["puntaje"])
     cata = {
         "puntaje": puntaje,  # double, aunque llegue como entero

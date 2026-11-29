@@ -16,9 +16,11 @@ import pytest
 from bson import ObjectId
 
 from aplicacion.servicios import catas as servicio_catas
+from aplicacion.servicios.usuarios import crear_usuario
 from aplicacion.utilidades import fechas
 from pruebas import datos_ejemplo
 from pruebas.conftest import (
+    CONTRASENA_PRUEBA,
     crear_cuenta_de_productor,
     crear_productor_prueba,
     crear_usuario_prueba,
@@ -195,6 +197,43 @@ def test_nan_se_rechaza(cliente, catador, listo, bd_limpia):
 def test_las_seis_notas_y_mil_caracteres_se_aceptan(cliente, catador, listo, bd_limpia):
     notas = ["panela", "citrico", "caramelo", "chocolate", "frutos_rojos", "floral"]
     assert _catar(cliente, listo, {"puntaje": 88, "notas": notas, "observaciones": "x" * 1000}).status_code == 200
+
+
+# ---------- Observaciones en la cuenta de demostración (200 caracteres) ----------
+
+
+@pytest.fixture
+def catador_demo(cliente, bd_limpia):
+    """Un catador con es_demo y la sesión iniciada en `cliente`."""
+    usuario_id = crear_usuario(
+        bd_limpia, nombre="Catadora demo", correo="catadora-demo@ejemplo.co", contrasena=CONTRASENA_PRUEBA,
+        rol="catador", debe_cambiar=False, es_demo=True,
+    )
+    assert iniciar(cliente, "catadora-demo@ejemplo.co").status_code == 200
+    return usuario_id
+
+
+def test_demo_con_201_caracteres_responde_400_en_el_campo(cliente, catador_demo, listo, bd_limpia):
+    antes = bd_limpia.lotes.find_one({"_id": listo})
+    respuesta = _catar(cliente, listo, {"puntaje": 85, "observaciones": "x" * 201})
+    assert respuesta.status_code == 400
+    assert respuesta.get_json()["campos"]["observaciones"] == "Puede tener como máximo 200 caracteres."
+    _sin_cambios(bd_limpia, listo, antes)
+
+
+def test_demo_con_200_caracteres_se_acepta(cliente, catador_demo, listo, bd_limpia):
+    assert _catar(cliente, listo, {"puntaje": 85, "observaciones": "x" * 200}).status_code == 200
+    assert bd_limpia.lotes.find_one({"_id": listo})["cata"]["observaciones"] == "x" * 200
+
+
+def test_el_formulario_trae_el_maxlength_de_la_cuenta_demo(cliente, catador_demo, listo):
+    pagina = cliente.get(f"/catas/pendientes/{listo}").get_data(as_text=True)
+    assert 'id="observaciones" name="observaciones" maxlength="200"' in pagina
+
+
+def test_el_formulario_trae_el_maxlength_de_la_cuenta_normal(cliente, catador, listo):
+    pagina = cliente.get(f"/catas/pendientes/{listo}").get_data(as_text=True)
+    assert 'id="observaciones" name="observaciones" maxlength="1000"' in pagina
 
 
 @pytest.mark.parametrize(

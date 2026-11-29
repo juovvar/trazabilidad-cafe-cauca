@@ -141,7 +141,8 @@ python -m herramientas.cargar_demostracion --solo-datos
 - Pide escribir el nombre de la base, también en una base `_dev`, y en otra base exige `--permitir-otra-base`, como `--reiniciar`. Las dos opciones no se combinan.
 - Borra y vuelve a cargar las fincas y los lotes de los productores demo (también lo que los visitantes registraron o eliminaron) con las fechas relativas a hoy, y ajusta los contadores: cada `lotes-<año>` sin lotes que no sean de la demo baja a 31 (2026) o a 0 (los demás años). Si hay un lote real de ese año, el contador no se toca y el resumen lo dice.
 - Si faltan las cuentas demo, se detiene sin cambiar nada: usa `--reiniciar`. Si se detiene a la mitad, basta con volver a correrlo.
-- Al final muestra cuántas fincas y lotes borró y cargó, y cómo quedó cada contador. Es el mismo servicio (`aplicacion/servicios/demostracion.py`) que usará el reinicio automático.
+- Al final muestra cuántas fincas y lotes borró y cargó, y cómo quedó cada contador. Es el mismo servicio (`aplicacion/servicios/demostracion.py`) que usa el reinicio automático.
+- **Reinicio automático:** con `DEMO_HABILITADA`, el botón «Probar como …» hace lo mismo solo, antes de abrir la sesión, si pasó una hora desde el último, si no queda ningún lote demo esperando cata o si el contador del año pasa de 500 (`flujos.md`, 10.3). Guarda la fecha y el candado en la colección `control_demo`. El reinicio a mano no actualiza esa fecha, así que el siguiente botón puede volver a reiniciar (es inofensivo).
 
 **Las fechas son relativas al día de la carga.** Cada lote empieza su cosecha un número fijo de días antes de hoy (de 3 a 175), y las etapas siguen en orden: cosecha → beneficio → secado → cata → venta. Toda cata y toda venta cae entre 1 y 145 días antes, dentro del rango por defecto de «Reportes» (seis meses), y ninguna fecha queda en el futuro. Los datos secundarios (kilos, humedad, compradores…) salen de una semilla fija.
 
@@ -255,7 +256,7 @@ Para revisar el resultado, conéctate desde **Compass** con la URI de `bitacora_
 Para que la app publicada tenga datos (los mismos del paso 8 del entorno local):
 
 1. Abre otra terminal temporal y define las variables como en el paso 3, con la URI de **`bitacora_admin`** y `NOMBRE_BD = "bitacora_cafetera"`.
-2. Si el código cambió desde la última vez (por ejemplo, el campo `es_demo` de `usuarios`), corre primero `python -m herramientas.crear_colecciones` en esa misma terminal. Sin el validador al día, el script siguiente se niega a cargar.
+2. Si el código cambió desde la última vez (por ejemplo, el campo `es_demo` de `usuarios` o la colección `control_demo` del reinicio automático), corre primero `python -m herramientas.crear_colecciones` en esa misma terminal. Sin el validador al día, el script siguiente se niega a cargar.
 3. Corre el script con la opción para bases que no terminan en `_dev`:
 
    ```powershell
@@ -289,7 +290,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    - Gunicorn escucha solo en el puerto que asigna Render (variable `PORT`), así que el comando no lleva `--bind`.
    - **Un solo proceso (`--workers 1`) es obligatorio:** los contadores del rate limit y del bloqueo por correo viven en la memoria del proceso. Con varios procesos, cada uno llevaría su propia cuenta y los límites se multiplicarían. Los hilos (`--threads 4`) comparten esa memoria, así que no afectan los límites. Los contadores se reinician con cada despliegue o reinicio, lo cual es aceptable para este proyecto.
 
-3. En **Environment Variables**, agrega las cuatro obligatorias y, si quieres, `ADMIN_PRINCIPAL_CORREO`. `DEMO_HABILITADA` se deja sin definir por ahora (ver abajo):
+3. En **Environment Variables**, agrega las cuatro obligatorias y, si quieres, `ADMIN_PRINCIPAL_CORREO` y `DEMO_HABILITADA` (ver abajo):
 
    | Variable | Valor |
    |---|---|
@@ -310,7 +311,13 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
 
    `ADMIN_PRINCIPAL_CORREO` es el correo de la única cuenta de administrador que puede crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) a otros administradores. Nadie la modifica a ella desde la app, y ninguna otra cuenta puede tomar ese correo (`flujos.md`, caso 4.5). Si no la defines, la app arranca igual, pero ningún administrador puede crear ni modificar a otro (el primero se crea con `crear_administrador`). Si cambias el correo de esa cuenta por Compass, actualiza también la variable.
 
-   `DEMO_HABILITADA` muestra en el inicio de sesión los botones «Probar como productor» y «Probar como catador», que entran a las cuentas públicas de demostración sin contraseña (`flujos.md`, sección 10). **En Render actívala solo cuando exista el reinicio automático de la demo:** sin él, lo que registren los visitantes se acumula hasta los topes y nadie lo limpia. Además, la base de producción debe tener las cuentas públicas (ver «Datos de demostración en Atlas»); si no, los botones responden «La demostración no está disponible en este momento.». Un valor distinto de `true`, `false`, `1` o `0` impide arrancar.
+   `DEMO_HABILITADA` muestra en el inicio de sesión los botones «Probar como productor» y «Probar como catador», que entran a las cuentas públicas de demostración sin contraseña (`flujos.md`, sección 10). Ya se puede activar en Render: cada botón reinicia los datos demo cuando hace falta (como máximo cada hora, salvo que la cola de cata quede vacía o el contador pase de 500; `flujos.md`, 10.3), así que lo que registran los visitantes no se acumula. Antes de activarla:
+
+   - **Corre `crear_colecciones` en Atlas con `bitacora_admin`** («2. Inicializar la base de producción desde tu PC», paso 4) para crear la colección `control_demo` con su validador. Hazlo **antes** de activarla (sin la variable, la app nunca escribe en `control_demo`): `bitacora_app` solo tiene `readWrite`, así que la primera entrada crearía la colección sola pero **sin validador**. Si eso pasó, `crear_colecciones` le pone el validador con `collMod`.
+   - La base de producción debe tener las cuentas públicas (ver «Datos de demostración en Atlas»); si no, los botones responden «La demostración no está disponible en este momento.». Si un reinicio falla, el botón responde lo mismo y el error queda en *Logs*; la siguiente entrada lo reintenta.
+   - Cada reinicio deja en *Logs* el motivo, la duración y el resumen («Reinicio automático de la demo (motivo: intervalo) en 0.84 s: …»).
+
+   Un valor distinto de `true`, `false`, `1` o `0` impide arrancar.
 
    Si falta alguna variable obligatoria, la app no arranca y el registro (*Logs*) dice cuál, sin mostrar valores.
 

@@ -6,6 +6,8 @@ son los que se guardan en la base; las etiquetas para mostrar (con tildes
 y mayúsculas) las pone el frontend.
 """
 
+from datetime import timedelta
+
 # Los 42 municipios del Cauca, con el nombre tal como se muestra (en NFC).
 MUNICIPIOS_CAUCA = (
     "Almaguer",
@@ -78,6 +80,17 @@ CORREOS_DEMO_POR_ROL = {ROL_PRODUCTOR: CORREO_DEMO_PRODUCTOR, ROL_CATADOR: CORRE
 # 7 lotes y 2 fincas. Las fincas no se borran, por eso su tope es más bajo.
 MAXIMO_LOTES_DEMO = 15
 MAXIMO_FINCAS_DEMO = 4
+# Reinicio automático de los datos demo al entrar con un botón (flujos.md, 10.3).
+# Se reinicia si pasó el intervalo, si no queda ningún lote demo esperando cata o
+# si el contador del año supera el umbral (la demo lo deja en 31 o en 0; llegar a
+# 500 exige un ciclo sostenido de registrar y eliminar). El candado vence solo,
+# para que un fallo no lo deje tomado: un reinicio normal tarda pocos segundos.
+INTERVALO_REINICIO_DEMO = timedelta(hours=1)
+VENCIMIENTO_CANDADO_DEMO = timedelta(minutes=5)
+UMBRAL_CONTADOR_DEMO = 500
+# Observaciones de la cata: en la demo, más cortas (el validador usa el máximo general).
+MAXIMO_OBSERVACIONES = 1000
+MAXIMO_OBSERVACIONES_DEMO = 200
 
 ESTADO_EN_PROCESO = "en_proceso"
 ESTADO_LISTO_PARA_CATA = "listo_para_cata"

@@ -48,6 +48,22 @@ def a_dia_colombia(fecha):
     return fecha.astimezone(ZONA_COLOMBIA).date()
 
 
+def formatear_hace(momento, ahora=None):
+    """Tiempo transcurrido: «hace menos de un minuto», «hace 12 minutos» o «hace 3 h».
+
+    Se redondea hacia abajo. Un momento futuro (relojes desfasados) cuenta como
+    «hace menos de un minuto».
+    """
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=timezone.utc)
+    minutos = int(((ahora or ahora_utc()) - momento).total_seconds() // 60)
+    if minutos < 1:
+        return "hace menos de un minuto"
+    if minutos < 60:
+        return "hace 1 minuto" if minutos == 1 else f"hace {minutos} minutos"
+    return f"hace {minutos // 60} h"
+
+
 def formatear_dia(dia):
     """date → «17 nov 2026», como lo muestran las pantallas."""
     return f"{dia.day:02d} {MESES[dia.month - 1]} {dia.year}"

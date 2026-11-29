@@ -72,7 +72,7 @@
     {# Sesión de una cuenta de demostración (flujos.md, sección 10). «Ver guía» usa el mismo data-abrir-guia. #}
     {% if u.es_demo %}
     <aside class="franja-demo" aria-label="Modo demostración">
-      <p class="franja-demo__texto">{{ icono("ayuda") }}<span><strong>Modo demostración:</strong> los datos se reinician cada día.</span></p>
+      <p class="franja-demo__texto">{{ icono("ayuda") }}<span><strong>Modo demostración:</strong> los datos se restablecen cada hora.{% if u.ultimo_reinicio_demo %} Último restablecimiento: {{ u.ultimo_reinicio_demo }}.{% endif %}</span></p>
       <button class="btn btn--secundario franja-demo__guia" type="button" aria-haspopup="dialog" data-abrir-guia>Ver guía</button>
     </aside>
     {% endif %}

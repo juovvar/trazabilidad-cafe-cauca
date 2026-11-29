@@ -16,13 +16,29 @@ El reinicio:
 - No usa transacción: MongoDB local no es replica set, y la idempotencia ya
   asegura el estado final. Mientras corre, la demo puede verse vacía por un
   momento.
+
+El reinicio automático (`reiniciar_si_hace_falta`) lo llama la entrada con un
+botón (`rutas/demostracion.py`) cuando hace falta, con un candado en la
+colección `control_demo` para que corra uno solo a la vez.
 """
 
 import re
+import time
 from collections import Counter
-from datetime import timedelta
+from datetime import timedelta, timezone
 
-from aplicacion.catalogos import ROL_CATADOR, ROL_PRODUCTOR
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
+
+from aplicacion.catalogos import (
+    ESTADO_LISTO_PARA_CATA,
+    INTERVALO_REINICIO_DEMO,
+    ROL_CATADOR,
+    ROL_PRODUCTOR,
+    UMBRAL_CONTADOR_DEMO,
+    VENCIMIENTO_CANDADO_DEMO,
+)
+from aplicacion.esquemas.control_demo import ID_CONTROL_REINICIO
 from aplicacion.servicios import fincas as servicio_fincas
 from aplicacion.servicios.lotes import _id_contador
 from aplicacion.utilidades import fechas
@@ -223,3 +239,129 @@ def reiniciar_datos(bd, referencia=None):
         "lotes": {"borrados": lotes_borrados, "cargados": len(lotes), "por_estado": dict(por_estado)},
         "contadores": ajustar_contadores(bd, ids),
     }
+
+
+# ---------- Reinicio automático (paso E2) ----------
+
+
+def leer_control(bd):
+    """El documento de control del reinicio, o None si todavía no existe."""
+    return bd.control_demo.find_one({"_id": ID_CONTROL_REINICIO})
+
+
+def _con_zona(momento):
+    """Las fechas leídas sin tz_aware llegan sin zona: son UTC."""
+    return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)
+
+
+def _cola_de_cata_vacia(bd):
+    """¿Ningún lote de los productores demo espera cata? Dos consultas, sin escribir."""
+    ids = [
+        usuario["productor_id"]
+        for usuario in bd.usuarios.find({"es_demo": True, "rol": ROL_PRODUCTOR}, {"productor_id": 1})
+        if "productor_id" in usuario
+    ]
+    lote = bd.lotes.find_one(
+        {"estado": ESTADO_LISTO_PARA_CATA, "cata": {"$exists": False}, "productor_id": {"$in": ids}},
+        {"_id": 1},
+    )
+    return lote is None
+
+
+def motivo_de_reinicio(bd, control, ahora):
+    """Por qué hace falta reiniciar, o None. Se evalúa en orden y se detiene en el primero.
+
+    - `sin_control`: no hay documento de control o nunca terminó un reinicio.
+    - `intervalo`: pasó más de INTERVALO_REINICIO_DEMO desde el último.
+    - `cola_vacia`: ningún lote de los productores demo espera cata.
+    - `contador`: el contador del año actual supera UMBRAL_CONTADOR_DEMO.
+    """
+    if not control or "ultimo_reinicio" not in control:
+        return "sin_control"
+    if ahora - _con_zona(control["ultimo_reinicio"]) > INTERVALO_REINICIO_DEMO:
+        return "intervalo"
+    if _cola_de_cata_vacia(bd):
+        return "cola_vacia"
+    contador = bd.contadores.find_one({"_id": _id_contador(fechas.anio_colombia())}, {"valor": 1})
+    if contador and contador["valor"] > UMBRAL_CONTADOR_DEMO:
+        return "contador"
+    return None
+
+
+def _tomar_candado(bd, ahora):
+    """Toma el candado si está libre o vencido. Devuelve (tomado, control anterior).
+
+    Atómico: el filtro y la escritura van en un solo find_one_and_update. Si el
+    documento existe con el candado vigente, el upsert intenta insertar otro
+    con el mismo _id y falla con DuplicateKeyError; lo mismo le pasa al
+    segundo de dos upserts simultáneos sin documento. Las dos cosas significan
+    «otro reinicio está en curso».
+    """
+    try:
+        anterior = bd.control_demo.find_one_and_update(
+            {
+                "_id": ID_CONTROL_REINICIO,
+                "$or": [{"en_curso": False}, {"en_curso_desde": {"$lt": ahora - VENCIMIENTO_CANDADO_DEMO}}],
+            },
+            {"$set": {"en_curso": True, "en_curso_desde": ahora}},
+            upsert=True,
+            return_document=ReturnDocument.BEFORE,
+        )
+    except DuplicateKeyError:
+        return False, None
+    return True, anterior
+
+
+def _liberar_candado(bd, marca, ultimo_reinicio=None):
+    """Suelta el candado propio (el filtro lleva la marca: no suelta el de otro).
+
+    `ultimo_reinicio` solo se pasa cuando el reinicio terminó bien.
+    """
+    cambios = {"en_curso": False}
+    if ultimo_reinicio is not None:
+        cambios["ultimo_reinicio"] = ultimo_reinicio
+    bd.control_demo.update_one(
+        {"_id": ID_CONTROL_REINICIO, "en_curso": True, "en_curso_desde": marca},
+        {"$set": cambios, "$unset": {"en_curso_desde": ""}},
+    )
+
+
+def reiniciar_si_hace_falta(bd):
+    """Reinicia los datos demo si hace falta y nadie más lo está haciendo.
+
+    Devuelve {"reiniciado", "motivo", "resumen", "duracion"}. Sin motivo, no
+    escribe nada. Con el candado tomado por otro, no espera: `motivo` es
+    "en_curso" y no se reinicia. Si `reiniciar_datos` falla, suelta el candado
+    sin tocar `ultimo_reinicio` (la siguiente entrada lo reintenta) y relanza.
+    """
+    ahora = fechas.ahora_utc()
+    resultado = {"reiniciado": False, "motivo": None, "resumen": None, "duracion": None}
+    if motivo_de_reinicio(bd, leer_control(bd), ahora) is None:
+        return resultado
+
+    tomado, anterior = _tomar_candado(bd, ahora)
+    if not tomado:
+        return {**resultado, "motivo": "en_curso"}
+    # Se vuelve a evaluar con lo leído al tomar el candado: si otra petición
+    # terminó un reinicio mientras tanto, este ya no hace falta.
+    motivo = motivo_de_reinicio(bd, anterior, ahora)
+    if motivo is None:
+        _liberar_candado(bd, ahora)
+        return resultado
+
+    inicio = time.monotonic()
+    try:
+        resumen = reiniciar_datos(bd)
+    except Exception:
+        _liberar_candado(bd, ahora)
+        raise
+    _liberar_candado(bd, ahora, ultimo_reinicio=fechas.ahora_utc())
+    return {"reiniciado": True, "motivo": motivo, "resumen": resumen, "duracion": time.monotonic() - inicio}
+
+
+def hace_cuanto_ultimo_reinicio(bd):
+    """«hace 12 minutos» para el aviso del armazón, o None si nunca hubo reinicio automático."""
+    control = leer_control(bd)
+    if not control or "ultimo_reinicio" not in control:
+        return None
+    return fechas.formatear_hace(control["ultimo_reinicio"])

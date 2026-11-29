@@ -1,8 +1,10 @@
 """Entrada a las cuentas de demostración con un botón (flujos.md, sección 10).
 
 POST /demo/entrar/<rol> abre la sesión de la cuenta pública del rol sin
-contraseña, solo con DEMO_HABILITADA. No escribe en la base, no pasa por el
+contraseña, solo con DEMO_HABILITADA. No escribe en `usuarios`, no pasa por el
 bloqueo por correo y deja la bandera para abrir la guía en el primer panel.
+El reinicio automático de los datos se prueba en test_reinicio_automatico.py:
+aquí se reemplaza por uno sin efecto, porque solo existen una o dos cuentas.
 """
 
 import itertools
@@ -12,6 +14,7 @@ import pytest
 from aplicacion import crear_app
 from aplicacion.catalogos import CORREO_DEMO_CATADOR, CORREO_DEMO_PRODUCTOR, ROL_CATADOR, ROL_PRODUCTOR
 from aplicacion.seguridad.limites import FALLOS_PARA_BLOQUEO
+from aplicacion.servicios import demostracion
 from aplicacion.servicios.usuarios import crear_usuario
 from pruebas import datos_ejemplo
 from pruebas.conftest import (
@@ -34,6 +37,14 @@ _ips = (f"10.88.{n // 250}.{n % 250 + 1}" for n in itertools.count())
 
 def _ip():
     return next(_ips)
+
+
+@pytest.fixture(autouse=True)
+def sin_reinicio(monkeypatch):
+    monkeypatch.setattr(
+        demostracion, "reiniciar_si_hace_falta",
+        lambda bd: {"reiniciado": False, "motivo": None, "resumen": None, "duracion": None},
+    )
 
 
 @pytest.fixture
@@ -121,7 +132,7 @@ def test_encendida_el_login_dibuja_la_seccion(app_demo):
     assert "Registra lotes y sigue su proceso hasta la venta." in pagina
     assert "Probar como catador" in pagina
     assert "Califica lotes en cata a ciegas." in pagina
-    assert "Los datos de demostración se reinician cada día." in pagina
+    assert "Los datos de demostración se restablecen cada hora." in pagina
     # El formulario normal sigue igual, antes de la sección.
     assert pagina.index('id="form-login"') < pagina.index(TITULO_SECCION)
     assert " style=" not in pagina and "onclick" not in pagina
@@ -317,7 +328,7 @@ def test_el_aviso_fijo_aparece_en_la_sesion_demo(app_demo, bd_limpia, rol, crear
     assert _entrar_demo(cliente, rol).status_code == 200
     pagina = cliente.get("/panel").get_data(as_text=True)
     assert 'class="franja-demo"' in pagina
-    assert "<strong>Modo demostración:</strong> los datos se reinician cada día." in pagina
+    assert "<strong>Modo demostración:</strong> los datos se restablecen cada hora.</span>" in pagina
     assert 'data-abrir-guia>Ver guía</button>' in pagina
     # Los dos botones «Guía» del armazón más el del aviso.
     assert pagina.count("data-abrir-guia>") == 3

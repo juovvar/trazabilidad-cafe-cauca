@@ -3,7 +3,7 @@
 La cata va embebida en el lote; este esquema lo importa `lote.py`.
 """
 
-from aplicacion.catalogos import CLASIFICACIONES_CATA, NOTAS_SABOR
+from aplicacion.catalogos import CLASIFICACIONES_CATA, MAXIMO_OBSERVACIONES, NOTAS_SABOR
 from aplicacion.esquemas.tipos import decimal, enum, fecha, referencia, texto
 
 ESQUEMA_CATA = {
@@ -19,7 +19,7 @@ ESQUEMA_CATA = {
             "uniqueItems": True,
             "items": enum(NOTAS_SABOR),
         },
-        "observaciones": texto(maximo=1000),
+        "observaciones": texto(maximo=MAXIMO_OBSERVACIONES),
         "catador_id": referencia(),
         "catador_nombre": texto(maximo=80),
         "fecha": fecha(),

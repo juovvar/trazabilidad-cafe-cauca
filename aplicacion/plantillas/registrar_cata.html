@@ -67,7 +67,7 @@
 
       <div class="campo">
         <label class="campo__label" for="observaciones">Observaciones</label>
-        <textarea class="textarea" id="observaciones" name="observaciones" maxlength="1000" aria-describedby="error-observaciones"></textarea>
+        <textarea class="textarea" id="observaciones" name="observaciones" maxlength="{{ maximo_observaciones }}" aria-describedby="error-observaciones"></textarea>
         {{ error_campo("observaciones") }}
       </div>
 

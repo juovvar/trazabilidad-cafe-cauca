@@ -60,7 +60,7 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
   - Puntaje SCA de 0 a 100 con dos decimales.
   - Clasificación automática: < 80 "No especial", 80–84,99 "Muy bueno", 85–89,99 "Excelente", 90–100 "Excepcional".
   - Notas de sabor: panela, cítrico, caramelo, chocolate, frutos rojos, floral.
-  - Observaciones.
+  - Observaciones: hasta `MAXIMO_OBSERVACIONES` (1.000); en cuentas demo, `MAXIMO_OBSERVACIONES_DEMO` (200), solo en el backend (`maximo_observaciones(usuario)` en `servicios/catas.py`, que también da el `maxlength` de la página; el validador sigue en 1.000).
   - La búsqueda del catador (`/buscar`) debe respetar la cata a ciegas: no muestra productor ni finca y usa `PROYECCION_CATA_CIEGA`.
   - (`aplicacion/servicios/catas.py`, API `/api/catas`) Sin asignación: todos los catadores ven todos los lotes `listo_para_cata`. Toda respuesta del catador usa `PROYECCION_CATA_CIEGA` (de inclusión) y se arma otra vez con `_para_catador`. Ve el código del lote, pero nunca el origen; busca solo por código.
   - Registrar: `update_one` con filtro `{_id, estado: "listo_para_cata", cata: {$exists: false}}` que pone `cata` y `estado: "catado"` en la misma escritura. Si no coincide: 404 si no existe; 409 si ya tiene cata o no está listo. Las lecturas del catador dan 404 a todo lo que no esté pendiente.
@@ -104,13 +104,19 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
   - `pruebas/test_cuentas_demo.py` recorre `app.url_map`: cada escritura nueva debe estar en la lista blanca, ser pública (`ENDPOINTS_PUBLICOS`) o responder 403 de demo.
   - Entrada con un botón (`rutas/demostracion.py`, `POST /demo/entrar/<productor|catador>`; `flujos.md`, 10.1). Solo con `DEMO_HABILITADA` (falsa por defecto; en Render, solo con el reinicio automático); si no, o con otro rol, 404.
     - `buscar_cuenta_demo` busca por `CORREOS_DEMO_POR_ROL` y exige `es_demo`, `activo`, el rol y `debe_cambiar_contrasena: {$ne: true}`. Si no la encuentra, 503 `demo_no_disponible` («La demostración no está disponible en este momento.»).
-    - Sin contraseña ni bloqueo por correo, y sin escribir en la base (ni `ultimo_ingreso`). Sesión con `iniciar_sesion_de` (descarta la anterior) más `mostrar_guia`. CSRF global y `LIMITE_DEMO_IP` (10/min, 60/h).
+    - Sin contraseña ni bloqueo por correo, y sin escribir en `usuarios` (ni `ultimo_ingreso`). Solo escribe el reinicio automático (abajo), después de `buscar_cuenta_demo` y antes de abrir la sesión. Sesión con `iniciar_sesion_de` (descarta la anterior) más `mostrar_guia`. CSRF global y `LIMITE_DEMO_IP` (10/min, 60/h).
     - `/demo/` responde JSON como `/api/` (`es_api`). El login dibuja la sección con `demo_habilitada`; el armazón muestra la franja «Modo demostración» con «Ver guía» (`data-abrir-guia`) si `usuario_armazon.es_demo`. Pruebas en `pruebas/test_entrada_demo.py`.
   - Reinicio de los datos (`servicios/demostracion.py`, `reiniciar_datos`; `flujos.md`, 10.3). A mano: `cargar_demostracion --solo-datos` (confirma el nombre de la base, sin contraseña; excluyente con `--reiniciar`).
     - Solo borra y recarga las fincas y los lotes de los 5 productores demo (`buscar_cuentas_demo`: correo, `es_demo`, rol y cédula) y ajusta los contadores. Nunca escribe en `usuarios` ni `productores`: las sesiones siguen valiendo.
     - Antes de borrar, `ErrorDemo` si falta una cuenta o un lote ajeno usa un código fijo. Idempotente, sin transacción: si falla, se vuelve a correr.
     - `ajustar_contadores` revisa todos los `lotes-<año>` (y siempre 2026): sin lotes de otros productores de ese año, baja a 31 (2026) o a 0, con *compare-and-set*; si los hay, no lo toca y lo informa. Devuelve un resumen para el registro.
     - La carga inicial usa las mismas piezas (`crear_fincas`, `armar_lotes`, `insertar_lotes`, `asegurar_contador_demo`). Pruebas en `pruebas/test_reinicio_demo.py`.
+  - Reinicio automático (`reiniciar_si_hace_falta` en `servicios/demostracion.py`; `flujos.md`, 10.3). Solo desde el botón demo; el login con contraseña nunca reinicia.
+    - Colección `control_demo` (validador en `esquemas/control_demo.py`), un documento `_id: "reinicio"` con `en_curso`, `en_curso_desde` y `ultimo_reinicio`. Sin documento, hace falta reiniciar.
+    - Reinicia si (en orden) no hay control, pasó `INTERVALO_REINICIO_DEMO` (1 h), ningún lote de los productores demo espera cata, o el contador `lotes-<año actual>` supera `UMBRAL_CONTADOR_DEMO` (500). Si no, entra sin escribir nada.
+    - Candado con `find_one_and_update` + upsert (`en_curso` falso o `en_curso_desde` vencido, `VENCIMIENTO_CANDADO_DEMO` 5 min); `DuplicateKeyError` = tomado: entra sin esperar ni reiniciar. Con el candado vuelve a evaluar con el documento leído en la toma. Se suelta con la propia marca en el filtro.
+    - Bien: `ultimo_reinicio` y candado libre en la misma escritura, y log con motivo, duración y resumen. Falla: candado libre, `ultimo_reinicio` sin cambios, log del error y 503 `demo_no_disponible` sin sesión.
+    - Aviso del armazón: «Modo demostración: los datos se restablecen cada hora. Último restablecimiento: hace X minutos.» (`usuario_armazon.ultimo_reinicio_demo`, `fechas.formatear_hace`); sin control, sin la segunda frase. Las cuentas normales no leen el control. Pruebas en `pruebas/test_reinicio_automatico.py`.
 - **Guía de uso** (`flujos.md`, sección 11):
   - Botón «Guía» en el armazón (barra superior en el celular, pie de la barra lateral en el escritorio), modal de bienvenida por rol y una pista por pantalla. El comportamiento está en `js/guia.js`.
   - El contenido está en `estaticos/datos/guia.json`, con una entrada por rol y por endpoint. **Cada pantalla nueva con armazón necesita su pista ahí**: `pruebas/test_guia.py` recorre `app.url_map` y falla si falta o si sobra. Las secciones de `SECCIONES_PROXIMAS` quedan fuera.
@@ -190,16 +196,17 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1159), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1197), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
   - Paso D: entrada a las cuentas demo con un botón, franja «Modo demostración» en el armazón y apertura de la guía (ver «Reglas de negocio» y `flujos.md`, 10.1 y 10.2).
   - Paso E1: servicio de reinicio de los datos demo (fincas, lotes y contadores) con códigos fijos y la opción `--solo-datos` (ver «Reglas de negocio» y `flujos.md`, 10.3).
+  - Paso E2: reinicio automático de los datos demo al entrar con un botón, con candado, aviso «cada hora» con el último restablecimiento y observaciones de cata de 200 caracteres en la demo (ver «Reglas de negocio» y `flujos.md`, 10.3). En Atlas hay que correr `crear_colecciones` (colección `control_demo`) antes de activar `DEMO_HABILITADA` en Render.
   - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
-  3. Paso E2: reinicio automático de los datos demo al pulsar un botón demo, como máximo cada hora, con candado (`flujos.md`, 10.3). `ultimo_reinicio` solo se actualiza si el reinicio termina bien. Con él, activar `DEMO_HABILITADA` en Render.
+  3. Activar `DEMO_HABILITADA` en Render (después de `crear_colecciones` en Atlas; `despliegue.md`).
   4. Paso F: actualizar la sección del README sobre las cuentas de demostración.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

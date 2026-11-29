@@ -1,0 +1,27 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "en_curso"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "string",
+        "enum": [
+          "reinicio"
+        ]
+      },
+      "en_curso": {
+        "bsonType": "bool"
+      },
+      "en_curso_desde": {
+        "bsonType": "date"
+      },
+      "ultimo_reinicio": {
+        "bsonType": "date"
+      }
+    }
+  }
+}

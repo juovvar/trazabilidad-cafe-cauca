@@ -471,7 +471,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 2. Elige un lote, o pulsa «Catar el siguiente lote» (el más antiguo).
 3. El formulario muestra el sello «Cata a ciegas»: código, proceso, variedad, humedad final y muestra (350 g). Al lado: «No ves el productor ni la finca: así la calificación no se ve influida».
 4. Escribe el puntaje SCA (de 0 a 100, con hasta dos decimales; acepta «84,50» o «84.50»). Mientras escribe, ve la clasificación y la escala resaltada. Es solo una guía.
-5. Marca las notas de sabor (panela, cítrico, caramelo, chocolate, frutos rojos, floral; ninguna, algunas o todas) y escribe observaciones (opcionales, hasta 1.000 caracteres).
+5. Marca las notas de sabor (panela, cítrico, caramelo, chocolate, frutos rojos, floral; ninguna, algunas o todas) y escribe observaciones (opcionales, hasta 1.000 caracteres; 200 en una cuenta de demostración). El `maxlength` del campo lo pone el servidor con `maximo_observaciones(usuario)` de `servicios/catas.py`, la misma función que valida.
 6. Pulsa «Guardar cata». El sistema valida con la lista blanca (`puntaje`, `notas`, `observaciones`), calcula la clasificación, pone el catador y la fecha, y escribe la cata con `$set` en un `update_one` cuyo filtro es `{_id, estado: "listo_para_cata", cata: {$exists: false}}`. **En la misma escritura** el lote pasa a `catado` y cambia `actualizado_en`.
 7. Lleva a «Catas realizadas» con el aviso «Cata guardada».
 
@@ -494,7 +494,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E1. El lote ya tiene cata.** Responde **409** («Este lote ya fue catado.») y no escribe nada. El formulario vuelve a «Catas pendientes» con el aviso «Ese lote ya no está pendiente».
 - **E2. El lote no está listo o no existe.** Si existe pero no está `listo_para_cata` (por ejemplo, en proceso), el registro responde **409** («Este lote no está listo para cata.»); si no existe, **404**. Las lecturas del catador (la API del lote pendiente y la página del formulario) responden **404** igual para un lote inexistente, ya catado o no listo. *Por qué:* el catador solo ve lo que le toca catar. El 409 de la escritura no lleva ningún dato del lote, y los identificadores no se pueden adivinar.
 - **E3. Dos catas al mismo tiempo.** Dos o más catadores guardan el mismo lote a la vez: el filtro lleva la condición completa, así que exactamente una escritura coincide y las demás reciben 409. Con cinco catas simultáneas, exactamente una responde 200.
-- **E4. Datos inválidos.** Responden **400** con el error en el campo: puntaje fuera de 0 a 100, con más de dos decimales, como texto, booleano o ausente; notas repetidas, fuera del catálogo o más de seis; observaciones de más de 1.000 caracteres; campos que pone el backend (`clasificacion`, `catador_id`, `catador_nombre`, `fecha`, `estado`); claves con `$` o `.`. El validador `$jsonSchema` de `cata` repite la regla como segunda defensa.
+- **E4. Datos inválidos.** Responden **400** con el error en el campo: puntaje fuera de 0 a 100, con más de dos decimales, como texto, booleano o ausente; notas repetidas, fuera del catálogo o más de seis; observaciones de más de 1.000 caracteres (200 en una cuenta de demostración: «Puede tener como máximo 200 caracteres.»); campos que pone el backend (`clasificacion`, `catador_id`, `catador_nombre`, `fecha`, `estado`); claves con `$` o `.`. El validador `$jsonSchema` de `cata` repite la regla como segunda defensa (con el máximo general de 1.000: el de la demo solo lo aplica el backend).
 - **E5. Rol no autorizado.** El administrador y el productor reciben **403** al registrar una cata y en las páginas y la API del catador. El catador recibe 403 en «Catas» del administrador y en toda la API de lotes.
 - **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró». Las páginas llevan al inicio de sesión.
 - **E7. CSRF ausente o inválido.** Responde 400 (ver «Convenciones») y no escribe nada.
@@ -553,7 +553,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 ## 10. Cuentas de demostración
 
 - **Quiénes:** las cuentas con `es_demo: true`, que crea `herramientas/cargar_demostracion.py` (productores y catadores; nunca un administrador). Las comparten visitantes anónimos del portafolio, que entran a la vez con la misma cuenta.
-- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), `rutas/demostracion.py` (entrada con un botón, sección 10.1), los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`) y el reinicio de los datos en `servicios/demostracion.py` (sección 10.3). Las pruebas están en `pruebas/test_cuentas_demo.py`, `pruebas/test_entrada_demo.py` y `pruebas/test_reinicio_demo.py`.
+- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), `rutas/demostracion.py` (entrada con un botón, sección 10.1), los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`) y el reinicio de los datos en `servicios/demostracion.py` (sección 10.3). Las pruebas están en `pruebas/test_cuentas_demo.py`, `pruebas/test_entrada_demo.py`, `pruebas/test_reinicio_demo.py` y `pruebas/test_reinicio_automatico.py`.
 - **Idea clave, la lista blanca:** el visitante recorre el flujo principal de su rol, pero nada de lo que haga afecta cuentas, sesiones de otros visitantes ni la configuración. Las lecturas (`GET`, `HEAD` y `OPTIONS`) pasan como para cualquier usuario. Una escritura solo pasa si su endpoint está en la lista blanca de su rol:
 
 | Rol | Escrituras permitidas |
@@ -588,18 +588,19 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 
 - **Actor:** cualquier visitante, sin sesión y sin conocer la contraseña.
 - **Dónde está:** la sección «¿Solo quieres conocer la plataforma?» de `/iniciar-sesion` (`estaticos/js/paginas/iniciar_sesion.js`) y `POST /demo/entrar/<rol>` (`aplicacion/rutas/demostracion.py`).
-- **Precondición:** la variable de entorno `DEMO_HABILITADA` es verdadera (falsa por defecto). Sin ella, la sección no se dibuja y la ruta responde 404. En Render se activa solo cuando exista el reinicio automático (`despliegue.md`).
+- **Precondición:** la variable de entorno `DEMO_HABILITADA` es verdadera (falsa por defecto). Sin ella, la sección no se dibuja y la ruta responde 404. En Render se activa junto con el reinicio automático (10.3), que limpia lo que registran los visitantes (`despliegue.md`).
 
 **Flujo normal**
-1. Debajo del formulario, separada por una línea con «o», la pantalla muestra «Probar como productor» («Registra lotes y sigue su proceso hasta la venta.»), «Probar como catador» («Califica lotes en cata a ciegas.») y la nota «Los datos de demostración se reinician cada día.».
+1. Debajo del formulario, separada por una línea con «o», la pantalla muestra «Probar como productor» («Registra lotes y sigue su proceso hasta la venta.»), «Probar como catador» («Califica lotes en cata a ciegas.») y la nota «Los datos de demostración se restablecen cada hora.».
 2. El visitante pulsa uno. El JavaScript hace `POST /demo/entrar/productor` (o `catador`) con el token CSRF, como cualquier escritura.
 3. El sistema busca la cuenta por el correo público del rol (`CORREOS_DEMO_POR_ROL` en `catalogos.py`) y exige además `es_demo: true`, `activo: true`, el rol esperado y que no deba cambiar la contraseña (`debe_cambiar_contrasena` distinto de `true`, así una cuenta sin el campo no queda fuera).
-4. Abre la sesión con `iniciar_sesion_de`, la misma función del login normal (`usuario_id`, `rol`, `version_sesion` e `inicio`), que antes descarta cualquier sesión anterior. Agrega la bandera `mostrar_guia` (sección 11).
-5. Responde `{"redirigir": "/panel"}`. El primer panel abre la guía del rol.
+4. Si hace falta, reinicia los datos de la demo (sección 10.3, «Reinicio automático»). Si otro reinicio está en curso, no espera y sigue.
+5. Abre la sesión con `iniciar_sesion_de`, la misma función del login normal (`usuario_id`, `rol`, `version_sesion` e `inicio`), que antes descarta cualquier sesión anterior. Agrega la bandera `mostrar_guia` (sección 11).
+6. Responde `{"redirigir": "/panel"}`. El primer panel abre la guía del rol.
 
 *Por qué no pide contraseña ni pasa por el bloqueo por correo:* la contraseña de una cuenta pública no protege nada, y el bloqueo dejaría la demo fuera para todos después de cinco contraseñas erróneas en el login normal. Por eso la ruta no lee ni escribe `intentos_fallidos` ni `bloqueado_hasta`, y el bloqueo del login normal sigue vigente aunque se entre con el botón.
 
-*Por qué no registra `ultimo_ingreso`:* la ruta es pública y no tiene credencial, así que debe ser de solo lectura: un visitante anónimo no debería poder generar escrituras en la base con cada clic. Además, en una cuenta compartida ese dato no dice quién entró. El uso queda en el registro del servidor.
+*Por qué no registra `ultimo_ingreso`:* la ruta es pública y no tiene credencial, así que no escribe en `usuarios`: un visitante anónimo no debería poder generar escrituras en la base con cada clic. La única escritura es el reinicio automático (10.3), con candado, como máximo una vez por hora salvo sus otras dos condiciones, y con el límite por IP. Además, en una cuenta compartida ese dato no dice quién entró. El uso queda en el registro del servidor.
 
 **Flujos alternativos**
 - **A1. Ya había una sesión abierta** (por ejemplo, la del administrador principal en otra pestaña). La sesión nueva la reemplaza en esa cookie. No sube la `version_sesion` de la otra cuenta, así que sus sesiones en otros equipos siguen abiertas.
@@ -610,6 +611,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E2. La cuenta no sirve.** Si no existe, no tiene `es_demo`, está inactiva, tiene otro rol o debe cambiar la contraseña, no se abre sesión y responde **503** `demo_no_disponible` con «La demostración no está disponible en este momento.». El mensaje es el mismo para todos los motivos; el detalle va al registro.
 - **E3. Demasiados intentos desde la misma IP** (10 por minuto o 60 por hora, `LIMITE_DEMO_IP`). Responde **429**. Es un límite propio, más alto que el del login porque no se prueba ninguna contraseña y un salón puede compartir la IP; no gasta el del login.
 - **E4. CSRF ausente o inválido.** 400, como en todas las escrituras (ver «Convenciones»).
+- **E5. Falla el reinicio automático.** Responde **503** `demo_no_disponible` con el mismo mensaje y no abre sesión. El candado queda libre y `ultimo_reinicio` sin cambios, así que la siguiente entrada lo reintenta. El error completo va al registro.
 
 En todos los excepcionales la pantalla muestra el mensaje del servidor en la sección y vuelve a habilitar los botones. Las respuestas de `/demo/` son JSON, como las de `/api/` (`es_api` en `utilidades/errores.py`).
 
@@ -617,11 +619,13 @@ En todos los excepcionales la pantalla muestra el mensaje del servidor en la sec
 
 ### 10.2 Aviso fijo
 
-En una sesión demo (`usuario_armazon.es_demo`), el armazón muestra arriba del contenido de cada pantalla «**Modo demostración:** los datos se reinician cada día.» y un botón «Ver guía», que abre la guía con el mismo `data-abrir-guia` de los botones «Guía». En el celular el botón baja de línea. Para cuentas normales no aparece.
+En una sesión demo (`usuario_armazon.es_demo`), el armazón muestra arriba del contenido de cada pantalla «**Modo demostración:** los datos se restablecen cada hora. Último restablecimiento: hace 12 minutos.» y un botón «Ver guía», que abre la guía con el mismo `data-abrir-guia` de los botones «Guía». En el celular el botón baja de línea. Para cuentas normales no aparece.
+
+La segunda frase la calcula el servidor al cargar la página (`hace_cuanto_ultimo_reinicio` en `servicios/demostracion.py` y `formatear_hace` en `utilidades/fechas.py`) a partir de `ultimo_reinicio` del documento de control: «hace menos de un minuto», «hace 1 minuto», «hace X minutos» o, desde la hora, «hace X h» (siempre hacia abajo). Si no hay documento de control (nunca hubo un reinicio automático), esa frase no se muestra. Solo las sesiones demo leen el documento de control: `navegacion.py` no lo consulta para las demás.
 
 ### 10.3 Reinicio de los datos
 
-- **Dónde está:** `reiniciar_datos(bd)` en `aplicacion/servicios/demostracion.py`. Hoy se corre a mano con `python -m herramientas.cargar_demostracion --solo-datos` (`despliegue.md`); el paso E2 lo llamará solo. Los datos salen de `base_de_datos/semillas/generar_datos.py`, y la carga inicial usa las mismas piezas (`crear_fincas`, `armar_lotes`, `insertar_lotes`). Las pruebas están en `pruebas/test_reinicio_demo.py`.
+- **Dónde está:** `reiniciar_datos(bd)` en `aplicacion/servicios/demostracion.py`. Se corre solo al entrar con un botón (ver «Reinicio automático», abajo) y también a mano con `python -m herramientas.cargar_demostracion --solo-datos` (`despliegue.md`). Los datos salen de `base_de_datos/semillas/generar_datos.py`, y la carga inicial usa las mismas piezas (`crear_fincas`, `armar_lotes`, `insertar_lotes`). Las pruebas están en `pruebas/test_reinicio_demo.py`.
 - **Qué toca:** solo las fincas y los lotes de los 5 productores demo (las etapas y las catas van dentro de los lotes) y los contadores `lotes-<año>`. Los productores demo se reconocen como en la carga: el usuario del correo de la demo, con `es_demo: true` y rol productor, vinculado a un productor con la cédula de la demo. Los catadores se reconocen por correo, con `es_demo: true`.
 - **Qué no toca:** `usuarios` ni `productores`. Las 7 cuentas conservan su `_id`, su hash, su `version_sesion` y su `ultimo_ingreso`, así que las sesiones abiertas siguen valiendo y no hace falta pedir contraseña. Tampoco toca las cuentas sin `es_demo`, al administrador principal ni los datos de otros productores. Por eso, una cata que el catador demo haya registrado en un lote de un productor real no se deshace.
 
@@ -640,10 +644,38 @@ En una sesión demo (`usuario_armazon.es_demo`), el armazón muestra arriba del 
 - **E1. Falta una cuenta demo** (o su productor, o la marca `es_demo`), **o un lote ajeno usa un código fijo.** Lanza `ErrorDemo` antes de borrar nada. Con `--solo-datos`, el script sugiere `--reiniciar` para recrear las cuentas.
 - **E2. Falla a mitad de camino** (por ejemplo, se cae la conexión entre el borrado y la inserción). Los productores demo quedan con los datos incompletos o sin ellos hasta la siguiente ejecución. Esa ejecución vuelve a borrar lo que haya y carga todo: como los códigos son fijos, el resultado es idéntico y no se gasta ningún número.
 
-*Por qué no usa transacción:* MongoDB local no es replica set, así que la transacción no podría ser obligatoria. Usarla solo en Atlas exigiría pasar la sesión por `servicios/fincas.py` y mantener dos caminos de código. La idempotencia ya asegura el estado final, y la ventana en que la demo se ve incompleta dura menos de un segundo. El candado del paso E2 evitará dos reinicios a la vez.
+*Por qué no usa transacción:* MongoDB local no es replica set, así que la transacción no podría ser obligatoria. Usarla solo en Atlas exigiría pasar la sesión por `servicios/fincas.py` y mantener dos caminos de código. La idempotencia ya asegura el estado final, y la ventana en que la demo se ve incompleta dura menos de un segundo. El candado del reinicio automático evita dos reinicios a la vez.
 
-**Pendiente (pasos posteriores)**
-- Reinicio automático de la demo (paso E2): al pulsar un botón demo, como máximo cada hora. `ultimo_reinicio` solo debe actualizarse cuando el reinicio termina bien, para que un fallo se reintente en la siguiente entrada.
+#### Reinicio automático
+
+- **Dónde está:** `reiniciar_si_hace_falta(bd)` en `servicios/demostracion.py`, que llama `POST /demo/entrar/<rol>` (10.1) después de encontrar la cuenta y antes de abrir la sesión. El login con contraseña nunca reinicia. Las pruebas están en `pruebas/test_reinicio_automatico.py`.
+- **Documento de control:** la colección `control_demo` (`modelo_de_datos.md`, 2.7) con un único documento `{_id: "reinicio", en_curso, en_curso_desde, ultimo_reinicio}`. Si no existe, hace falta reiniciar.
+- **Constantes** (`catalogos.py`): `INTERVALO_REINICIO_DEMO` (1 hora), `VENCIMIENTO_CANDADO_DEMO` (5 minutos) y `UMBRAL_CONTADOR_DEMO` (500).
+
+**Flujo normal**
+1. Lee el documento de control y decide si hace falta reiniciar. Basta una de estas condiciones, evaluadas en este orden:
+   - no hay documento de control, o nunca terminó un reinicio (`sin_control`);
+   - pasó más de una hora desde `ultimo_reinicio` (`intervalo`);
+   - ningún lote de los productores demo espera cata: la cola del catador quedó vacía (`cola_vacia`);
+   - el contador `lotes-<año actual>` supera 500 (`contador`).
+
+   Si no se cumple ninguna, entra directo **sin escribir nada**.
+2. Toma el candado con un `find_one_and_update` atómico con upsert: filtro `{_id: "reinicio", $or: [{en_curso: false}, {en_curso_desde: {$lt: ahora − 5 min}}]}` y `$set {en_curso: true, en_curso_desde: ahora}`. Si el candado está tomado y vigente, el upsert choca con el `_id` existente (`DuplicateKeyError`): esta petición **no espera** y entra sin reiniciar.
+3. Con el candado, vuelve a evaluar las condiciones con el documento leído al tomarlo. Si otra petición terminó un reinicio mientras tanto, ya no hace falta: suelta el candado y entra.
+4. Corre `reiniciar_datos(bd)` y mide la duración.
+5. Suelta el candado (`en_curso: false`, sin `en_curso_desde`) y pone `ultimo_reinicio` en la misma escritura. El filtro lleva su propia marca `en_curso_desde`, así que nunca suelta un candado que tomó otro.
+6. La ruta registra el motivo, el resumen y la duración en el log y abre la sesión.
+
+*Por qué estas condiciones:* la hora es el ritmo normal. La cola vacía deja al catador sin nada que hacer, así que se repone sin esperar. El contador vigila el ciclo de registrar y eliminar, que gasta números sin dejar lotes: la demo lo deja en 31 (2026) o en 0, un visitante normal (tope de 15 lotes) gasta pocos por hora, y llegar a 500 exige un abuso sostenido (unos 15 minutos desde una IP, con 30 escrituras por minuto), todavía lejos del tope de 9.999. *Contracara aceptada:* si hubiera más de 500 lotes reales del año, el contador no baja («Contadores», arriba) y cada botón reiniciaría; lo acota `LIMITE_DEMO_IP` y el registro lo muestra. En la base de la demo eso no pasa.
+
+*Por qué el candado vence a los 5 minutos:* un reinicio normal tarda unos segundos, así que 5 minutos sobran, y si el proceso muere a la mitad el candado no queda tomado para siempre. Si venciera con un reinicio lento todavía corriendo, el segundo es idempotente.
+
+**Flujos excepcionales**
+- **E3. Falla el reinicio** (`ErrorDemo` u otra excepción). Suelta el candado **sin** actualizar `ultimo_reinicio`, así que la siguiente entrada lo reintenta. La ruta registra el error y responde **503** `demo_no_disponible` con el mensaje genérico, sin abrir sesión (10.1, E5).
+- **E4. Sesiones abiertas.** `reiniciar_datos` no toca `usuarios`, así que las sesiones demo abiertas antes del reinicio siguen valiendo y ven los datos nuevos.
+
+**Problemas resueltos**
+- *Resuelto en el paso E2:* el reinicio solo se corría a mano. Ahora lo dispara el botón, como máximo cada hora salvo las otras dos condiciones, y `ultimo_reinicio` solo se actualiza si termina bien.
 - *Resuelto en el paso E1:* cada lote registrado gastaba un número del contador anual (9.999), y un ciclo de registrar y eliminar desde la demo lo iba agotando para todos. El reinicio baja los contadores que solo gastó la demo (10.3).
 - *Resuelto en el paso D:* cinco contraseñas erróneas en el login bloqueaban la cuenta demo 5 minutos para todos los visitantes. Con los botones, la entrada no depende de ese bloqueo.
 

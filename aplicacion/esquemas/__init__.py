@@ -6,6 +6,7 @@ apliquen exactamente lo mismo.
 """
 
 from aplicacion.esquemas.contador import VALIDADOR_CONTADORES
+from aplicacion.esquemas.control_demo import VALIDADOR_CONTROL_DEMO
 from aplicacion.esquemas.finca import VALIDADOR_FINCAS
 from aplicacion.esquemas.indices import INDICES
 from aplicacion.esquemas.lote import VALIDADOR_LOTES
@@ -18,6 +19,7 @@ VALIDADORES = {
     "fincas": VALIDADOR_FINCAS,
     "lotes": VALIDADOR_LOTES,
     "contadores": VALIDADOR_CONTADORES,
+    "control_demo": VALIDADOR_CONTROL_DEMO,
 }
 
 NIVEL_VALIDACION = "strict"

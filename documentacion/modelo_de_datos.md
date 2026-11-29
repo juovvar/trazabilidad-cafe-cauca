@@ -31,6 +31,7 @@ Este documento define las colecciones, los campos, qué va embebido y qué va co
 | `fincas` | Fincas de cada productor. |
 | `lotes` | El lote con toda su historia: origen, las cuatro etapas y la cata, todo en un solo documento. |
 | `contadores` | Consecutivo anual que genera el código del lote sin repetirlo. |
+| `control_demo` | Un solo documento con la fecha del último reinicio automático de la demo y su candado (`flujos.md`, 10.3). |
 
 No hay colecciones `etapas` ni `catas`: las dos van embebidas en el lote (ver la sección 3).
 
@@ -248,7 +249,7 @@ La cosecha se registra junto con el lote, en los pasos 3 y 4 de «Registrar lote
 | `puntaje` | decimal | sí | Puntaje SCA de 0 a 100, redondeado a 2 decimales. |
 | `clasificacion` | string | sí | `no_especial`, `muy_bueno`, `excelente` o `excepcional`. La calcula el backend a partir del puntaje. |
 | `notas` | array de string | sí | Del catálogo, sin repetidas, de 0 a 6. |
-| `observaciones` | string | no | Máximo 1.000 caracteres. |
+| `observaciones` | string | no | Máximo 1.000 caracteres. En una cuenta de demostración el backend la limita a 200 (`MAXIMO_OBSERVACIONES_DEMO`); el validador mantiene el máximo general. |
 | `catador_id` | objectId | sí | Usuario que registró la cata. |
 | `catador_nombre` | string | sí | Se muestra en el detalle: «Luz Marina Ordóñez · 03 nov 2026». |
 | `fecha` | date | sí | |
@@ -385,6 +386,23 @@ beneficio: {
 | «Listo desde 10 nov» (catador) | `etapas.secado.fecha_fin`. |
 | «Disponible: 248 kg» (venta) | `etapas.secado.kg_pergamino_seco`. |
 | «CC •••• 4821» | Los últimos 4 dígitos de `documento`, recortados en el backend. |
+
+### 2.7 `control_demo`
+
+Un único documento que usa el reinicio automático de los datos de demostración (`flujos.md`, 10.3). Solo lo escribe `POST /demo/entrar/<rol>` y solo lo leen esa ruta y el aviso del armazón en las sesiones demo. Si no existe, el siguiente botón reinicia y lo crea.
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | string | sí | Siempre `"reinicio"`. |
+| `en_curso` | bool | sí | `true` mientras un reinicio tiene el candado. |
+| `en_curso_desde` | date | no | Cuándo se tomó el candado. Vence a los 5 minutos; al soltarlo se borra. |
+| `ultimo_reinicio` | date | no | Cuándo terminó bien el último reinicio automático. Si falla, no cambia. |
+
+```js
+{ _id: "reinicio", en_curso: false, ultimo_reinicio: ISODate("2026-11-28T15:04:12Z") }
+```
+
+*Por qué una colección propia:* el validador de `contadores` exige `_id` `lotes-AAAA` y `valor`, y todos los validadores usan `additionalProperties: false`, así que el candado no cabe en ninguna colección existente sin debilitar su esquema.
 
 ---
 
@@ -985,6 +1003,23 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `cata.puntaje: 101` | `maximum` |
 | Usuario `catador` con `productor_id` | `anyOf` del rol |
 | Cualquier documento con un campo extra, como `{"$where": ...}` o `es_admin: true` | `additionalProperties: false` |
+| `control_demo` con otro `_id`, sin `en_curso` o con una fecha como texto | `enum`, `required` y `bsonType` |
+
+### 6.7 `control_demo`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["_id", "en_curso"],
+  additionalProperties: false,
+  properties: {
+    _id:             { bsonType: "string", enum: ["reinicio"] },
+    en_curso:        { bsonType: "bool" },
+    en_curso_desde:  { bsonType: "date" },
+    ultimo_reinicio: { bsonType: "date" }
+  }
+} }
+```
 
 ---
 

@@ -58,7 +58,7 @@ def test_todo_cumple_los_validadores(cargado):
     # La inserción ya pasó por los validadores (strict/error); además se consulta con ellos.
     for nombre, validador in VALIDADORES.items():
         assert cargado[nombre].count_documents({"$nor": [validador]}) == 0, nombre
-    assert _conteos(cargado) == {"usuarios": 7, "productores": 5, "fincas": 7, "lotes": 30, "contadores": 1}
+    assert _conteos(cargado) == {"usuarios": 7, "productores": 5, "fincas": 7, "lotes": 30, "contadores": 1, "control_demo": 0}
 
 
 def test_lotes_en_los_cinco_estados_y_los_tres_procesos(cargado):

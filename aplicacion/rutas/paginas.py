@@ -184,7 +184,13 @@ def registrar_cata(lote_id):
     lote = servicio_catas.buscar_pendiente(obtener_bd(), ObjectId(lote_id)) if ObjectId.is_valid(lote_id) else None
     if lote is None:
         raise ErrorApi(404)
-    return render_template("registrar_cata.html", lote_id=lote_id, codigo=lote["codigo"])
+    # El maxlength de «Observaciones» sale del servicio, que es quien valida (200 en la demo).
+    return render_template(
+        "registrar_cata.html",
+        lote_id=lote_id,
+        codigo=lote["codigo"],
+        maximo_observaciones=servicio_catas.maximo_observaciones(g.usuario),
+    )
 
 
 @bp.get("/catas/realizadas")

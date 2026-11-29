@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from flask import g, request, session
 
 from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR, ROLES
+from aplicacion.extensiones import obtener_bd
+from aplicacion.servicios import demostracion as servicio_demostracion
 from aplicacion.servicios.usuarios import ETIQUETAS_ROL
 
 TODOS = ROLES
@@ -137,6 +139,7 @@ def datos_del_armazon():
     if usuario is None or usuario.get("debe_cambiar_contrasena"):
         return {"usuario_armazon": None}
     rol = usuario["rol"]
+    es_demo = bool(usuario.get("es_demo"))
     return {
         "usuario_armazon": {
             "nombre": usuario["nombre"],
@@ -146,7 +149,12 @@ def datos_del_armazon():
             "con_buscador": rol in ROLES_CON_BUSCADOR,
             # Para ocultar lo que la cuenta de demostración no puede hacer (por
             # ejemplo «Cambiar contraseña»). La lista blanca vive solo en el backend.
-            "es_demo": bool(usuario.get("es_demo")),
+            "es_demo": es_demo,
+            # «Último restablecimiento: hace 12 minutos» del aviso demo (flujos.md, 10.2).
+            # Solo las sesiones demo leen el documento de control.
+            "ultimo_reinicio_demo": (
+                servicio_demostracion.hace_cuanto_ultimo_reinicio(obtener_bd()) if es_demo else None
+            ),
         },
         "menu": MENUS[rol],
         "barra_inferior": BARRAS_INFERIORES[rol],
