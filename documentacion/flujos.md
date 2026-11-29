@@ -553,7 +553,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 ## 10. Cuentas de demostración
 
 - **Quiénes:** las cuentas con `es_demo: true`, que crea `herramientas/cargar_demostracion.py` (productores y catadores; nunca un administrador). Las comparten visitantes anónimos del portafolio, que entran a la vez con la misma cuenta.
-- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), `rutas/demostracion.py` (entrada con un botón, sección 10.1), y los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`). Las pruebas están en `pruebas/test_cuentas_demo.py` y `pruebas/test_entrada_demo.py`.
+- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), `rutas/demostracion.py` (entrada con un botón, sección 10.1), los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`) y el reinicio de los datos en `servicios/demostracion.py` (sección 10.3). Las pruebas están en `pruebas/test_cuentas_demo.py`, `pruebas/test_entrada_demo.py` y `pruebas/test_reinicio_demo.py`.
 - **Idea clave, la lista blanca:** el visitante recorre el flujo principal de su rol, pero nada de lo que haga afecta cuentas, sesiones de otros visitantes ni la configuración. Las lecturas (`GET`, `HEAD` y `OPTIONS`) pasan como para cualquier usuario. Una escritura solo pasa si su endpoint está en la lista blanca de su rol:
 
 | Rol | Escrituras permitidas |
@@ -619,9 +619,32 @@ En todos los excepcionales la pantalla muestra el mensaje del servidor en la sec
 
 En una sesión demo (`usuario_armazon.es_demo`), el armazón muestra arriba del contenido de cada pantalla «**Modo demostración:** los datos se reinician cada día.» y un botón «Ver guía», que abre la guía con el mismo `data-abrir-guia` de los botones «Guía». En el celular el botón baja de línea. Para cuentas normales no aparece.
 
+### 10.3 Reinicio de los datos
+
+- **Dónde está:** `reiniciar_datos(bd)` en `aplicacion/servicios/demostracion.py`. Hoy se corre a mano con `python -m herramientas.cargar_demostracion --solo-datos` (`despliegue.md`); el paso E2 lo llamará solo. Los datos salen de `base_de_datos/semillas/generar_datos.py`, y la carga inicial usa las mismas piezas (`crear_fincas`, `armar_lotes`, `insertar_lotes`). Las pruebas están en `pruebas/test_reinicio_demo.py`.
+- **Qué toca:** solo las fincas y los lotes de los 5 productores demo (las etapas y las catas van dentro de los lotes) y los contadores `lotes-<año>`. Los productores demo se reconocen como en la carga: el usuario del correo de la demo, con `es_demo: true` y rol productor, vinculado a un productor con la cédula de la demo. Los catadores se reconocen por correo, con `es_demo: true`.
+- **Qué no toca:** `usuarios` ni `productores`. Las 7 cuentas conservan su `_id`, su hash, su `version_sesion` y su `ultimo_ingreso`, así que las sesiones abiertas siguen valiendo y no hace falta pedir contraseña. Tampoco toca las cuentas sin `es_demo`, al administrador principal ni los datos de otros productores. Por eso, una cata que el catador demo haya registrado en un lote de un productor real no se deshace.
+
+**Flujo normal**
+1. Busca las 7 cuentas demo y comprueba que ningún lote ajeno use un código fijo. Hasta aquí no escribe nada.
+2. Borra los lotes y las fincas de los productores demo.
+3. Crea las 7 fincas con `servicios/fincas.py` y arma los 30 lotes con las fechas relativas a hoy. El origen se copia de la finca y del productor leídos de la base.
+4. Inserta los lotes (pasan por el validador) con los **códigos fijos** `CAU-2026-0002` a `CAU-2026-0031`, en orden de registro.
+5. Ajusta los contadores y devuelve un resumen para el registro: fincas y lotes borrados y cargados, lotes por estado y cada contador (antes, después, si bajó y por qué no).
+
+*Por qué los códigos son fijos:* las fechas son relativas al día del reinicio. Si el código saliera del contador y del año de `creado_en`, desde enero de 2027 los lotes recientes saldrían como `CAU-2027-…`, y cada reinicio gastaría 30 números nuevos. Con códigos fijos, la demo y el README coinciden siempre. La contracara: desde 2027, algunos lotes demo llevan 2026 en el código aunque su fecha sea de 2027. Es una excepción de la demo; ninguna regla de la app deduce el año a partir del código.
+
+*Contadores:* revisa todos los `lotes-<año>` que existan, y siempre `lotes-2026`. No basta con los años de los lotes borrados, porque un ciclo de registrar y eliminar en 2027 deja el contador alto sin ningún lote que lo delate. Si ningún lote de ese año es de un productor que no sea demo, el contador baja a 31 (2026) o a 0 (los demás años). Si hay alguno, no se toca y el resumen lo informa. La baja es un *compare-and-set* sobre el valor leído: si un lote real gastó un número mientras tanto, no baja. `lotes-2026` queda siempre en 31 como mínimo. Contracara aceptada: un contador sin lotes vivos baja aunque esos números los hubiera gastado un productor real que luego eliminó sus lotes; en la base de la demo eso no pasa.
+
+**Flujos excepcionales**
+- **E1. Falta una cuenta demo** (o su productor, o la marca `es_demo`), **o un lote ajeno usa un código fijo.** Lanza `ErrorDemo` antes de borrar nada. Con `--solo-datos`, el script sugiere `--reiniciar` para recrear las cuentas.
+- **E2. Falla a mitad de camino** (por ejemplo, se cae la conexión entre el borrado y la inserción). Los productores demo quedan con los datos incompletos o sin ellos hasta la siguiente ejecución. Esa ejecución vuelve a borrar lo que haya y carga todo: como los códigos son fijos, el resultado es idéntico y no se gasta ningún número.
+
+*Por qué no usa transacción:* MongoDB local no es replica set, así que la transacción no podría ser obligatoria. Usarla solo en Atlas exigiría pasar la sesión por `servicios/fincas.py` y mantener dos caminos de código. La idempotencia ya asegura el estado final, y la ventana en que la demo se ve incompleta dura menos de un segundo. El candado del paso E2 evitará dos reinicios a la vez.
+
 **Pendiente (pasos posteriores)**
-- Reinicio automático de la demo.
-- **Riesgo conocido:** cada lote registrado gasta un número del contador anual (9.999). Un ciclo de registrar y eliminar desde la demo lo iría agotando para todos.
+- Reinicio automático de la demo (paso E2): al pulsar un botón demo, como máximo cada hora. `ultimo_reinicio` solo debe actualizarse cuando el reinicio termina bien, para que un fallo se reintente en la siguiente entrada.
+- *Resuelto en el paso E1:* cada lote registrado gastaba un número del contador anual (9.999), y un ciclo de registrar y eliminar desde la demo lo iba agotando para todos. El reinicio baja los contadores que solo gastó la demo (10.3).
 - *Resuelto en el paso D:* cinco contraseñas erróneas en el login bloqueaban la cuenta demo 5 minutos para todos los visitantes. Con los botones, la entrada no depende de ese bloqueo.
 
 ## 11. Guía de uso

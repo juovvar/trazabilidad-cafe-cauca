@@ -93,7 +93,7 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
   - Kilos: húmedo ≤ cereza y seco ≤ húmedo (o ≤ cereza si no hay húmedo), también en curso; 400. Ni en el filtro ni en el validador (`modelo_de_datos.md`, sección 5).
   - El detalle envía `etapa_registrable` (`beneficio`, `secado`, `venta` o `null`; solo el dueño con el lote en proceso, catado o en venta) para el botón «Registrar etapa». En el asistente, «Sigue en curso / Ya terminó» se elige en «Datos».
   - Solo el dueño elimina un lote, y solo sin cata ni venta: la condición va en el filtro del `delete_one` (si no coincide, 409). `se_puede_eliminar` es falso para cualquiera que no sea el dueño. Lo excepcional se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
-- **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409).
+- **Códigos de lote:** formato `CAU-AAAA-NNNN`, por ejemplo `CAU-2026-0147`. Contador atómico por año de Colombia (`find_one_and_update` con upsert; ante `DuplicateKeyError` al crear el contador, reintenta una vez). Un número eliminado queda como hueco; el tope es 9.999 por año (409). Excepción de la demo: sus 30 lotes tienen códigos fijos `CAU-2026-0002` a `0031` (`CODIGOS_DEMO` en `generar_datos.py`), sin importar la fecha, y el reinicio los reutiliza (`flujos.md`, 10.3).
 - **Sesión:** dura 8 horas.
 - **Cuentas de demostración** (`es_demo: true`; `flujos.md`, sección 10):
   - Guardia en `requiere_sesion` (`seguridad/decoradores.py`), después del chequeo de la contraseña temporal. Toda escritura (método distinto de GET, HEAD y OPTIONS) debe estar en `ENDPOINTS_PERMITIDOS_DEMO[rol]`; si no, 403 `demo_no_permitido`. Corre antes del chequeo de rol.
@@ -106,6 +106,11 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
     - `buscar_cuenta_demo` busca por `CORREOS_DEMO_POR_ROL` y exige `es_demo`, `activo`, el rol y `debe_cambiar_contrasena: {$ne: true}`. Si no la encuentra, 503 `demo_no_disponible` («La demostración no está disponible en este momento.»).
     - Sin contraseña ni bloqueo por correo, y sin escribir en la base (ni `ultimo_ingreso`). Sesión con `iniciar_sesion_de` (descarta la anterior) más `mostrar_guia`. CSRF global y `LIMITE_DEMO_IP` (10/min, 60/h).
     - `/demo/` responde JSON como `/api/` (`es_api`). El login dibuja la sección con `demo_habilitada`; el armazón muestra la franja «Modo demostración» con «Ver guía» (`data-abrir-guia`) si `usuario_armazon.es_demo`. Pruebas en `pruebas/test_entrada_demo.py`.
+  - Reinicio de los datos (`servicios/demostracion.py`, `reiniciar_datos`; `flujos.md`, 10.3). A mano: `cargar_demostracion --solo-datos` (confirma el nombre de la base, sin contraseña; excluyente con `--reiniciar`).
+    - Solo borra y recarga las fincas y los lotes de los 5 productores demo (`buscar_cuentas_demo`: correo, `es_demo`, rol y cédula) y ajusta los contadores. Nunca escribe en `usuarios` ni `productores`: las sesiones siguen valiendo.
+    - Antes de borrar, `ErrorDemo` si falta una cuenta o un lote ajeno usa un código fijo. Idempotente, sin transacción: si falla, se vuelve a correr.
+    - `ajustar_contadores` revisa todos los `lotes-<año>` (y siempre 2026): sin lotes de otros productores de ese año, baja a 31 (2026) o a 0, con *compare-and-set*; si los hay, no lo toca y lo informa. Devuelve un resumen para el registro.
+    - La carga inicial usa las mismas piezas (`crear_fincas`, `armar_lotes`, `insertar_lotes`, `asegurar_contador_demo`). Pruebas en `pruebas/test_reinicio_demo.py`.
 - **Guía de uso** (`flujos.md`, sección 11):
   - Botón «Guía» en el armazón (barra superior en el celular, pie de la barra lateral en el escritorio), modal de bienvenida por rol y una pista por pantalla. El comportamiento está en `js/guia.js`.
   - El contenido está en `estaticos/datos/guia.json`, con una entrada por rol y por endpoint. **Cada pantalla nueva con armazón necesita su pista ahí**: `pruebas/test_guia.py` recorre `app.url_map` y falla si falta o si sobra. Las secciones de `SECCIONES_PROXIMAS` quedan fuera.
@@ -171,11 +176,11 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Los pipelines se exportan a `base_de_datos/consultas/*.js` con `herramientas/exportar_consultas.py` (vía `crear_colecciones --solo-exportar`).
     - `pruebas/test_reportes.py` comprueba las cifras exactas, el aislamiento, `explain()` con IXSCAN y que los `.js` estén al día.
   - Paso 8: datos de demostración (`despliegue.md`, paso 8 y «Datos de demostración en Atlas»).
-    - Datos en `base_de_datos/semillas/generar_datos.py` (puro, sin base): 5 productores, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados, con fechas relativas al día de la carga y semilla fija. Comando en `herramientas/cargar_demostracion.py`; productores, usuarios y fincas se crean con los servicios de la app, y los códigos con `_asignar_codigo`.
+    - Datos en `base_de_datos/semillas/generar_datos.py` (puro, sin base): 5 productores, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados, con fechas relativas al día de la carga y semilla fija. Comando en `herramientas/cargar_demostracion.py`; productores, usuarios y fincas se crean con los servicios de la app, y los lotes llevan los códigos fijos `CODIGOS_DEMO` (el contador queda en `$max` 31).
     - Los usuarios que crea el script llevan `es_demo: true` (booleano opcional en el validador; sin el campo, la cuenta no es demo). La API no lo acepta (400) y `crear_usuario` lanza `ValueError` con `es_demo` y rol administrador: no hay administrador demo. `PROYECCION_USUARIO` lo deja en `g.usuario`; las respuestas de `/api/usuarios` no lo envían.
     - El borrado (`--reiniciar`) no usa `es_demo`: sigue por correo `@bitacora.example` (dominio reservado, RFC 2606), sus productores (con cédula de la demo) y las fincas y lotes de esos productores, así que limpia también cargas anteriores a la marca.
     - Cuentas públicas en `aplicacion/catalogos.py` (`CORREO_DEMO_PRODUCTOR`: Rosa, con 7 lotes en los cinco estados; `CORREO_DEMO_CATADOR`: Claudia, con 10 catas). `generar_datos.py` las importa. Tras cambiar un validador, `crear_colecciones` va antes que `cargar_demostracion`, que si no se niega a correr.
-    - Solo corre en bases `*_dev`; otra base exige `--permitir-otra-base` y escribir su nombre. Si ya hay demo se detiene; `--reiniciar` (con la misma confirmación) borra solo la demo, sin tocar contadores, índices ni validadores. Una sola contraseña pedida con `getpass`, nunca en el repositorio.
+    - Solo corre en bases `*_dev`; otra base exige `--permitir-otra-base` y escribir su nombre. Si ya hay demo se detiene; `--reiniciar` (con la misma confirmación) borra solo la demo, sin tocar índices ni validadores (los códigos fijos no gastan contador). Una sola contraseña pedida con `getpass`, nunca en el repositorio.
     - `pruebas/test_demostracion.py` fija las cifras de los reportes (Inzá 87,55 el mejor puntaje; natural > honey > lavado en precio).
   - Paso 7b: paneles de los tres roles (`modelo_de_datos.md`, sección 8.5).
     - `GET /api/panel` (`rutas/panel.py`, `servicios/panel.py`; sin parámetros, 400 si llega alguno) y `/panel` (`js/paginas/panel.js`).
@@ -185,15 +190,16 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1135), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1159), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
   - Paso D: entrada a las cuentas demo con un botón, franja «Modo demostración» en el armazón y apertura de la guía (ver «Reglas de negocio» y `flujos.md`, 10.1 y 10.2).
+  - Paso E1: servicio de reinicio de los datos demo (fincas, lotes y contadores) con códigos fijos y la opción `--solo-datos` (ver «Reglas de negocio» y `flujos.md`, 10.3).
   - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
-  3. Cuentas de demostración: reinicio automático de los datos (riesgos anotados en `flujos.md`, sección 10). Con él, activar `DEMO_HABILITADA` en Render.
+  3. Paso E2: reinicio automático de los datos demo al pulsar un botón demo, como máximo cada hora, con candado (`flujos.md`, 10.3). `ultimo_reinicio` solo se actualiza si el reinicio termina bien. Con él, activar `DEMO_HABILITADA` en Render.
   4. Paso F: actualizar la sección del README sobre las cuentas de demostración.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

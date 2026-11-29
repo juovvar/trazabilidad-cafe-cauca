@@ -4,13 +4,21 @@ Uso, desde la raíz del proyecto (después de crear_colecciones):
 
     python -m herramientas.cargar_demostracion                        # base *_dev
     python -m herramientas.cargar_demostracion --reiniciar            # borra la demo y la vuelve a cargar
+    python -m herramientas.cargar_demostracion --solo-datos           # reinicia fincas y lotes, sin tocar cuentas
     python -m herramientas.cargar_demostracion --permitir-otra-base   # por ejemplo, Atlas
 
 Carga 5 productores con su usuario, 7 fincas, 2 catadores y 30 lotes en los
-cinco estados (base_de_datos/semillas/generar_datos.py). Cada usuario lleva
-`es_demo: true`, y ninguno es administrador. Pide una contraseña
-para los 7 usuarios de demostración, sin mostrarla, y no la guarda ni la
-imprime. Lee MONGODB_URI y NOMBRE_BD del archivo .env y nunca imprime la URI.
+cinco estados (base_de_datos/semillas/generar_datos.py), con los códigos fijos
+CAU-2026-0002 a CAU-2026-0031. Cada usuario lleva `es_demo: true`, y ninguno
+es administrador. Pide una contraseña para los 7 usuarios de demostración,
+sin mostrarla, y no la guarda ni la imprime. Lee MONGODB_URI y NOMBRE_BD del
+archivo .env y nunca imprime la URI.
+
+--solo-datos corre el reinicio de los datos (aplicacion/servicios/demostracion.py):
+borra y vuelve a cargar solo las fincas y los lotes de los productores demo y
+ajusta los contadores. No pide contraseña ni toca usuarios ni productores, así
+que las sesiones abiertas siguen valiendo. Si falla a mitad de camino, basta
+con volver a correrlo.
 
 Protecciones:
 - Solo corre contra una base cuyo nombre termina en `_dev`. Para otra base
@@ -18,7 +26,8 @@ Protecciones:
 - Si ya hay datos de demostración, se detiene sin escribir nada. Con
   --reiniciar (y la misma confirmación) borra solo esos datos y los vuelve a
   cargar. Nunca borra índices, validadores ni contadores, ni toca usuarios que
-  no sean de demostración.
+  no sean de demostración. --solo-datos pide la misma confirmación.
+- Si un lote que no es de la demo ya usa uno de los códigos fijos, se detiene.
 - Todo pasa por los validadores $jsonSchema: nada se inserta saltándolos.
   Si el validador de la base no es el de la aplicación (por ejemplo, después
   de añadir `es_demo`), se niega a correr: primero va crear_colecciones.
@@ -28,14 +37,13 @@ import argparse
 import os
 import re
 import sys
-from collections import Counter
 from datetime import timedelta
 from getpass import getpass
 from pathlib import Path
 
 from dotenv import load_dotenv
 from pymongo import MongoClient
-from pymongo.errors import PyMongoError, WriteError
+from pymongo.errors import BulkWriteError, PyMongoError, WriteError
 
 from aplicacion.catalogos import (
     CORREO_DEMO_CATADOR,
@@ -47,11 +55,10 @@ from aplicacion.catalogos import (
 from aplicacion.esquemas import VALIDADORES, _misma_validacion
 from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, error_contrasena_nueva
 from aplicacion.seguridad.validacion import ErrorValidacion
-from aplicacion.servicios import fincas as servicio_fincas
+from aplicacion.servicios import demostracion
 from aplicacion.servicios import productores as servicio_productores
-from aplicacion.servicios.lotes import _asignar_codigo
+from aplicacion.servicios.demostracion import ErrorDemo
 from aplicacion.servicios.usuarios import crear_usuario
-from aplicacion.utilidades import fechas
 from aplicacion.utilidades.errores import ErrorApi
 from base_de_datos.semillas import generar_datos as datos
 
@@ -63,22 +70,26 @@ FILTRO_USUARIOS_DEMO = {"correo": {"$regex": f"@{re.escape(datos.DOMINIO_CORREO)
 # ---------- Protecciones ----------
 
 
-def verificar_destino(nombre_bd, permitir_otra, reiniciar, leer=None):
+def verificar_destino(nombre_bd, permitir_otra, reiniciar, leer=None, solo_datos=False):
     """¿Se puede escribir en esta base? Pide confirmación escrita cuando hace falta.
 
-    Se llama antes de pedir la contraseña y de conectarse.
+    Se llama antes de pedir la contraseña y de conectarse. --solo-datos pide
+    la confirmación como --reiniciar, también en una base de desarrollo.
     """
     es_desarrollo = nombre_bd.endswith(SUFIJO_DESARROLLO)
     if not es_desarrollo and not permitir_otra:
         print(f"Por seguridad, solo se cargan datos en una base que termine en {SUFIJO_DESARROLLO}.")
         print("Para cargarlos en otra base, usa --permitir-otra-base.")
         return False
-    if es_desarrollo and not reiniciar:
+    if es_desarrollo and not reiniciar and not solo_datos:
         return True
 
     if not es_desarrollo:
         print(f"Vas a cargar datos de demostración en {nombre_bd}, que no es una base de desarrollo.")
-    if reiniciar:
+    if solo_datos:
+        print("Se borrarán las fincas y los lotes de los productores demo y se volverán a cargar "
+              "(las cuentas no se tocan).")
+    elif reiniciar:
         print("Se borrarán los datos de demostración que ya existan (solo esos) y se volverán a cargar.")
     try:
         respuesta = (leer or input)(f"Escribe el nombre de la base para confirmar ({nombre_bd}): ")
@@ -171,12 +182,14 @@ def cargar(bd, contrasena, referencia=None):
     `referencia` es el día de Colombia desde el que se cuentan las fechas
     (por defecto, hoy). Productores, usuarios y fincas se crean con los
     servicios de la aplicación, con su misma validación; los lotes se arman
-    en generar_datos y pasan por el validador al insertarlos.
+    en generar_datos y pasan por el validador al insertarlos. Los códigos son
+    los fijos de la demo, y el contador del año queda al menos en el último.
     """
-    referencia = referencia or fechas.hoy_colombia()
-    if referencia > fechas.hoy_colombia():
-        raise ValueError("La referencia no puede ser futura.")
-    alta = fechas.a_fecha_utc(referencia - timedelta(days=datos.DIAS_ALTA)) + timedelta(hours=14)
+    referencia = demostracion.validar_referencia(referencia)
+    ocupados = demostracion.codigos_ocupados(bd, [])
+    if ocupados:
+        raise ErrorDemo(f"Lotes que no son de la demo usan códigos fijos de la demo ({', '.join(ocupados)})")
+    alta = demostracion.alta(referencia)
 
     productores = {}
     for indice, productor in enumerate(datos.PRODUCTORES):
@@ -204,36 +217,11 @@ def cargar(bd, contrasena, referencia=None):
         # El nombre se lee de la base, como lo haría la sesión del catador.
         catadores.append(bd.usuarios.find_one({"_id": usuario_id}, {"nombre": 1}))
 
-    fincas = {}
-    for indice, finca in enumerate(datos.FINCAS):
-        usuario = {"rol": ROL_PRODUCTOR, "productor_id": productores[finca["productor"]]}
-        creada = servicio_fincas.crear(bd, usuario, {
-            clave: finca[clave]
-            for clave in ("nombre", "vereda", "municipio", "altura_msnm", "hectareas_cafe", "variedades")
-        })
-        bd.fincas.update_one(
-            {"_id": creada["_id"]}, {"$set": {"creado_en": alta + timedelta(days=1, minutes=10 * indice)}}
-        )
-        fincas[finca["clave"]] = creada["_id"]
-
-    lotes = []
-    turno = 0
-    for indice, especificacion in enumerate(datos.LOTES):
-        finca = bd.fincas.find_one({"_id": fincas[especificacion["finca"]]})
-        productor = bd.productores.find_one({"_id": finca["productor_id"]}, {"nombre": 1})
-        catador = catadores[turno % len(catadores)]
-        if especificacion["puntaje"] is not None:
-            turno += 1
-        lote = datos.armar_lote(indice, referencia, datos.origen_de(finca, productor), catador)
-        lotes.append({"productor_id": finca["productor_id"], "finca_id": finca["_id"], **lote})
-
-    # Los códigos siguen el orden de registro, con el contador real del año.
-    lotes.sort(key=lambda lote: lote["creado_en"])
-    for lote in lotes:
-        anio = fechas.a_dia_colombia(lote["creado_en"]).year
-        bd.lotes.insert_one({"codigo": _asignar_codigo(bd, anio), **lote})
-
-    return Counter(lote["estado"] for lote in lotes)
+    fincas = demostracion.crear_fincas(bd, productores, alta)
+    lotes = demostracion.armar_lotes(bd, fincas, catadores, referencia)
+    por_estado = demostracion.insertar_lotes(bd, lotes)
+    demostracion.asegurar_contador_demo(bd)
+    return por_estado
 
 
 # ---------- Comando ----------
@@ -253,6 +241,61 @@ def imprimir_resumen(por_estado):
     print("\nEl administrador es el de crear_administrador.")
 
 
+def imprimir_resumen_datos(resumen):
+    """El resumen de demostracion.reiniciar_datos, en la consola."""
+    fincas, lotes = resumen["fincas"], resumen["lotes"]
+    print("\nDatos de demostración reiniciados (las cuentas no se tocaron):")
+    print(f"  fincas: {fincas['borradas']} borradas, {fincas['cargadas']} cargadas")
+    print(f"  lotes:  {lotes['borrados']} borrados, {lotes['cargados']} cargados")
+    for estado in ESTADOS_LOTE:
+        print(f"    {estado:<16} {lotes['por_estado'].get(estado, 0)}")
+    print("  Contadores:")
+    for fila in resumen["contadores"]:
+        if fila["bajado"]:
+            detalle = f"{fila['antes']} → {fila['despues']}"
+        elif fila["antes"] is None:
+            detalle = f"creado en {fila['despues']}"
+        elif fila["antes"] != fila["despues"]:
+            detalle = f"{fila['antes']} → {fila['despues']} (subido al último código de la demo)"
+        else:
+            detalle = f"{fila['despues']} (sin cambios)"
+        motivo = f"; no se bajó: {fila['motivo']}" if fila["motivo"] else ""
+        print(f"    lotes-{fila['anio']}: {detalle}{motivo}")
+
+
+def _motivo(error):
+    if isinstance(error, BulkWriteError):
+        errores = error.details.get("writeErrors") or [{}]
+        return f"MongoDB rechazó un documento (código {errores[0].get('code', error.code)})"
+    if isinstance(error, WriteError):
+        return f"MongoDB rechazó un documento (código {error.code})"
+    if isinstance(error, ErrorValidacion):
+        return "; ".join(error.campos.values())
+    return str(error)
+
+
+def _cargar_todo(bd, opciones, contrasena):
+    """--reiniciar o la carga inicial. Devuelve los lotes por estado, o None si se detuvo."""
+    encontrados = buscar_datos_demo(bd)
+    if hay_datos_demo(encontrados):
+        if not opciones.reiniciar:
+            print("Ya hay datos de demostración en esta base. No se cambió nada.")
+            print("Para borrarlos y volver a cargarlos, usa --reiniciar.")
+            return None
+        # Antes de borrar: un lote ajeno con un código fijo impediría volver a cargar.
+        ocupados = demostracion.codigos_ocupados(bd, encontrados["productores"])
+        if ocupados:
+            print(f"Lotes que no son de la demo usan códigos fijos de la demo ({', '.join(ocupados)}). "
+                  "No se cambió nada; revísalos en Compass.")
+            return None
+        borrados = borrar_datos_demo(bd, encontrados)
+        print("\nBorrado: " + ", ".join(f"{cantidad} {nombre}" for nombre, cantidad in borrados.items()))
+        if buscar_datos_demo(bd)["cedulas_ocupadas"]:
+            print("Hay productores con cédulas de la demo que no son de demostración. Revísalos en Compass.")
+            return None
+    return cargar(bd, contrasena)
+
+
 def main(argumentos=None):
     sys.stdout.reconfigure(encoding="utf-8")
     analizador = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -260,9 +303,15 @@ def main(argumentos=None):
         "--permitir-otra-base", action="store_true",
         help=f"Permite una base que no termine en {SUFIJO_DESARROLLO} (pide escribir su nombre).",
     )
-    analizador.add_argument(
+    excluyentes = analizador.add_mutually_exclusive_group()
+    excluyentes.add_argument(
         "--reiniciar", action="store_true",
         help="Borra solo los datos de demostración y los vuelve a cargar (pide escribir el nombre de la base).",
+    )
+    excluyentes.add_argument(
+        "--solo-datos", action="store_true",
+        help="Reinicia solo las fincas, los lotes y los contadores de la demo, sin tocar cuentas ni pedir "
+             "contraseña (pide escribir el nombre de la base).",
     )
     opciones = analizador.parse_args(argumentos)
 
@@ -274,14 +323,19 @@ def main(argumentos=None):
         return 1
     # Solo el nombre de la base, nunca la URI: sirve para confirmar el destino.
     print(f"Base de datos: {nombre_bd}")
-    if not verificar_destino(nombre_bd, opciones.permitir_otra_base, opciones.reiniciar):
+    if not verificar_destino(
+        nombre_bd, opciones.permitir_otra_base, opciones.reiniciar, solo_datos=opciones.solo_datos
+    ):
         return 1
 
-    try:
-        contrasena = pedir_contrasena()
-    except (KeyboardInterrupt, EOFError):
-        print("\nCancelado. No se cambió nada.")
-        return 1
+    contrasena = None
+    if not opciones.solo_datos:
+        try:
+            contrasena = pedir_contrasena()
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelado. No se cambió nada.")
+            return 1
+    repetir = "--solo-datos" if opciones.solo_datos else "--reiniciar"
 
     cliente = MongoClient(uri, serverSelectionTimeoutMS=5000)
     try:
@@ -292,39 +346,34 @@ def main(argumentos=None):
             print(f"Faltan colecciones o validadores al día ({', '.join(faltan)}). "
                   "Corre primero python -m herramientas.crear_colecciones.")
             return 1
-
-        encontrados = buscar_datos_demo(bd)
-        if hay_datos_demo(encontrados):
-            if not opciones.reiniciar:
-                print("Ya hay datos de demostración en esta base. No se cambió nada.")
-                print("Para borrarlos y volver a cargarlos, usa --reiniciar.")
-                return 1
-            borrados = borrar_datos_demo(bd, encontrados)
-            print("\nBorrado: " + ", ".join(f"{cantidad} {nombre}" for nombre, cantidad in borrados.items()))
-            if buscar_datos_demo(bd)["cedulas_ocupadas"]:
-                print("Hay productores con cédulas de la demo que no son de demostración. Revísalos en Compass.")
-                return 1
-
-        por_estado = cargar(bd, contrasena)
-    except (ErrorValidacion, ErrorApi, WriteError) as error:
-        if isinstance(error, WriteError):
-            motivo = f"MongoDB rechazó un documento (código {error.code})"
-        elif isinstance(error, ErrorValidacion):
-            motivo = "; ".join(error.campos.values())
+        if opciones.solo_datos:
+            resultado = demostracion.reiniciar_datos(bd)
         else:
-            motivo = str(error)
-        print(f"La carga se detuvo: {motivo}.")
-        print("Puede haber quedado a medias: vuelve a correrlo con --reiniciar.")
+            resultado = _cargar_todo(bd, opciones, contrasena)
+            if resultado is None:
+                return 1
+    except ErrorDemo as error:
+        # Se lanza antes de borrar nada.
+        print(f"No se cambió nada: {error}.")
+        if opciones.solo_datos:
+            print("Si falta una cuenta de demostración, recréalas con --reiniciar.")
+        return 1
+    except (ErrorValidacion, ErrorApi, WriteError, BulkWriteError) as error:
+        print(f"La carga se detuvo: {_motivo(error)}.")
+        print(f"Puede haber quedado a medias: vuelve a correrlo con {repetir}.")
         return 1
     except PyMongoError:
         # No se imprime la excepción: su texto podría incluir la cadena de conexión.
         print("No se pudo conectar a MongoDB con la MONGODB_URI configurada, o la operación falló.")
-        print("Si la carga empezó, vuelve a correrlo con --reiniciar.")
+        print(f"Si la carga empezó, vuelve a correrlo con {repetir}.")
         return 1
     finally:
         cliente.close()
 
-    imprimir_resumen(por_estado)
+    if opciones.solo_datos:
+        imprimir_resumen_datos(resultado)
+    else:
+        imprimir_resumen(resultado)
     return 0
 
 

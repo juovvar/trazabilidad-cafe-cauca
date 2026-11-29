@@ -19,6 +19,7 @@ import pytest
 from aplicacion.catalogos import CORREO_DEMO_CATADOR, CORREO_DEMO_PRODUCTOR, ETAPA_COMPLETADA, ESTADOS_LOTE
 from aplicacion.esquemas import VALIDADORES
 from aplicacion.servicios import reportes
+from aplicacion.servicios.demostracion import ErrorDemo
 from aplicacion.servicios.catas import clasificar
 from aplicacion.servicios.etapas import calcular_total
 from aplicacion.utilidades import fechas
@@ -197,18 +198,27 @@ def test_origen_y_cata_vienen_de_la_base(cargado):
     assert len({lote["cata"]["catador_id"] for lote in _lotes(cargado) if "cata" in lote}) == 2
 
 
-def test_codigos_consecutivos_y_contador(cargado):
+def test_codigos_fijos_en_orden_de_registro_y_contador(cargado):
     lotes = sorted(_lotes(cargado), key=lambda lote: lote["creado_en"])
-    assert [lote["codigo"] for lote in lotes] == [f"CAU-2026-{numero:04d}" for numero in range(1, 31)]
-    assert list(cargado.contadores.find()) == [{"_id": "lotes-2026", "valor": 30}]
+    assert [lote["codigo"] for lote in lotes] == [f"CAU-2026-{numero:04d}" for numero in range(2, 32)]
+    assert [lote["codigo"] for lote in lotes] == list(datos.CODIGOS_DEMO)
+    # El 0001 queda como hueco; el contador llega al último código fijo.
+    assert list(cargado.contadores.find()) == [{"_id": "lotes-2026", "valor": 31}]
 
 
-def test_los_codigos_siguen_el_contador_existente(bd_limpia, hoy_fijo):
+def test_los_codigos_fijos_no_dependen_del_contador(bd_limpia, hoy_fijo):
     bd_limpia.contadores.insert_one({"_id": "lotes-2026", "valor": 170})
     cargador.cargar(bd_limpia, CONTRASENA_PRUEBA, REFERENCIA)
-    numeros = sorted(int(lote["codigo"][-4:]) for lote in _lotes(bd_limpia))
-    assert numeros == list(range(171, 201))
-    assert bd_limpia.contadores.find_one({"_id": "lotes-2026"})["valor"] == 200
+    assert sorted(lote["codigo"] for lote in _lotes(bd_limpia)) == list(datos.CODIGOS_DEMO)
+    # Un contador más alto no baja: los lotes reales siguen sin chocar.
+    assert bd_limpia.contadores.find_one({"_id": "lotes-2026"})["valor"] == 170
+
+
+def test_se_detiene_si_un_lote_ajeno_usa_un_codigo_fijo(bd_limpia, hoy_fijo):
+    bd_limpia.lotes.insert_one({**datos_ejemplo.lote_0152_honey(), "codigo": "CAU-2026-0005"})
+    with pytest.raises(ErrorDemo):
+        cargador.cargar(bd_limpia, CONTRASENA_PRUEBA, REFERENCIA)
+    assert _conteos(bd_limpia)["usuarios"] == 0
 
 
 def test_la_referencia_no_puede_ser_futura(bd_limpia, hoy_fijo):
@@ -336,8 +346,9 @@ def test_correrlo_dos_veces_no_duplica_y_reiniciar_borra_solo_la_demo(consola, c
     assert bd.usuarios.find_one({"_id": catador_real}) is not None
     assert bd.productores.find_one({"_id": datos_ejemplo.ID_PRODUCTOR_AURELIO}) is not None
     assert bd.lotes.find_one({"_id": lote_ajeno}) is not None
-    # El contador nunca baja: los números borrados quedan como hueco.
-    assert bd.contadores.find_one({"_id": "lotes-2026"})["valor"] == contador_antes + 30
+    # Los códigos son fijos: --reiniciar no gasta números del contador.
+    assert bd.contadores.find_one({"_id": "lotes-2026"})["valor"] == contador_antes == 152
+    assert sorted(lote["codigo"] for lote in bd.lotes.find({"_id": {"$ne": lote_ajeno}})) == list(datos.CODIGOS_DEMO)
     # Los validadores e índices siguen ahí.
     assert cargador.colecciones_sin_validador(bd) == []
     assert {nombre: bd[nombre].index_information() for nombre in VALIDADORES} == indices_antes

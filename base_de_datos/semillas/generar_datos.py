@@ -1,8 +1,9 @@
 """Datos de demostración de Bitácora Cafetera (paso 8).
 
 Este módulo solo arma los datos: no se conecta a MongoDB. Los carga
-`herramientas/cargar_demostracion.py`, que es el que crea los usuarios,
-las fincas y los códigos de lote con los servicios de la aplicación.
+`herramientas/cargar_demostracion.py`, que crea los usuarios con los
+servicios de la aplicación, y `aplicacion/servicios/demostracion.py`, que
+crea las fincas y los lotes (en la carga y en cada reinicio de los datos).
 
 Los datos son deterministas:
 - Las cifras que importan para los reportes (municipio, proceso, estado,
@@ -14,6 +15,13 @@ Los datos son deterministas:
   → secado → cata → venta se arma hacia adelante. Toda cata y toda venta cae
   entre 1 y 145 días antes de la referencia, dentro del rango por defecto de
   los reportes (seis meses de calendario), y nada queda en el futuro.
+- Los códigos son fijos (`CODIGOS_DEMO`, de CAU-2026-0002 a CAU-2026-0031) y
+  no dependen de la referencia: siguen el orden de registro, que es el mismo
+  para cualquier día. Así el README y la demo coinciden siempre, también
+  después de cada reinicio (aplicacion/servicios/demostracion.py). La
+  contracara: desde 2027, algunos lotes llevan 2026 en el código aunque su
+  fecha sea de 2027. Es una excepción de la demo; ninguna regla de la app
+  deduce el año a partir del código.
 
 Los correos usan `bitacora.example`, un dominio reservado (RFC 2606) que no
 pertenece a nadie. El cargador marca además cada usuario con `es_demo: true`,
@@ -46,6 +54,7 @@ from aplicacion.catalogos import (
 )
 from aplicacion.servicios.catas import clasificar
 from aplicacion.servicios.etapas import calcular_total
+from aplicacion.servicios.lotes import _formatear_codigo
 from aplicacion.utilidades.fechas import a_dia_colombia, a_fecha_utc
 
 SEMILLA = 2026
@@ -55,6 +64,11 @@ DIAS_ALTA = 185
 # Máximo de días hacia atrás de una cata o una venta (el rango por defecto
 # de los reportes empieza al menos 151 días antes de hoy).
 DIAS_MAXIMOS_CATA_VENTA = 145
+# Códigos fijos de los 30 lotes. Empiezan en 0002 porque la primera carga en
+# Atlas encontró el 0001 ya gastado (queda como hueco); así no cambian los
+# códigos que ya cita el README.
+ANIO_CODIGOS_DEMO = 2026
+PRIMER_NUMERO_DEMO = 2
 
 # ---------- Personas ----------
 
@@ -156,6 +170,11 @@ LOTES = (
     _lote("el_diviso", "castillo", L, ESTADO_EN_PROCESO, 4, detalle=BENEFICIO_EN_CURSO),
     _lote("san_isidro", "castillo", N, ESTADO_EN_PROCESO, 3, detalle=SOLO_COSECHA),
 )
+
+CODIGOS_DEMO = tuple(
+    _formatear_codigo(ANIO_CODIGOS_DEMO, PRIMER_NUMERO_DEMO + posicion) for posicion in range(len(LOTES))
+)
+ULTIMO_NUMERO_DEMO = PRIMER_NUMERO_DEMO + len(LOTES) - 1
 
 COMPRADORES = (
     "Exportadora Origen Andino",
@@ -384,6 +403,20 @@ def revisar_lote(lote, referencia):
     for fecha in (lote.get("cata", {}).get("fecha"), etapas.get("venta", {}).get("fecha_inicio")):
         if fecha is not None and fecha < limite_reportes:
             raise ValueError("la cata o la venta quedan fuera del rango por defecto de los reportes")
+
+
+def ordenar_y_codificar(lotes):
+    """Ordena los lotes armados (en el orden de `LOTES`) y les pone su código fijo.
+
+    El orden es el de registro (`creado_en`), con el índice para desempatar.
+    No depende de la referencia: todas las fechas se desplazan lo mismo y el
+    azar tiene semilla fija por lote. Devuelve una lista nueva con `codigo`
+    primero.
+    """
+    if len(lotes) != len(LOTES):
+        raise ValueError("Se esperaban los lotes de LOTES, en su orden.")
+    orden = sorted(range(len(lotes)), key=lambda indice: (lotes[indice]["creado_en"], indice))
+    return [{"codigo": CODIGOS_DEMO[posicion], **lotes[indice]} for posicion, indice in enumerate(orden)]
 
 
 def origen_de(finca, productor):

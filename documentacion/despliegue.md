@@ -128,8 +128,20 @@ python -m herramientas.cargar_demostracion --reiniciar
 
 - No borra índices, validadores ni la colección `contadores`, ni toca usuarios, productores o lotes que no sean de demostración.
 - También borra lo que los usuarios de demostración hayan creado desde la app (por ejemplo, un lote registrado durante la presentación).
-- **Los códigos no se reutilizan:** salen del contador real del año, como en la app (`modelo_de_datos.md`, sección 5.2). En una base vacía quedan `CAU-2026-0001` a `CAU-2026-0030`; después de `--reiniciar`, los nuevos siguen al último y los borrados quedan como hueco.
+- **Los códigos son fijos:** los 30 lotes son siempre `CAU-2026-0002` a `CAU-2026-0031`, en orden de registro, en cualquier base y en cualquier fecha (el `0001` queda como hueco). Así coinciden con los que cita el README. La carga deja el contador `lotes-2026` en 31 como mínimo (`$max`), para que los lotes reales nunca choquen con ellos, y `--reiniciar` no gasta números. Si un lote que no es de la demo ya usa uno de esos códigos, el script se detiene sin cambiar nada. Desde 2027, algunos lotes demo llevarán 2026 en el código aunque su fecha sea de 2027: es una excepción de la demo (`flujos.md`, sección 10.3).
 - Si la carga se detiene a la mitad (por ejemplo, se cae la conexión), vuelve a correrlo con `--reiniciar`.
+
+**Reiniciar solo los datos (`--solo-datos`).** Deja las fincas y los lotes de los 5 productores demo como en la carga, sin tocar las cuentas:
+
+```bash
+python -m herramientas.cargar_demostracion --solo-datos
+```
+
+- No pide contraseña y no escribe en `usuarios` ni en `productores`: las 7 cuentas conservan su `_id`, su contraseña y su `version_sesion`, así que las sesiones abiertas siguen valiendo.
+- Pide escribir el nombre de la base, también en una base `_dev`, y en otra base exige `--permitir-otra-base`, como `--reiniciar`. Las dos opciones no se combinan.
+- Borra y vuelve a cargar las fincas y los lotes de los productores demo (también lo que los visitantes registraron o eliminaron) con las fechas relativas a hoy, y ajusta los contadores: cada `lotes-<año>` sin lotes que no sean de la demo baja a 31 (2026) o a 0 (los demás años). Si hay un lote real de ese año, el contador no se toca y el resumen lo dice.
+- Si faltan las cuentas demo, se detiene sin cambiar nada: usa `--reiniciar`. Si se detiene a la mitad, basta con volver a correrlo.
+- Al final muestra cuántas fincas y lotes borró y cargó, y cómo quedó cada contador. Es el mismo servicio (`aplicacion/servicios/demostracion.py`) que usará el reinicio automático.
 
 **Las fechas son relativas al día de la carga.** Cada lote empieza su cosecha un número fijo de días antes de hoy (de 3 a 175), y las etapas siguen en orden: cosecha → beneficio → secado → cata → venta. Toda cata y toda venta cae entre 1 y 145 días antes, dentro del rango por defecto de «Reportes» (seis meses), y ninguna fecha queda en el futuro. Los datos secundarios (kilos, humedad, compradores…) salen de una semilla fija.
 
@@ -141,7 +153,7 @@ Así, con el rango por defecto, estas cifras son siempre las mismas:
 | Precio por proceso | Natural $35.229/kg · Honey $32.747/kg · Lavado $27.448/kg · Todos $31.517/kg (11 ventas, 2.565 kg, $80.834.130) |
 | Lotes por estado | En proceso 5 · Listo para cata 5 · Catado 5 · En venta 4 · Vendido 11 (30) |
 
-En «Kilos vendidos por mes» el total es siempre 2.565 kg en 11 ventas, pero el reparto entre meses depende del día de la carga. Con la carga del 20 de noviembre de 2026: julio 794 kg (3 ventas), agosto 592 (3), septiembre 719 (3), octubre 237 (1) y noviembre 224 (1). Si pasan semanas entre la carga y la presentación, las ventas más antiguas pueden salir del rango por defecto: vuelve a cargar con `--reiniciar` o elige el rango a mano.
+En «Kilos vendidos por mes» el total es siempre 2.565 kg en 11 ventas, pero el reparto entre meses depende del día de la carga. Con la carga del 20 de noviembre de 2026: julio 794 kg (3 ventas), agosto 592 (3), septiembre 719 (3), octubre 237 (1) y noviembre 224 (1). Si pasan semanas entre la carga y la presentación, las ventas más antiguas pueden salir del rango por defecto: vuelve a cargar con `--solo-datos` (o `--reiniciar`) o elige el rango a mano.
 
 ## Render
 
@@ -252,7 +264,7 @@ Para que la app publicada tenga datos (los mismos del paso 8 del entorno local):
 
 4. Revisa que diga `Base de datos: bitacora_cafetera` y **escribe ese nombre** cuando lo pida. Si no coincide, sale sin conectarse y sin cambiar nada.
 5. Escribe la contraseña de los usuarios de demostración. Usa una distinta de la de tu `.env` local.
-6. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez).
+6. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez). Para reiniciar solo las fincas y los lotes, sin contraseña ni tocar las cuentas: `--permitir-otra-base --solo-datos`.
 7. **Cierra la terminal.**
 
 Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`, así que una terminal con las variables de producción olvidadas no carga datos por error.

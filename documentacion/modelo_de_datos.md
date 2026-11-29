@@ -611,7 +611,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 - **Carrera al crear el contador:** si dos registros del primer lote del año llegan a la vez, los dos `upsert` intentan insertar `lotes-AAAA` y uno falla con `DuplicateKeyError` sobre `_id`. Ese reintenta una vez: el documento ya existe y el `$inc` le da el número siguiente.
 - **El número se pide después de validar.** Un registro rechazado (datos inválidos o finca ajena) no gasta número.
 - **Límite:** 9.999 lotes por año, de sobra para una cooperativa. El validador de `contadores` impide pasar de ahí, y el backend responde 409 («Se alcanzó el máximo de 9.999 lotes de este año.»).
-- **Datos de demostración:** `herramientas/cargar_demostracion.py` pide los códigos al mismo contador (`_asignar_codigo`), en el orden de `creado_en` y con el año de ese registro. Al reiniciar la demo no baja el contador: los números borrados quedan como hueco (`despliegue.md`, paso 8).
+- **Datos de demostración (excepción):** los 30 lotes demo tienen códigos fijos, `CAU-2026-0002` a `CAU-2026-0031` en orden de `creado_en`, sin importar la fecha, y la carga deja `lotes-2026` en 31 como mínimo. El reinicio de los datos borra y vuelve a crear esos lotes con los mismos códigos, y baja cada contador que solo gastó la demo: a 31 en 2026 y a 0 en los demás años, siempre que no haya lotes de otros productores de ese año. Es la única excepción a «nunca se reutiliza un número», y solo afecta números de lotes demo (`flujos.md`, sección 10.3; `despliegue.md`, paso 8).
 
 ### 5.3 Borrado y desactivación
 
