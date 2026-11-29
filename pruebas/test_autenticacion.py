@@ -197,7 +197,7 @@ def test_cambio_de_contrasena_exitoso_cierra_la_sesion(cliente, bd_limpia):
 def test_el_login_avisa_que_la_contrasena_se_cambio(cliente, bd_limpia):
     con_aviso = cliente.get("/iniciar-sesion?motivo=contrasena_cambiada").get_data(as_text=True)
     sin_aviso = cliente.get("/iniciar-sesion").get_data(as_text=True)
-    aviso = '<div class="alerta alerta--ok" id="alerta-contrasena-cambiada" role="status">'
+    aviso = '<div class="alerta alerta--ok" id="alerta-contrasena-cambiada" role="status" data-autocierre>'
     assert aviso in con_aviso
     assert "Tu contraseña se cambió. Entra con la nueva." in con_aviso
     assert aviso not in sin_aviso

@@ -22,12 +22,12 @@
     <form class="login__form" id="form-login" method="post" novalidate>
       <h1 class="titulo">Iniciar sesión</h1>
 
-      <div class="alerta alerta--espera" id="alerta-expirada" role="status"{% if not sesion_expirada %} hidden{% endif %}>
+      <div class="alerta alerta--espera" id="alerta-expirada" role="status" data-autocierre{% if not sesion_expirada %} hidden{% endif %}>
         {{ icono("reloj") }}
         <p><strong>Tu sesión expiró.</strong> Vuelve a entrar para seguir; lo que ya guardaste está a salvo.</p>
       </div>
 
-      <div class="alerta alerta--ok" id="alerta-contrasena-cambiada" role="status"{% if not contrasena_cambiada %} hidden{% endif %}>
+      <div class="alerta alerta--ok" id="alerta-contrasena-cambiada" role="status" data-autocierre{% if not contrasena_cambiada %} hidden{% endif %}>
         {{ icono("chulo") }}
         <p>Tu contraseña se cambió. Entra con la nueva.</p>
       </div>

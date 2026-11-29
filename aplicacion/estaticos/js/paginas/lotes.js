@@ -4,7 +4,7 @@
 // la pantalla solo los refleja.
 
 import { pedir } from "../api.js";
-import { buscar, crear, icono, mostrar, ocultar, ponerTexto } from "../dom.js";
+import { buscar, crear, icono, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
 import { filaLote } from "../filas_lote.js";
 import { contar } from "../formato.js";
 import { mostrarAlerta, textoDeError } from "../formularios.js";
@@ -176,6 +176,7 @@ for (const [nombre, campo] of filtros) {
 const eliminado = inicial.get("eliminado");
 if (eliminado) {
   mostrarAlerta(buscar("#alerta-ok"), "Lote eliminado.", `Se eliminó el lote ${eliminado.slice(0, 13)}.`);
+  quitarDeLaDireccion("eliminado");
 }
 
 // El filtro de finca necesita sus opciones antes de la primera carga.

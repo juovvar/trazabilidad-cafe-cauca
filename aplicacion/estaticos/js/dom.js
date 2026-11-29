@@ -52,6 +52,21 @@ export function ponerTexto(elemento, texto) {
   elemento.textContent = texto ?? "";
 }
 
+/**
+ * Quita de la dirección los parámetros que solo sirven para mostrar un aviso
+ * (por ejemplo, ?motivo=expirada), sin recargar y conservando los demás (filtros).
+ * Así, al recargar, el aviso no vuelve a salir.
+ */
+export function quitarDeLaDireccion(...nombres) {
+  const parametros = new URLSearchParams(window.location.search);
+  const antes = parametros.toString();
+  for (const nombre of nombres) parametros.delete(nombre);
+  const resto = parametros.toString();
+  if (resto === antes) return;
+  const { pathname, hash } = window.location;
+  window.history.replaceState(window.history.state, "", `${pathname}${resto ? `?${resto}` : ""}${hash}`);
+}
+
 /** Marca un campo con error y muestra el mensaje debajo (p.campo__error#error-<id>). */
 export function marcarError(input, mensaje) {
   input.setAttribute("aria-invalid", "true");

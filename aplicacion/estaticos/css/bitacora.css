@@ -298,6 +298,9 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .alerta--error { border: 3px solid var(--color-sello); }
 .alerta--error strong { color: var(--color-sello); }
 .alerta--espera { border: 2px dashed var(--color-borde); }
+/* Avisos informativos o de éxito que se ocultan solos (js/autocierre.js): se difuminan y luego llevan hidden. */
+.alerta[data-autocierre] { transition: opacity .4s ease; }
+.alerta--difuminando { opacity: 0; }
 
 /* ---------- Estado vacío y páginas de error ---------- */
 .vacio { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-10) var(--sp-6); border: 2px dashed var(--color-borde); text-align: center; }
@@ -545,7 +548,7 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
   .armazon__velo { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .armazon__lateral, .nav-grupo__chevron { transition: none; }
+  .armazon__lateral, .nav-grupo__chevron, .alerta[data-autocierre] { transition: none; }
 }
 
 /* ---------- Pantallas del administrador (productores y usuarios) ---------- */

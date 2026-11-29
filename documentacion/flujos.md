@@ -23,6 +23,8 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
+**Avisos.** Los avisos informativos y de éxito («Tu sesión expiró», «Cata guardada», «Se eliminó el lote …», «Se guardaron los cambios de …») se difuminan y se ocultan solos a los 10 segundos. La cuenta se pausa mientras el puntero está encima o el foco está dentro, y con «reducir movimiento» se ocultan sin animación. Los errores, las advertencias que piden una acción (como la cuenta regresiva de «Demasiados intentos») y los elementos fijos (la franja de la demostración, las pistas de la guía, «Protegida», «N lotes esperan cata») se quedan. Cuando el aviso llega por un parámetro de la dirección (`motivo`, `eliminado`, `catado`, `aviso`), la pantalla lo quita después de mostrarlo, sin recargar y conservando los demás parámetros, así que al recargar no vuelve a salir. *Por qué:* un aviso que ya se leyó no debe estorbar, pero un error sí tiene que seguir a la vista hasta que la persona lo resuelva.
+
 ---
 
 ## 1. Iniciar sesión
@@ -40,7 +42,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 
 **Flujos alternativos**
 - **A1. Primer ingreso o contraseña restablecida.** Si la cuenta tiene `debe_cambiar_contrasena`, en el paso 5 va a `/cambiar-contrasena` (caso 2). Hasta que la cambie, cualquier otra página la devuelve a esa pantalla y la API responde 403 con «Primero cambia tu contraseña temporal.». *Por qué:* la contraseña temporal la vio el administrador, así que no debe seguir sirviendo.
-- **A2. Viene de una sesión vencida.** Si llega con `?motivo=expirada`, la pantalla avisa que la sesión expiró. Entra igual que en el flujo normal.
+- **A2. Viene de una sesión vencida.** Si llega con `?motivo=expirada`, la pantalla avisa que la sesión expiró. El aviso se oculta solo y el parámetro sale de la dirección (ver «Avisos» en las convenciones). Entra igual que en el flujo normal.
 
 **Flujos excepcionales**
 - **E1. Correo o contraseña incorrectos, o cuenta inactiva.** Responde 401 con «Correo o contraseña incorrectos.» y suma un fallo al correo. *Por qué un solo mensaje:* así nadie puede averiguar qué correos existen ni cuáles están desactivados. Cuando el correo no existe, se verifica contra un hash simulado para que la respuesta tarde lo mismo.

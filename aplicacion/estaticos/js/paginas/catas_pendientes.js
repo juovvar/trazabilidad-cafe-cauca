@@ -3,7 +3,7 @@
 
 import { pedir } from "../api.js";
 import { tarjetaPendiente } from "../cata_ciega.js";
-import { buscar, mostrar, ocultar, ponerTexto } from "../dom.js";
+import { buscar, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
 import { contar, formatearFecha } from "../formato.js";
 import { mostrarAlerta, textoDeError } from "../formularios.js";
 
@@ -51,7 +51,7 @@ if (parametros.get("aviso") === "ya_catado") {
     "Ese lote ya no está pendiente.",
     "Otro catador registró su cata primero. Elige otro lote de la lista.",
   );
-  window.history.replaceState(null, "", window.location.pathname);
+  quitarDeLaDireccion("aviso");
 }
 
 cargar();

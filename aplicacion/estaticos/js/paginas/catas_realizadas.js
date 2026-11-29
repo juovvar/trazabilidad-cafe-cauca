@@ -2,7 +2,7 @@
 
 import { pedir } from "../api.js";
 import { filaRealizada } from "../cata_ciega.js";
-import { buscar, mostrar, ocultar, ponerTexto } from "../dom.js";
+import { buscar, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
 import { contar } from "../formato.js";
 import { mostrarAlerta, textoDeError } from "../formularios.js";
 
@@ -33,7 +33,7 @@ const parametros = new URLSearchParams(window.location.search);
 const catado = parametros.get("catado");
 if (catado) {
   mostrarAlerta(buscar("#alerta-ok"), "Cata guardada.", `Se registró la cata del lote ${catado.slice(0, 13)}.`);
-  window.history.replaceState(null, "", window.location.pathname);
+  quitarDeLaDireccion("catado");
 }
 
 cargar();

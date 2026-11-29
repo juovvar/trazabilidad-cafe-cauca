@@ -153,6 +153,11 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - **`aplicacion/estaticos/css/bitacora.css` es la fuente de verdad del estilo** (desde el paso 3). Es el único CSS de la aplicación; los cambios de estilo se hacen ahí.
   - Se migró desde `disenos/maquetas/bitacora.css` (v1.2), sin el bloque «SOLO MAQUETA» ni las clases `.doc-*`, y con el respaldo de `:has()` corregido.
   - `disenos/maquetas/bitacora.css` queda solo como registro histórico del diseño: no se edita ni se usa en la aplicación.
+- **Avisos** (`flujos.md`, «Convenciones»):
+  - Solo los informativos y de éxito se cierran solos: llevan `data-autocierre` (macro `alerta(id, "alerta--ok", autocierre=true)`, o el atributo a mano como en `iniciar_sesion.html`). Hoy: «Tu sesión expiró» y «Tu contraseña se cambió» del login, `#alerta-ok` de «Lotes» y de las dos pantallas de catas, y `#aviso-lista` de «Productores» y «Usuarios».
+  - `js/autocierre.js` (cargado en `base.html`) los difumina a los 10 s (`.alerta--difuminando`, transición en `bitacora.css`) y luego les pone `hidden`; pausa con el puntero encima o el foco dentro, sin animación con `prefers-reduced-motion`, y reinicia la cuenta cada vez que el aviso se vuelve a mostrar o cambia su texto. No toca `role` ni `aria-live`.
+  - Nunca se cierran solos: errores (`alerta--error`, `role="alert"`, `.campo__error`), advertencias que piden una acción («Demasiados intentos») ni elementos fijos (franja demo, pistas de la guía, «Protegida», «N lotes esperan cata», aviso «No disponible» de la demo).
+  - Los parámetros que solo muestran un aviso (`motivo`, `eliminado`, `catado`, `aviso`) se quitan con `quitarDeLaDireccion(...)` de `dom.js` (`history.replaceState`, conserva los demás). Un aviso nuevo con parámetro debe hacer lo mismo. Pruebas en `pruebas/test_avisos.py`.
 - **Íconos:** sprite propio en `aplicacion/estaticos/img/iconos.svg`, usado con `<use href="…#nombre">` desde Jinja (`_macros.html`) y desde JS (`dom.js`).
 - **`disenos/maquetas/Trazabilidad_de_cafe_del_Cauca.html`** contiene las 52 pantallas.
   - Es un archivo exportado de la herramienta de diseño, empaquetado y con React. **No copiarlo tal cual:** se usa solo como referencia del marcado y de las clases.
@@ -196,7 +201,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1197), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1229), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
@@ -204,6 +209,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso E1: servicio de reinicio de los datos demo (fincas, lotes y contadores) con códigos fijos y la opción `--solo-datos` (ver «Reglas de negocio» y `flujos.md`, 10.3).
   - Paso E2: reinicio automático de los datos demo al entrar con un botón, con candado, aviso «cada hora» con el último restablecimiento y observaciones de cata de 200 caracteres en la demo (ver «Reglas de negocio» y `flujos.md`, 10.3). En Atlas hay que correr `crear_colecciones` (colección `control_demo`) antes de activar `DEMO_HABILITADA` en Render.
   - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
+  - Avisos que se cierran solos y dirección limpia (ver «Diseño», «Avisos»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).

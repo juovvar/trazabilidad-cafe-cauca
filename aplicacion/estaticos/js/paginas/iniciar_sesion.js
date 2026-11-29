@@ -1,7 +1,7 @@
 // Pantalla «Iniciar sesión» (capturas 20, 21 y 22).
 
 import { irA, pedir } from "../api.js";
-import { buscar, crear, mostrar, ocultar, ponerTexto } from "../dom.js";
+import { buscar, crear, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
 import { conectarMostrar } from "../sesion.js";
 
 const formulario = buscar("#form-login");
@@ -14,6 +14,10 @@ const alertaError = buscar("#alerta-error");
 const alertaEspera = buscar("#alerta-espera");
 const alertaExpirada = buscar("#alerta-expirada");
 const alertaContrasenaCambiada = buscar("#alerta-contrasena-cambiada");
+
+// El servidor ya dibujó el aviso de ?motivo= (sesión expirada o contraseña cambiada):
+// se quita de la dirección para que al recargar no vuelva a salir.
+quitarDeLaDireccion("motivo");
 
 let finEspera = 0;
 let intervalo = null;
