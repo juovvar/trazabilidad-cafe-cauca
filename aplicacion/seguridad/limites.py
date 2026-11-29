@@ -2,6 +2,8 @@
 
 Por IP, con flask-limiter:
 - Inicio de sesión: 5 por minuto y 20 por hora.
+- Entrada a la demostración con un botón: 10 por minuto y 60 por hora. No se
+  prueba ninguna contraseña, y un salón o un jurado puede compartir la IP.
 - Rutas que modifican datos: 30 por minuto (límite compartido).
 - Resto: 100 por minuto (límite por defecto, en extensiones.py).
 
@@ -20,6 +22,7 @@ from limits import parse
 from aplicacion.extensiones import limitador
 
 LIMITE_LOGIN_IP = "5 per minute;20 per hour"
+LIMITE_DEMO_IP = "10 per minute;60 per hour"
 LIMITE_ESCRITURA = "30 per minute"
 LIMITE_FALLOS_CORREO = parse("5 per 5 minutes")
 FALLOS_PARA_BLOQUEO = LIMITE_FALLOS_CORREO.amount

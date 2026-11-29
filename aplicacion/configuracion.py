@@ -33,6 +33,22 @@ class ErrorConfiguracion(Exception):
     """La configuración está incompleta o no es válida."""
 
 
+VALORES_VERDADEROS = ("true", "1")
+VALORES_FALSOS = ("false", "0", "")
+
+
+def _leer_booleano(nombre, valor):
+    """`true`/`1` o `false`/`0`/vacía (sin distinguir mayúsculas). Otro valor es un error."""
+    if isinstance(valor, bool):
+        return valor
+    texto = (valor or "").strip().lower()
+    if texto in VALORES_VERDADEROS:
+        return True
+    if texto in VALORES_FALSOS:
+        return False
+    raise ErrorConfiguracion(f"{nombre} debe ser true o false.")
+
+
 def cargar_configuracion(sobrescribir=None):
     """Devuelve el diccionario de configuración de Flask.
 
@@ -71,9 +87,19 @@ def cargar_configuracion(sobrescribir=None):
         principal = os.environ.get("ADMIN_PRINCIPAL_CORREO")
     principal = (principal or "").strip().lower() or None
 
+    # Opcional, falsa por defecto. Con ella, la pantalla de inicio de sesión muestra
+    # los botones de entrada a las cuentas de demostración (flujos.md, sección 10).
+    # En Render se activa solo cuando exista el reinicio automático de la demo.
+    if "DEMO_HABILITADA" in sobrescribir:
+        demo = sobrescribir.pop("DEMO_HABILITADA")
+    else:
+        demo = os.environ.get("DEMO_HABILITADA")
+    demo_habilitada = _leer_booleano("DEMO_HABILITADA", demo)
+
     configuracion = {
         **valores,
         "ADMIN_PRINCIPAL_CORREO": principal,
+        "DEMO_HABILITADA": demo_habilitada,
         "PRODUCCION": produccion,
         "DEBUG": False,
         # Cookie de sesión

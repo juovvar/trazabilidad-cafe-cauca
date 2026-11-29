@@ -117,7 +117,8 @@ def requiere_sesion(vista):
             return _rechazar_sesion()
         g.usuario = usuario
 
-        if usuario["debe_cambiar_contrasena"] and request.endpoint not in ENDPOINTS_CONTRASENA_TEMPORAL:
+        # .get: una cuenta sin el campo (escrita sin el validador) no debe cambiarla.
+        if usuario.get("debe_cambiar_contrasena") and request.endpoint not in ENDPOINTS_CONTRASENA_TEMPORAL:
             if es_api():
                 raise ErrorApi(403, "Primero cambia tu contraseña temporal.", "debe_cambiar_contrasena")
             return redirect(url_for("paginas.cambiar_contrasena"))

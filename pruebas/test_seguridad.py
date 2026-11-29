@@ -158,3 +158,21 @@ def test_entorno_invalido():
 def test_secret_key_corta_en_produccion():
     with pytest.raises(ErrorConfiguracion, match="SECRET_KEY"):
         cargar_configuracion({**BASE, "ENTORNO": "produccion", "SECRET_KEY": "corta"})
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [(None, False), ("", False), ("false", False), ("0", False), ("true", True), ("TRUE", True), (" 1 ", True)],
+)
+def test_demo_habilitada_es_falsa_por_defecto(monkeypatch, valor, esperado):
+    monkeypatch.setenv("DEMO_HABILITADA", "")
+    sobrescribir = {**BASE, "SECRET_KEY": "s"}
+    if valor is not None:
+        sobrescribir["DEMO_HABILITADA"] = valor
+    assert cargar_configuracion(sobrescribir)["DEMO_HABILITADA"] is esperado
+
+
+def test_demo_habilitada_invalida():
+    with pytest.raises(ErrorConfiguracion, match="DEMO_HABILITADA debe ser true o false") as error:
+        cargar_configuracion({**BASE, "SECRET_KEY": "s", "DEMO_HABILITADA": "quizas-secreto"})
+    assert "quizas-secreto" not in str(error.value)

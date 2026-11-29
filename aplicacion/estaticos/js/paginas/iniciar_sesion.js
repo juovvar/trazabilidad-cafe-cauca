@@ -100,4 +100,27 @@ formulario.addEventListener("submit", async (evento) => {
   }
 });
 
+// ---------- Entrada a la demostración (solo si la página dibujó la sección) ----------
+// POST /demo/entrar/<rol> con el token CSRF (pedir lo envía). Si el servidor responde
+// con error (cuenta no disponible, demasiados intentos, página caducada), se muestra su mensaje.
+
+const botonesDemo = [...document.querySelectorAll("[data-entrar-demo]")];
+const alertaDemo = document.querySelector("#alerta-demo");
+
+for (const botonDemo of botonesDemo) {
+  botonDemo.addEventListener("click", async () => {
+    if (botonesDemo.some((b) => b.disabled)) return;
+    for (const b of botonesDemo) b.disabled = true;
+    ocultar(alertaDemo);
+    try {
+      const respuesta = await pedir("POST", `/demo/entrar/${botonDemo.dataset.entrarDemo}`, {}, { manejarSesion: false });
+      irA(respuesta?.redirigir, "/panel");
+    } catch (error) {
+      for (const b of botonesDemo) b.disabled = false;
+      ponerTexto(buscar("[data-texto]", alertaDemo), error.message);
+      mostrar(alertaDemo);
+    }
+  });
+}
+
 conectarMostrar();

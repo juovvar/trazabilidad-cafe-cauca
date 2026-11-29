@@ -68,7 +68,7 @@ def iniciar_sesion():
     limpiar_fallos(correo)
     iniciar_sesion_de(usuario)
     registro.info("Inicio de sesión exitoso del usuario %s", usuario["_id"])
-    if usuario["debe_cambiar_contrasena"]:
+    if usuario.get("debe_cambiar_contrasena"):
         destino = url_for("paginas.cambiar_contrasena")
     else:
         destino = url_for("paginas.panel")

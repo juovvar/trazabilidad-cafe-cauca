@@ -3,6 +3,7 @@
 from aplicacion.rutas import (
     autenticacion,
     catas,
+    demostracion,
     fincas,
     lotes,
     paginas,
@@ -18,6 +19,7 @@ def registrar_rutas(app):
     app.register_blueprint(salud.bp)
     app.register_blueprint(paginas.bp)
     app.register_blueprint(autenticacion.bp)
+    app.register_blueprint(demostracion.bp)
     app.register_blueprint(productores.bp)
     app.register_blueprint(usuarios.bp)
     app.register_blueprint(fincas.bp)

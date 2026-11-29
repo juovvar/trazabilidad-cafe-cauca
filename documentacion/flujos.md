@@ -18,7 +18,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 | 7 | [Registrar etapas](#7-registrar-etapas-beneficio-y-secado) | Productor dueño del lote | Construido (paso 4d) |
 | 8 | [Registrar la cata](#8-registrar-la-cata) | Catador (administrador y productor, solo consulta) | Construido (paso 5) |
 | 9 | [Registrar la venta](#9-registrar-la-venta) | Productor dueño del lote (administrador, solo consulta) | Construido (paso 6) |
-| 10 | [Cuentas de demostración](#10-cuentas-de-demostración) | Visitantes con una cuenta `es_demo` | Construido (paso C: guardia y topes) |
+| 10 | [Cuentas de demostración](#10-cuentas-de-demostración) | Visitantes con una cuenta `es_demo` | Construido (paso C: guardia y topes; paso D: entrada con un botón) |
 | 11 | [Guía de uso](#11-guía-de-uso) | Todos | Construido (paso G) |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
@@ -553,7 +553,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 ## 10. Cuentas de demostración
 
 - **Quiénes:** las cuentas con `es_demo: true`, que crea `herramientas/cargar_demostracion.py` (productores y catadores; nunca un administrador). Las comparten visitantes anónimos del portafolio, que entran a la vez con la misma cuenta.
-- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), y los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`). Las pruebas están en `pruebas/test_cuentas_demo.py`.
+- **Dónde está:** `aplicacion/seguridad/decoradores.py` (`ENDPOINTS_PERMITIDOS_DEMO` y el guardia de `requiere_sesion`), `rutas/autenticacion.py` (cerrar sesión), `rutas/demostracion.py` (entrada con un botón, sección 10.1), y los topes en `servicios/fincas.py` y `servicios/lotes.py` (`MAXIMO_FINCAS_DEMO` y `MAXIMO_LOTES_DEMO`, en `aplicacion/catalogos.py`). Las pruebas están en `pruebas/test_cuentas_demo.py` y `pruebas/test_entrada_demo.py`.
 - **Idea clave, la lista blanca:** el visitante recorre el flujo principal de su rol, pero nada de lo que haga afecta cuentas, sesiones de otros visitantes ni la configuración. Las lecturas (`GET`, `HEAD` y `OPTIONS`) pasan como para cualquier usuario. Una escritura solo pasa si su endpoint está en la lista blanca de su rol:
 
 | Rol | Escrituras permitidas |
@@ -568,7 +568,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 *Por qué el guardia va en `requiere_sesion`:* ahí ya se releyó el usuario de la base, y todas las rutas con sesión pasan por ese decorador (también `requiere_rol`, que lo envuelve). Como corre antes del chequeo de rol, un productor demo que llame a una ruta del administrador recibe también `demo_no_permitido`.
 
 **Flujo normal**
-1. El visitante entra con la cuenta de demostración de su rol.
+1. El visitante entra con la cuenta de demostración de su rol: con un botón del inicio de sesión (10.1) o, como cualquier usuario, con su correo y su contraseña.
 2. Navega todas las pantallas de su rol. En «Mis fincas» y «Mis lotes» registra, edita, elimina y registra etapas como cualquier productor. El catador registra la cata a ciegas.
 3. Al «Cerrar sesión», el sistema borra solo su cookie. **No** sube `version_sesion`.
 
@@ -584,11 +584,45 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E3. Tope de lotes.** Con `MAXIMO_LOTES_DEMO` (15) lotes, registrar otro responde **409** `tope_demo_lotes` con «La cuenta de demostración admite hasta 15 lotes. Elimina uno para registrar otro.». Se comprueba antes de asignar el código, así que el rechazo no gasta números del contador (la productora pública empieza con 7 lotes).
 - **E4. Topes y peticiones simultáneas.** El tope se comprueba con `count_documents` y después se inserta: **no es atómico**. En Render corre un worker con 4 hilos (`despliegue.md`), así que hasta 4 registros simultáneos de la misma cuenta pueden pasar el conteo a la vez y superar el tope en 3 como máximo. *Por qué se acepta:* el exceso está acotado, el rate limit lo frena, y el reinicio de la demo lo limpia. Hacerlo atómico exigiría un contador por productor o una transacción solo para la demostración.
 
+### 10.1 Entrar con un botón
+
+- **Actor:** cualquier visitante, sin sesión y sin conocer la contraseña.
+- **Dónde está:** la sección «¿Solo quieres conocer la plataforma?» de `/iniciar-sesion` (`estaticos/js/paginas/iniciar_sesion.js`) y `POST /demo/entrar/<rol>` (`aplicacion/rutas/demostracion.py`).
+- **Precondición:** la variable de entorno `DEMO_HABILITADA` es verdadera (falsa por defecto). Sin ella, la sección no se dibuja y la ruta responde 404. En Render se activa solo cuando exista el reinicio automático (`despliegue.md`).
+
+**Flujo normal**
+1. Debajo del formulario, separada por una línea con «o», la pantalla muestra «Probar como productor» («Registra lotes y sigue su proceso hasta la venta.»), «Probar como catador» («Califica lotes en cata a ciegas.») y la nota «Los datos de demostración se reinician cada día.».
+2. El visitante pulsa uno. El JavaScript hace `POST /demo/entrar/productor` (o `catador`) con el token CSRF, como cualquier escritura.
+3. El sistema busca la cuenta por el correo público del rol (`CORREOS_DEMO_POR_ROL` en `catalogos.py`) y exige además `es_demo: true`, `activo: true`, el rol esperado y que no deba cambiar la contraseña (`debe_cambiar_contrasena` distinto de `true`, así una cuenta sin el campo no queda fuera).
+4. Abre la sesión con `iniciar_sesion_de`, la misma función del login normal (`usuario_id`, `rol`, `version_sesion` e `inicio`), que antes descarta cualquier sesión anterior. Agrega la bandera `mostrar_guia` (sección 11).
+5. Responde `{"redirigir": "/panel"}`. El primer panel abre la guía del rol.
+
+*Por qué no pide contraseña ni pasa por el bloqueo por correo:* la contraseña de una cuenta pública no protege nada, y el bloqueo dejaría la demo fuera para todos después de cinco contraseñas erróneas en el login normal. Por eso la ruta no lee ni escribe `intentos_fallidos` ni `bloqueado_hasta`, y el bloqueo del login normal sigue vigente aunque se entre con el botón.
+
+*Por qué no registra `ultimo_ingreso`:* la ruta es pública y no tiene credencial, así que debe ser de solo lectura: un visitante anónimo no debería poder generar escrituras en la base con cada clic. Además, en una cuenta compartida ese dato no dice quién entró. El uso queda en el registro del servidor.
+
+**Flujos alternativos**
+- **A1. Ya había una sesión abierta** (por ejemplo, la del administrador principal en otra pestaña). La sesión nueva la reemplaza en esa cookie. No sube la `version_sesion` de la otra cuenta, así que sus sesiones en otros equipos siguen abiertas.
+- **A2. Entrar con el formulario.** El login normal no cambia: las cuentas demo siguen entrando con su correo y su contraseña, con el bloqueo por correo de siempre.
+
+**Flujos excepcionales**
+- **E1. Demo apagada o rol inválido.** `DEMO_HABILITADA` falsa o un rol distinto de `productor` y `catador` (también `administrador`) responden **404**.
+- **E2. La cuenta no sirve.** Si no existe, no tiene `es_demo`, está inactiva, tiene otro rol o debe cambiar la contraseña, no se abre sesión y responde **503** `demo_no_disponible` con «La demostración no está disponible en este momento.». El mensaje es el mismo para todos los motivos; el detalle va al registro.
+- **E3. Demasiados intentos desde la misma IP** (10 por minuto o 60 por hora, `LIMITE_DEMO_IP`). Responde **429**. Es un límite propio, más alto que el del login porque no se prueba ninguna contraseña y un salón puede compartir la IP; no gasta el del login.
+- **E4. CSRF ausente o inválido.** 400, como en todas las escrituras (ver «Convenciones»).
+
+En todos los excepcionales la pantalla muestra el mensaje del servidor en la sección y vuelve a habilitar los botones. Las respuestas de `/demo/` son JSON, como las de `/api/` (`es_api` en `utilidades/errores.py`).
+
+**Postcondición:** la sesión es una sesión demo como cualquier otra: el guardia de la lista blanca, los topes y el cierre de sesión solo con la cookie aplican igual.
+
+### 10.2 Aviso fijo
+
+En una sesión demo (`usuario_armazon.es_demo`), el armazón muestra arriba del contenido de cada pantalla «**Modo demostración:** los datos se reinician cada día.» y un botón «Ver guía», que abre la guía con el mismo `data-abrir-guia` de los botones «Guía». En el celular el botón baja de línea. Para cuentas normales no aparece.
+
 **Pendiente (pasos posteriores)**
-- Entrada sin contraseña y reinicio automático de la demo.
-- **Riesgos conocidos:**
-  - Cada lote registrado gasta un número del contador anual (9.999). Un ciclo de registrar y eliminar desde la demo lo iría agotando para todos.
-  - Cinco contraseñas erróneas en el login bloquean la cuenta demo 5 minutos para todos los visitantes. Los botones de entrada sin contraseña lo resuelven.
+- Reinicio automático de la demo.
+- **Riesgo conocido:** cada lote registrado gasta un número del contador anual (9.999). Un ciclo de registrar y eliminar desde la demo lo iría agotando para todos.
+- *Resuelto en el paso D:* cinco contraseñas erróneas en el login bloqueaban la cuenta demo 5 minutos para todos los visitantes. Con los botones, la entrada no depende de ese bloqueo.
 
 ## 11. Guía de uso
 
@@ -606,11 +640,11 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **Contenido en un JSON estático**, con una entrada por rol y por pantalla. Se eligió un JSON y no un módulo JS porque las pruebas de Python lo leen directamente: comprueban que cada pantalla de cada rol tenga su pista y que cada enlace exista. `guia.js` lo pide con `fetch` la primera vez que hace falta (`connect-src 'self'`, así que la CSP no cambia).
 - **La pantalla actual la entrega el armazón:** `data-pantalla` es el endpoint de Flask (`request.endpoint`, por ejemplo `paginas.detalle_lote`), no su sección del menú. El JS nunca la deduce de la URL. Las páginas de error dentro del armazón usan `error`, que no tiene pista, para no mostrar la de la pantalla que falló.
 - **Estado en `sessionStorage`**, con la clave `bitacora.guia.<rol>`: si la guía está activa y qué pistas se descartaron. Toda lectura y escritura va en try/catch: sin almacenamiento, la guía funciona igual pero no recuerda nada. La clave lleva el rol para que otra cuenta en la misma pestaña no herede el estado.
-- **Bandera de un solo uso `mostrar_guia`** (`CLAVE_MOSTRAR_GUIA` en `aplicacion/navegacion.py`). Si la sesión la trae, el armazón pinta `data-abrir-guia-al-cargar="true"`, el modal se abre al cargar y la bandera se borra de la sesión. La borra `consumir_mostrar_guia()`, que solo llama `armazon.html`, para que una página sin armazón (`/cambiar-contrasena`) o la API no la gasten. Hoy nada la pone: la pondrá la entrada de las cuentas de demostración.
+- **Bandera de un solo uso `mostrar_guia`** (`CLAVE_MOSTRAR_GUIA` en `aplicacion/navegacion.py`). Si la sesión la trae, el armazón pinta `data-abrir-guia-al-cargar="true"`, el modal se abre al cargar y la bandera se borra de la sesión. La borra `consumir_mostrar_guia()`, que solo llama `armazon.html`, para que una página sin armazón (`/cambiar-contrasena`) o la API no la gasten. La pone la entrada con un botón de las cuentas de demostración (10.1).
 - **Textos:** dos o tres frases cortas por pista, fieles a este documento y sin códigos de lote concretos. La cata a ciegas se le explica al catador. Al administrador se le explica que solo el principal crea, edita, desactiva, activa o restablece a otros administradores, y que donde no puede actuar la fila dice «Protegida» (caso 4.5).
 - **CSP estricta:** sin scripts ni estilos en línea, sin `onclick` y sin `innerHTML`. Los estilos están en el bloque «Guía» de `bitacora.css`, y las acciones de la pista pasan a una columna en un área angosta.
 
-*Pendiente:* hoy la API deja que cualquier administrador cree cuentas de administrador (`crear_con_temporal` no recibe a quien opera). La guía ya describe la regla de que solo el principal los crea, y esa corrección queda para un paso aparte.
+*Resuelto en el paso A2:* la API ya aplica la regla que describe la guía. Solo el administrador principal crea cuentas de administrador: `crear_con_temporal` recibe a quien opera y, si no es el principal, responde 403 `cuenta_protegida` (caso 4.1, E10).
 
 **Qué comprueban las pruebas**
 - El armazón tiene los dos botones «Guía» y `data-pantalla` para los tres roles, y no aparecen sin sesión.

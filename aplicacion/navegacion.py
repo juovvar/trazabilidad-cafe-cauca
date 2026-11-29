@@ -111,7 +111,7 @@ ROLES_CON_BUSCADOR = ADMIN_Y_PRODUCTOR
 
 
 # Bandera de un solo uso en la sesión: si está, el armazón abre la guía al cargar
-# y la borra (flujos.md, sección 11). Hoy nada la pone; la pondrá la entrada demo.
+# y la borra (flujos.md, sección 11). La pone la entrada demo (rutas/demostracion.py).
 CLAVE_MOSTRAR_GUIA = "mostrar_guia"
 
 

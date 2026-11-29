@@ -1,6 +1,6 @@
 """Respuestas de error genéricas (propuesta, sección 4.11).
 
-En `/api/` se responde JSON; en las páginas, `error.html`. Los detalles
+En `/api/` y `/demo/` se responde JSON; en las páginas, `error.html`. Los detalles
 técnicos van solo al registro del servidor, nunca al usuario.
 """
 
@@ -49,8 +49,13 @@ class ErrorApi(Exception):
         self.extra = extra or {}
 
 
+# Rutas que responden JSON. /demo/ no está bajo /api/ (es la entrada a la
+# demostración), pero la llama el JavaScript del login y muestra su mensaje.
+PREFIJOS_JSON = ("/api/", "/demo/")
+
+
 def es_api():
-    return request.path.startswith("/api/")
+    return request.path.startswith(PREFIJOS_JSON)
 
 
 def responder_error(estado, mensaje=None, codigo=None, extra=None):

@@ -62,6 +62,30 @@
 
       <p class="login__nota">¿Olvidaste tu contraseña o no tienes usuario? Pídelo a la cooperativa: aquí no hay registro abierto.</p>
     </form>
+
+    {# Entrada a las cuentas de demostración (flujos.md, sección 10). Solo con DEMO_HABILITADA. #}
+    {% if demo_habilitada %}
+    <section class="login-demo" aria-labelledby="titulo-demo">
+      <p class="login-demo__o"><span>o</span></p>
+      <h2 class="login-demo__titulo" id="titulo-demo">¿Solo quieres conocer la plataforma?</h2>
+
+      <div class="alerta alerta--error" id="alerta-demo" role="alert" hidden>
+        {{ icono("alerta") }}
+        <p data-texto>La demostración no está disponible en este momento.</p>
+      </div>
+
+      <button class="btn btn--secundario btn--bloque login-demo__boton" type="button" data-entrar-demo="productor">
+        <strong>Probar como productor</strong>
+        <span class="login-demo__linea">Registra lotes y sigue su proceso hasta la venta.</span>
+      </button>
+      <button class="btn btn--secundario btn--bloque login-demo__boton" type="button" data-entrar-demo="catador">
+        <strong>Probar como catador</strong>
+        <span class="login-demo__linea">Califica lotes en cata a ciegas.</span>
+      </button>
+
+      <p class="login__nota">Los datos de demostración se reinician cada día.</p>
+    </section>
+    {% endif %}
   </main>
 </div>
 {% endblock %}

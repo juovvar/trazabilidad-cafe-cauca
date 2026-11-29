@@ -33,6 +33,8 @@ def iniciar_sesion():
         "iniciar_sesion.html",
         sesion_expirada=motivo == "expirada",
         contrasena_cambiada=motivo == "contrasena_cambiada",
+        # Botones «Probar como …» (POST /demo/entrar/<rol>); sin la variable, no se dibujan.
+        demo_habilitada=current_app.config["DEMO_HABILITADA"],
     )
 
 
@@ -43,7 +45,7 @@ def cambiar_contrasena():
     # la página muestra el aviso en lugar del formulario.
     return render_template(
         "cambiar_contrasena.html",
-        primera_vez=g.usuario["debe_cambiar_contrasena"],
+        primera_vez=bool(g.usuario.get("debe_cambiar_contrasena")),
         correo=g.usuario["correo"],
         es_demo=bool(g.usuario.get("es_demo")),
         mensaje_demo=MENSAJE_DEMO,

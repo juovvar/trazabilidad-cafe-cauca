@@ -68,10 +68,11 @@ def app(bd_limpia):
     """App de pruebas sobre la base de pruebas, con CSRF y rate limit activos.
 
     Cada app nueva arranca el limitador con la memoria vacía. Sin administrador
-    principal, aunque el .env lo defina; las pruebas que lo necesitan lo fijan.
+    principal ni entrada a la demostración, aunque el .env los defina; las pruebas
+    que los necesitan los fijan.
     """
     aplicacion = crear_app(
-        {"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True, "ADMIN_PRINCIPAL_CORREO": None}
+        {"NOMBRE_BD": NOMBRE_BD_PRUEBAS, "TESTING": True, "ADMIN_PRINCIPAL_CORREO": None, "DEMO_HABILITADA": False}
     )
     yield aplicacion
     aplicacion.extensions["mongo"].close()

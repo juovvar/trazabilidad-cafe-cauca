@@ -27,7 +27,9 @@ CODIGO_DEMO = "demo_no_permitido"
 
 # Escrituras sin sesión, o endpoints que no exigen sesión. Una ruta nueva que no
 # esté aquí ni en la lista blanca de su rol tiene que responder 403 de demo.
-ENDPOINTS_PUBLICOS = frozenset({"autenticacion.iniciar_sesion", "salud.salud", "static"})
+ENDPOINTS_PUBLICOS = frozenset(
+    {"autenticacion.iniciar_sesion", "demostracion.entrar", "salud.salud", "static"}
+)
 
 # Cada petición sale con su propia IP: así ningún límite por IP se cruza en las pruebas.
 _ips = (f"10.77.{n // 250}.{n % 250 + 1}" for n in itertools.count())

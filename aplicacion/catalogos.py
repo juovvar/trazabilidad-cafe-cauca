@@ -72,6 +72,8 @@ ROLES = (ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROL_CATADOR)
 DOMINIO_DEMO = "bitacora.example"
 CORREO_DEMO_PRODUCTOR = f"rosa.chicangana@{DOMINIO_DEMO}"
 CORREO_DEMO_CATADOR = f"claudia.munoz@{DOMINIO_DEMO}"
+# Cuenta pública de cada rol para la entrada con un botón (POST /demo/entrar/<rol>).
+CORREOS_DEMO_POR_ROL = {ROL_PRODUCTOR: CORREO_DEMO_PRODUCTOR, ROL_CATADOR: CORREO_DEMO_CATADOR}
 # Topes por productor de demostración (flujos.md, sección 10). Rosa empieza con
 # 7 lotes y 2 fincas. Las fincas no se borran, por eso su tope es más bajo.
 MAXIMO_LOTES_DEMO = 15

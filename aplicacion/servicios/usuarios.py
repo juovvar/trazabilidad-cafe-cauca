@@ -115,6 +115,25 @@ def autenticar(bd, correo, contrasena, ahora):
     )
 
 
+def buscar_cuenta_demo(bd, correo, rol):
+    """La cuenta pública de demostración del rol, lista para entrar, o None.
+
+    Solo lectura: la entrada con un botón no escribe en la base (ni
+    `ultimo_ingreso` ni el contador de fallos; flujos.md, sección 10).
+    `$ne: True` y no `False`, para que una cuenta sin el campo no quede fuera.
+    """
+    return bd.usuarios.find_one(
+        {
+            "correo": correo,
+            "rol": rol,
+            "es_demo": True,
+            "activo": True,
+            "debe_cambiar_contrasena": {"$ne": True},
+        },
+        PROYECCION_USUARIO,
+    )
+
+
 def anotar_bloqueo(bd, correo, hasta):
     """Registra en el usuario (si existe) hasta cuándo está bloqueado su correo."""
     bd.usuarios.update_one({"correo": correo}, {"$set": {"bloqueado_hasta": hasta}})

@@ -112,7 +112,7 @@ Usuarios (todos con la contraseña que escribiste):
 | Catador, **cuenta pública** | `claudia.munoz@bitacora.example` |
 | Catador | `oscar.realpe@bitacora.example` |
 
-`bitacora.example` es un dominio reservado (RFC 2606) que no pertenece a nadie. Las dos cuentas públicas (`CORREO_DEMO_PRODUCTOR` y `CORREO_DEMO_CATADOR` en `aplicacion/catalogos.py`) son las que se abrirán al público. Rosa tiene 7 lotes en los cinco estados y dos fincas; Claudia tiene 10 catas y ve los 5 lotes que esperan cata. No hay administrador de demostración.
+`bitacora.example` es un dominio reservado (RFC 2606) que no pertenece a nadie. Las dos cuentas públicas (`CORREO_DEMO_PRODUCTOR` y `CORREO_DEMO_CATADOR` en `aplicacion/catalogos.py`) son las que se abrirán al público. Para probar los botones de entrada sin contraseña en local, pon `DEMO_HABILITADA=true` en tu `.env` y reinicia la app. Rosa tiene 7 lotes en los cinco estados y dos fincas; Claudia tiene 10 catas y ve los 5 lotes que esperan cata. No hay administrador de demostración.
 
 **Cómo se reconocen los datos de demostración.** Los usuarios que crea el script llevan `es_demo: true`. Es el único campo de demostración que admite un validador, porque todos usan `additionalProperties: false`. Para borrar no se usa esa marca, sino lo de siempre, así `--reiniciar` limpia también las cargas anteriores a `es_demo`:
 
@@ -277,7 +277,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    - Gunicorn escucha solo en el puerto que asigna Render (variable `PORT`), así que el comando no lleva `--bind`.
    - **Un solo proceso (`--workers 1`) es obligatorio:** los contadores del rate limit y del bloqueo por correo viven en la memoria del proceso. Con varios procesos, cada uno llevaría su propia cuenta y los límites se multiplicarían. Los hilos (`--threads 4`) comparten esa memoria, así que no afectan los límites. Los contadores se reinician con cada despliegue o reinicio, lo cual es aceptable para este proyecto.
 
-3. En **Environment Variables**, agrega las cuatro obligatorias y, si quieres, `ADMIN_PRINCIPAL_CORREO`:
+3. En **Environment Variables**, agrega las cuatro obligatorias y, si quieres, `ADMIN_PRINCIPAL_CORREO`. `DEMO_HABILITADA` se deja sin definir por ahora (ver abajo):
 
    | Variable | Valor |
    |---|---|
@@ -286,6 +286,7 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    | `SECRET_KEY` | Una nueva, generada solo para producción (ver abajo) |
    | `ENTORNO` | `produccion` |
    | `ADMIN_PRINCIPAL_CORREO` | Opcional: el correo del administrador principal (ver abajo) |
+   | `DEMO_HABILITADA` | Opcional, `true` o `false` (falsa si falta): los botones de entrada a la demostración (ver abajo) |
 
    Para generar la `SECRET_KEY`:
 
@@ -296,6 +297,8 @@ Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`
    Da 64 caracteres; la app exige al menos 32 en producción. Pégala directamente en Render. No la guardes en el repositorio, y no reutilices la de tu `.env`: si alguien la conoce, puede firmar cookies de sesión válidas.
 
    `ADMIN_PRINCIPAL_CORREO` es el correo de la única cuenta de administrador que puede crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) a otros administradores. Nadie la modifica a ella desde la app, y ninguna otra cuenta puede tomar ese correo (`flujos.md`, caso 4.5). Si no la defines, la app arranca igual, pero ningún administrador puede crear ni modificar a otro (el primero se crea con `crear_administrador`). Si cambias el correo de esa cuenta por Compass, actualiza también la variable.
+
+   `DEMO_HABILITADA` muestra en el inicio de sesión los botones «Probar como productor» y «Probar como catador», que entran a las cuentas públicas de demostración sin contraseña (`flujos.md`, sección 10). **En Render actívala solo cuando exista el reinicio automático de la demo:** sin él, lo que registren los visitantes se acumula hasta los topes y nadie lo limpia. Además, la base de producción debe tener las cuentas públicas (ver «Datos de demostración en Atlas»); si no, los botones responden «La demostración no está disponible en este momento.». Un valor distinto de `true`, `false`, `1` o `0` impide arrancar.
 
    Si falta alguna variable obligatoria, la app no arranca y el registro (*Logs*) dice cuál, sin mostrar valores.
 

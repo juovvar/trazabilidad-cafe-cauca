@@ -1,5 +1,7 @@
 # Contexto del proyecto para Claude Code
 
+Responde siempre en español, tanto en los planes como en los resúmenes.
+
 ## Qué es
 
 **Bitácora Cafetera:** sistema web de trazabilidad de café para pequeños productores del Cauca (Colombia). Es el proyecto de la asignatura Administración de Bases de Datos (bases de datos no relacionales con MongoDB), desarrollado de forma individual por un estudiante de Ingeniería de Sistemas. También será proyecto de portafolio: el repositorio se hará público cuando esté calificado.
@@ -100,12 +102,16 @@
   - Topes en `catalogos.py`: `MAXIMO_LOTES_DEMO` 15 y `MAXIMO_FINCAS_DEMO` 4 (409 `tope_demo_lotes` / `tope_demo_fincas`). El de lotes va antes de `_asignar_codigo`. Se cuenta y luego se inserta, así que no es atómico (exceso de 3 como máximo con 4 hilos), y se acepta.
   - El armazón recibe `usuario_armazon.es_demo` para ocultar lo bloqueado sin duplicar la lista blanca en JS.
   - `pruebas/test_cuentas_demo.py` recorre `app.url_map`: cada escritura nueva debe estar en la lista blanca, ser pública (`ENDPOINTS_PUBLICOS`) o responder 403 de demo.
+  - Entrada con un botón (`rutas/demostracion.py`, `POST /demo/entrar/<productor|catador>`; `flujos.md`, 10.1). Solo con `DEMO_HABILITADA` (falsa por defecto; en Render, solo con el reinicio automático); si no, o con otro rol, 404.
+    - `buscar_cuenta_demo` busca por `CORREOS_DEMO_POR_ROL` y exige `es_demo`, `activo`, el rol y `debe_cambiar_contrasena: {$ne: true}`. Si no la encuentra, 503 `demo_no_disponible` («La demostración no está disponible en este momento.»).
+    - Sin contraseña ni bloqueo por correo, y sin escribir en la base (ni `ultimo_ingreso`). Sesión con `iniciar_sesion_de` (descarta la anterior) más `mostrar_guia`. CSRF global y `LIMITE_DEMO_IP` (10/min, 60/h).
+    - `/demo/` responde JSON como `/api/` (`es_api`). El login dibuja la sección con `demo_habilitada`; el armazón muestra la franja «Modo demostración» con «Ver guía» (`data-abrir-guia`) si `usuario_armazon.es_demo`. Pruebas en `pruebas/test_entrada_demo.py`.
 - **Guía de uso** (`flujos.md`, sección 11):
   - Botón «Guía» en el armazón (barra superior en el celular, pie de la barra lateral en el escritorio), modal de bienvenida por rol y una pista por pantalla. El comportamiento está en `js/guia.js`.
   - El contenido está en `estaticos/datos/guia.json`, con una entrada por rol y por endpoint. **Cada pantalla nueva con armazón necesita su pista ahí**: `pruebas/test_guia.py` recorre `app.url_map` y falla si falta o si sobra. Las secciones de `SECCIONES_PROXIMAS` quedan fuera.
   - La pantalla es `data-pantalla` en `#armazon` (`pantalla_actual`, el `request.endpoint` exacto). `error.html` la cambia por `error`.
   - Estado en `sessionStorage` (`bitacora.guia.<rol>`), siempre con try/catch.
-  - Bandera de un solo uso `mostrar_guia` (`CLAVE_MOSTRAR_GUIA`): la consume `consumir_mostrar_guia()` solo desde `armazon.html`. Hoy nada la pone.
+  - Bandera de un solo uso `mostrar_guia` (`CLAVE_MOSTRAR_GUIA`): la consume `consumir_mostrar_guia()` solo desde `armazon.html`. La pone la entrada demo con un botón.
   - Textos de dos o tres frases cortas, sin códigos de lote concretos y fieles a `flujos.md`. Si cambia una regla que la guía menciona, se actualiza el JSON.
 
 ## Seguridad
@@ -179,13 +185,15 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1101), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1135), estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
     - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
+  - Paso D: entrada a las cuentas demo con un botón, franja «Modo demostración» en el armazón y apertura de la guía (ver «Reglas de negocio» y `flujos.md`, 10.1 y 10.2).
   - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
-  3. Cuentas de demostración: botones de entrada sin contraseña y reinicio automático (riesgos anotados en `flujos.md`, sección 10). La entrada demo pondrá `mostrar_guia` en la sesión para abrir la guía.
+  3. Cuentas de demostración: reinicio automático de los datos (riesgos anotados en `flujos.md`, sección 10). Con él, activar `DEMO_HABILITADA` en Render.
+  4. Paso F: actualizar la sección del README sobre las cuentas de demostración.
 - La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

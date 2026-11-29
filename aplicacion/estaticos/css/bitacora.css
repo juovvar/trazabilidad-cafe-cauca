@@ -467,6 +467,20 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
   .login__form .titulo { font-size: 30px; }
 }
 
+/* Entrada a la demostración, debajo del formulario (iniciar_sesion.html, flujos.md, sección 10).
+   El cuerpo apila el formulario y la sección, con el mismo ancho. */
+.login__cuerpo { flex-direction: column; gap: var(--sp-6); }
+.login-demo { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--sp-4); }
+.login-demo__o { display: flex; align-items: center; gap: var(--sp-3); margin: 0; color: var(--color-tinta-suave); font-size: var(--fs-sm); }
+.login-demo__o::before, .login-demo__o::after { content: ""; flex: 1; border-top: var(--borde-regla); }
+.login-demo__titulo { font-size: var(--fs-lg); line-height: 1.25; }
+/* Botón de dos líneas: el título y lo que se hace con ese rol. */
+.login-demo__boton { flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--sp-3) var(--sp-4); text-align: left; white-space: normal; }
+.login-demo__linea { font-size: var(--fs-sm); font-weight: 400; color: var(--color-tinta-suave); }
+@media (max-width: 760px) {
+  .login-demo { max-width: none; }
+}
+
 /* Página sin armazón (suelta.html): errores cuando no hay sesión. */
 .pag-suelta { min-height: 100vh; display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-8) var(--sp-12); }
 @media (max-width: 760px) {
@@ -632,5 +646,20 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
 @supports not (container-type: inline-size) {
   @media (max-width: 480px) {
     .pista__acciones { flex-direction: column; align-items: stretch; }
+  }
+}
+
+/* ---------- Aviso de demostración (armazon.html, flujos.md, sección 10) ---------- */
+/* Arriba del contenido de cada pantalla, solo en sesiones demo. No es sticky: en el celular la barra superior ya lo es y lo taparía. */
+.franja-demo { max-width: 1120px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-6); padding: var(--sp-2) var(--sp-4); border: var(--borde-fuerte); background: var(--color-arena); font-size: var(--fs-sm); }
+.franja-demo__texto { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.franja-demo__texto .icono { flex: 0 0 auto; }
+.franja-demo__guia { min-height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-sm); }
+@container principal (max-width: 480px) {
+  .franja-demo { flex-direction: column; align-items: stretch; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 480px) {
+    .franja-demo { flex-direction: column; align-items: stretch; }
   }
 }
