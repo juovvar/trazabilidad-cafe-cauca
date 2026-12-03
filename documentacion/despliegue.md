@@ -84,6 +84,8 @@ python -m pytest
 
 Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea al iniciar y se borra al terminar, así que no tocan los datos de `NOMBRE_BD`. Necesitan el servidor de MongoDB encendido.
 
+GitHub Actions corre las mismas pruebas en cada push y pull request a `main` y `desarrollo`: ver [Integración continua](#integración-continua-github-actions).
+
 ### 8. Cargar los datos de demostración (opcional)
 
 Después de `crear_colecciones` (paso 4). **Si actualizaste el código** (por ejemplo, cuando llegó `es_demo` al validador de `usuarios`), vuelve a correr primero `python -m herramientas.crear_colecciones`, que actualiza los validadores con `collMod`. Si el validador de la base no es el de la aplicación, el script se niega a correr («Faltan colecciones o validadores al día (usuarios)»).
@@ -352,6 +354,39 @@ En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (constante 
 
 - **Valor verificado:** `PROXIES_X_FOR = 3` (20 de noviembre de 2026). Una petición normal trae 3 entradas: la que agrega Cloudflare con la IP del cliente, la de un nodo de Cloudflare y la del balanceador de Render. La app toma la IP real, que coincide con `CF-Connecting-IP`; con `X-Forwarded-For: 6.6.6.6` llegan 4 entradas y la app sigue tomando la IP real.
 - **Si Render cambia su infraestructura, hay que volver a medirlo.** Un valor menor haría que todos los usuarios compartan la IP de un proxy en el rate limit; uno mayor permitiría falsear la IP escribiendo la cabecera.
+
+## Integración continua (GitHub Actions)
+
+El workflow `.github/workflows/pruebas.yml` («Pruebas») corre en cada `push` y `pull_request` a `main` y `desarrollo`, y a mano desde la pestaña *Actions* (*Run workflow*). Si llega un push nuevo a la misma rama, cancela la ejecución anterior. Solo tiene permiso de lectura sobre el repositorio y **no usa ningún secret de GitHub**.
+
+Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, salvo que se active la protección de rama en GitHub y se exija el check «pruebas».
+
+### Job `pruebas`
+
+- `ubuntu-latest`, Python de `.python-version` (3.14, la misma de Render) con la caché de pip basada en `requirements.txt`. Instala `requirements.txt` y corre `python -m pytest` completo.
+- MongoDB **8.0** en un contenedor de servicio (`mongo:8.0`), con un health check que hace `ping` con `mongosh`: los pasos no empiezan hasta que responde. Se usa 8.0 porque es la versión de Atlas M0 en producción. En local puede ser 7.0: las pruebas usan lo que ambas versiones comparten, y las de `explain()` buscan las etapas a cualquier profundidad del plan.
+- Variables escritas en el propio workflow, solo de prueba: `MONGODB_URI=mongodb://localhost:27017`, `NOMBRE_BD=bitacora_cafetera_ci`, una `SECRET_KEY` que dice que no es secreta y `ENTORNO=desarrollo`. Sin `ADMIN_PRINCIPAL_CORREO` ni `DEMO_HABILITADA`. No hay `.env`: `load_dotenv` no hace nada y la configuración sale del entorno.
+- Las pruebas usan siempre la base `bitacora_cafetera_pruebas` (`pruebas/conftest.py`), que se niega a correr si `NOMBRE_BD` tiene ese mismo nombre; por eso `NOMBRE_BD` es otro.
+- **Si cambian las variables obligatorias** (`VARIABLES_OBLIGATORIAS` en `aplicacion/configuracion.py`), hay que agregarlas al `env` del workflow.
+- **Transacciones (pendiente):** un MongoDB standalone no admite transacciones. Cuando la app las use, el servicio del CI debe correr como replica set de un nodo: arrancar `mongod --replSet rs0`, iniciar el set (`rs.initiate()`) antes de las pruebas y usar `mongodb://localhost:27017/?replicaSet=rs0&directConnection=true`. Lo mismo aplica a un MongoDB local para correr esas pruebas.
+
+### Job `secretos`
+
+- Descarga el repositorio con todo el historial (`fetch-depth: 0`) y corre **gitleaks** (`gitleaks git --redact`) sobre todos los commits, no solo los nuevos.
+- Usa el binario oficial de una versión fija (`GITLEAKS_VERSION`) y comprueba su SHA-256 (`GITLEAKS_SHA256`) antes de ejecutarlo. Para actualizarlo, se cambian las dos variables con los datos del release nuevo. No se usa `gitleaks-action` porque en `push` y `pull_request` solo revisa los commits nuevos.
+- No hay lista de permitidos (`.gitleaks.toml`): un hallazgo hace fallar el job.
+
+### Cómo leer un fallo
+
+1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas` o `secretos`) → el paso marcado con ✗.
+2. **Falla «Correr las pruebas»:** al final del log, pytest resume las pruebas fallidas con líneas `FAILED pruebas/test_x.py::test_y - motivo`. Más arriba está el detalle de cada una (el `assert` y los valores). Para reproducirla en local: `python -m pytest pruebas/test_x.py::test_y`.
+   - Si pasa en local y falla en el CI, sospechar de algo propio de la máquina: rutas o mayúsculas en nombres de archivo (Linux las distingue), un valor que viene del `.env`, la zona horaria del sistema o la versión de MongoDB.
+   - «No se pudo conectar a MongoDB» o fallos en el paso del servicio: el contenedor no arrancó. Volver a correr (*Re-run jobs*).
+3. **Falla «Instalar dependencias»:** una versión de `requirements.txt` no existe o no tiene paquete para Python 3.14.
+4. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
+   - **Si es un secreto real:** hay que rotarlo (cambiar la contraseña o la clave en Atlas o en Render). Borrarlo en un commit nuevo no basta, porque sigue en el historial.
+   - **Si es un falso positivo:** se decide de forma explícita si se agrega a una lista de permitidos (`.gitleaks.toml`), con el commit o la ruta concretos.
+5. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
 
 ## Problemas conocidos
 

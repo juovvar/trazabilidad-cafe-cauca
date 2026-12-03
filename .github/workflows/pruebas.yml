@@ -1,0 +1,95 @@
+# Integración continua: pruebas con pytest sobre un MongoDB efímero y búsqueda de
+# secretos con gitleaks en todo el historial. No usa ningún secret de GitHub.
+# Cómo leer un fallo: documentacion/despliegue.md, «Integración continua (GitHub Actions)».
+
+name: Pruebas
+
+on:
+  push:
+    branches: [main, desarrollo]
+  pull_request:
+    branches: [main, desarrollo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      # Standalone, sin replica set. Cuando lleguen las transacciones, debe correr
+      # como replica set de un nodo (ver despliegue.md).
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Valores solo de prueba: no son secretos. Las pruebas usan siempre la base
+    # bitacora_cafetera_pruebas (conftest.py), que debe ser distinta de NOMBRE_BD.
+    # Sin ADMIN_PRINCIPAL_CORREO ni DEMO_HABILITADA.
+    env:
+      MONGODB_URI: mongodb://localhost:27017
+      NOMBRE_BD: bitacora_cafetera_ci
+      SECRET_KEY: solo-para-pruebas-en-ci-no-es-secreta
+      ENTORNO: desarrollo
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar Python (versión de .python-version)
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+
+      - name: Correr las pruebas
+        run: python -m pytest
+
+  secretos:
+    name: secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # SHA-256 de gitleaks_8.30.1_linux_x64.tar.gz publicado en el release oficial.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+    steps:
+      - name: Descargar el código con todo el historial
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Binario oficial en vez de gitleaks-action: la acción, en push y pull_request,
+      # solo revisa los commits nuevos; aquí se revisa todo el historial.
+      - name: Instalar gitleaks (versión fija, con verificación del hash)
+        run: |
+          archivo="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archivo" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archivo}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archivo" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archivo" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      - name: Buscar secretos en todo el historial
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code 1 .

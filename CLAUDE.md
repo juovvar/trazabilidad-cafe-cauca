@@ -201,15 +201,19 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas (1229), estructura, documentación, límites y mejoras futuras.
+    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas («más de 1200», sin número exacto) y badge del CI, estructura, documentación, límites y mejoras futuras.
     - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
-    - Si cambian los comandos, las cifras de la demo o el número de pruebas, se actualiza el README.
+    - Si cambian los comandos o las cifras de la demo, se actualiza el README (el número de pruebas solo si baja de 1200).
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
   - Paso D: entrada a las cuentas demo con un botón, franja «Modo demostración» en el armazón y apertura de la guía (ver «Reglas de negocio» y `flujos.md`, 10.1 y 10.2).
   - Paso E1: servicio de reinicio de los datos demo (fincas, lotes y contadores) con códigos fijos y la opción `--solo-datos` (ver «Reglas de negocio» y `flujos.md`, 10.3).
   - Paso E2: reinicio automático de los datos demo al entrar con un botón, con candado, aviso «cada hora» con el último restablecimiento y observaciones de cata de 200 caracteres en la demo (ver «Reglas de negocio» y `flujos.md`, 10.3). En Atlas hay que correr `crear_colecciones` (colección `control_demo`) antes de activar `DEMO_HABILITADA` en Render.
   - Paso G: guía de uso para los tres roles (ver «Reglas de negocio» y `flujos.md`, sección 11). `abrir()` de `js/dialogos.js` se exporta, con las opciones `rol` y `devolverA`.
   - Avisos que se cierran solos y dirección limpia (ver «Diseño», «Avisos»).
+  - Integración continua (`despliegue.md`, «Integración continua (GitHub Actions)»).
+    - `.github/workflows/pruebas.yml`: job `pruebas` (pytest completo en `ubuntu-latest`, Python de `.python-version`, servicio `mongo:8.0`, la versión de Atlas) y job `secretos` (gitleaks fijo con SHA-256 sobre todo el historial, sin lista de permitidos). Sin secrets de GitHub; variables de prueba en el propio workflow (`NOMBRE_BD=bitacora_cafetera_ci`, distinta de la base de pruebas).
+    - Una prueba nueva no puede depender del `.env`, de Windows (rutas, mayúsculas de archivos) ni de la zona horaria del sistema. Si cambian `VARIABLES_OBLIGATORIAS` de `configuracion.py`, se actualiza el `env` del workflow.
+    - Cuando lleguen las transacciones, el MongoDB del CI debe correr como replica set de un nodo.
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).

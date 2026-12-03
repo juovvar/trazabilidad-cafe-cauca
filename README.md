@@ -1,5 +1,7 @@
 # Bitácora Cafetera
 
+[![Pruebas](https://github.com/juovvar/trazabilidad-cafe-cauca/actions/workflows/pruebas.yml/badge.svg)](https://github.com/juovvar/trazabilidad-cafe-cauca/actions/workflows/pruebas.yml)
+
 Sistema web de trazabilidad de café para pequeños productores del Cauca (Colombia), construido con Flask y MongoDB.
 
 ![Panel del administrador: lotes activos, catados del mes, kilos vendidos y productores activos, un aviso de 5 lotes que esperan cata y la tabla de lotes recientes con finca, productor, proceso y etapa actual](documentacion/capturas/01-panel-administrador.png)
@@ -176,7 +178,7 @@ Los criterios completos están en la sección 4 de [`documentacion/propuesta.md`
 | Frontend | HTML, CSS y JavaScript sin frameworks, servidos por Flask desde el mismo dominio |
 | Librerías | `flask-limiter`, `flask-wtf` (CSRF), `werkzeug.security`, `python-dotenv` |
 | Producción | Gunicorn en Render (plan gratuito) |
-| Pruebas | pytest |
+| Pruebas | pytest, en GitHub Actions con MongoDB 8.0 en un contenedor, y gitleaks |
 
 Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos (sprite SVG propio) se sirven desde la propia aplicación, sin CDN.
 
@@ -290,9 +292,10 @@ Si pasan semanas entre la carga y la consulta, las ventas más antiguas pueden s
 python -m pytest
 ```
 
-- Son **1229 pruebas** (contadas con `pytest --collect-only -q`) y tardan unos minutos.
+- Son **más de 1200 pruebas automatizadas** y tardan unos minutos.
 - Necesitan MongoDB encendido y el `.env` con `MONGODB_URI`.
 - Usan una base aparte, `bitacora_cafetera_pruebas`, que se crea al iniciar y se borra al terminar. No tocan la base de `NOMBRE_BD`.
+- GitHub Actions las corre en cada push y pull request a `main` y `desarrollo`, contra MongoDB 8.0 en un contenedor y sin secretos, y gitleaks revisa todo el historial en busca de secretos filtrados. Detalles y cómo leer un fallo en [`documentacion/despliegue.md`](documentacion/despliegue.md#integración-continua-github-actions).
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.
 
 ## Estructura del proyecto
