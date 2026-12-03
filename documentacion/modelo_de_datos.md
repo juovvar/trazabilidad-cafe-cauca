@@ -123,7 +123,7 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 }
 ```
 
-**Bloqueo por intentos fallidos.** El bloqueo no se decide con `intentos_fallidos` ni con `bloqueado_hasta`. El backend cuenta los fallos por correo normalizado (en minúsculas y sin espacios) en el almacenamiento de `flask-limiter`, exista o no el correo. Después de 5 fallos seguidos, responde 429 con una cuenta regresiva de hasta 5 minutos. Así, un correo inventado y uno registrado reciben exactamente la misma respuesta, y nadie puede averiguar qué correos existen. Los dos campos del usuario se actualizan solo como registro, para consultarlos desde Compass.
+**Bloqueo por intentos fallidos.** El bloqueo no se decide con `intentos_fallidos` ni con `bloqueado_hasta`. El backend cuenta los fallos por correo normalizado (en minúsculas y sin espacios) en el almacenamiento de `flask-limiter`, exista o no el correo. Después de 5 fallos seguidos, el correo queda bloqueado hasta 5 minutos y responde 429 con un mensaje fijo, sin el tiempo que falta; los intentos durante el bloqueo no lo alargan. Así, un correo inventado y uno registrado reciben exactamente la misma respuesta, y nadie puede averiguar qué correos existen. Los dos campos del usuario se actualizan solo como registro, para consultarlos desde Compass.
 
 ### 2.2 `productores`
 

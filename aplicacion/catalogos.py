@@ -76,6 +76,17 @@ CORREO_DEMO_PRODUCTOR = f"rosa.chicangana@{DOMINIO_DEMO}"
 CORREO_DEMO_CATADOR = f"claudia.munoz@{DOMINIO_DEMO}"
 # Cuenta pública de cada rol para la entrada con un botón (POST /demo/entrar/<rol>).
 CORREOS_DEMO_POR_ROL = {ROL_PRODUCTOR: CORREO_DEMO_PRODUCTOR, ROL_CATADOR: CORREO_DEMO_CATADOR}
+
+
+def es_correo_demo(correo):
+    """El correo es del dominio de la demostración, sin distinguir mayúsculas.
+
+    `cargar_demostracion --reiniciar` borra los usuarios de ese dominio: la API y
+    `crear_administrador` no lo aceptan (servicios/usuarios.py; flujos.md, 4.1 E11).
+    """
+    return correo.strip().lower().endswith(f"@{DOMINIO_DEMO}")
+
+
 # Topes por productor de demostración (flujos.md, sección 10). Rosa empieza con
 # 7 lotes y 2 fincas. Las fincas no se borran, por eso su tope es más bajo.
 MAXIMO_LOTES_DEMO = 15

@@ -1,15 +1,13 @@
 // Pantalla «Iniciar sesión» (capturas 20, 21 y 22).
 
 import { irA, pedir } from "../api.js";
-import { buscar, crear, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
+import { buscar, mostrar, ocultar, ponerTexto, quitarDeLaDireccion } from "../dom.js";
 import { conectarMostrar } from "../sesion.js";
 
 const formulario = buscar("#form-login");
 const correo = buscar("#correo");
 const contrasena = buscar("#contrasena");
 const boton = buscar("#boton-entrar");
-const textoBoton = buscar("[data-texto]", boton);
-const candado = buscar("[data-icono-candado]", boton);
 const alertaError = buscar("#alerta-error");
 const alertaEspera = buscar("#alerta-espera");
 const alertaExpirada = buscar("#alerta-expirada");
@@ -18,9 +16,6 @@ const alertaContrasenaCambiada = buscar("#alerta-contrasena-cambiada");
 // El servidor ya dibujó el aviso de ?motivo= (sesión expirada o contraseña cambiada):
 // se quita de la dirección para que al recargar no vuelva a salir.
 quitarDeLaDireccion("motivo");
-
-let finEspera = 0;
-let intervalo = null;
 
 function ocultarAlertas() {
   for (const alerta of [alertaError, alertaEspera, alertaExpirada, alertaContrasenaCambiada]) ocultar(alerta);
@@ -33,48 +28,16 @@ function mostrarError(titulo, texto) {
   mostrar(alertaError);
 }
 
-function formatoTiempo(segundos) {
-  const minutos = Math.floor(segundos / 60);
-  return `${minutos}:${String(segundos % 60).padStart(2, "0")}`;
-}
-
-function actualizarEspera() {
-  const restantes = Math.ceil((finEspera - Date.now()) / 1000);
-  if (restantes <= 0) {
-    terminarEspera();
-    return;
-  }
-  textoBoton.replaceChildren("Entrar · espera ", crear("span", { clase: "mono", texto: formatoTiempo(restantes) }));
-}
-
-function iniciarEspera(segundos) {
+// Bloqueo por correo o por IP (429). El texto es fijo: sin minutos ni cuenta regresiva,
+// para no revelar cuándo se desbloquea. El botón sigue habilitado; un intento durante
+// el bloqueo recibe el mismo 429 sin alargarlo (flujos.md, caso 1, E2).
+function mostrarEspera() {
   ocultarAlertas();
-  const minutos = Math.max(1, Math.ceil(segundos / 60));
-  ponerTexto(
-    buscar("[data-texto]", alertaEspera),
-    `Intenta de nuevo en ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`,
-  );
   mostrar(alertaEspera);
-  finEspera = Date.now() + segundos * 1000;
-  boton.disabled = true;
-  mostrar(candado);
-  clearInterval(intervalo);
-  actualizarEspera();
-  intervalo = setInterval(actualizarEspera, 1000);
-}
-
-function terminarEspera() {
-  clearInterval(intervalo);
-  intervalo = null;
-  boton.disabled = false;
-  ocultar(candado);
-  ponerTexto(textoBoton, "Entrar");
-  ocultar(alertaEspera);
 }
 
 formulario.addEventListener("submit", async (evento) => {
   evento.preventDefault();
-  if (intervalo) return;
 
   const datos = { correo: correo.value.trim(), contrasena: contrasena.value };
   if (!datos.correo || !datos.contrasena) {
@@ -90,7 +53,7 @@ formulario.addEventListener("submit", async (evento) => {
   } catch (error) {
     boton.disabled = false;
     if (error.estado === 429) {
-      iniciarEspera(error.segundos ?? 60);
+      mostrarEspera();
     } else if (error.estado === 401) {
       mostrarError("Correo o contraseña incorrectos.", "Revisa e inténtalo otra vez.");
       contrasena.focus();

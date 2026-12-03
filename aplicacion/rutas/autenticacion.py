@@ -17,12 +17,11 @@ from aplicacion.seguridad.limites import (
 )
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, leer_json, validar
 from aplicacion.servicios import usuarios
-from aplicacion.utilidades.errores import ErrorApi
+from aplicacion.utilidades.errores import MENSAJE_DEMASIADOS_INTENTOS, ErrorApi
 
 bp = Blueprint("autenticacion", __name__, url_prefix="/api/sesion")
 
 MENSAJE_CREDENCIALES = "Correo o contraseña incorrectos."
-MENSAJE_BLOQUEO = "Demasiados intentos. Espera un momento e inténtalo otra vez."
 
 ESQUEMA_INICIO = {
     "correo": Campo(str, maximo=usuarios.LONGITUD_MAXIMA_CORREO),
@@ -36,8 +35,9 @@ ESQUEMA_CAMBIO = {
 }
 
 
-def _responder_bloqueo(segundos):
-    raise ErrorApi(429, MENSAJE_BLOQUEO, "demasiados_intentos", {"segundos": segundos})
+def _responder_bloqueo():
+    """El mismo 429 que el límite por IP, sin los segundos: no revela cuándo se desbloquea."""
+    raise ErrorApi(429, MENSAJE_DEMASIADOS_INTENTOS, "demasiados_intentos")
 
 
 @bp.post("/iniciar")
@@ -48,10 +48,10 @@ def iniciar_sesion():
     registro = current_app.logger
 
     # El bloqueo se decide por correo, exista o no: la respuesta no revela qué correos están registrados.
-    segundos = segundos_bloqueo(correo)
-    if segundos:
+    # Un intento durante el bloqueo responde antes de autenticar: no suma fallos ni alarga el bloqueo.
+    if segundos_bloqueo(correo):
         registro.warning("Inicio de sesión rechazado por bloqueo desde %s", request.remote_addr)
-        _responder_bloqueo(segundos)
+        _responder_bloqueo()
 
     bd = obtener_bd()
     ahora = usuarios.ahora_utc()
@@ -62,7 +62,7 @@ def iniciar_sesion():
         segundos = segundos_bloqueo(correo)
         if segundos:
             usuarios.anotar_bloqueo(bd, correo, ahora + timedelta(seconds=segundos))
-            _responder_bloqueo(segundos)
+            _responder_bloqueo()
         raise ErrorApi(401, MENSAJE_CREDENCIALES, "credenciales")
 
     limpiar_fallos(correo)

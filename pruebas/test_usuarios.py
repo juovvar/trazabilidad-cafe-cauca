@@ -9,6 +9,7 @@ from aplicacion.configuracion import cargar_configuracion
 from aplicacion.servicios.usuarios import (
     MENSAJE_CORREO_RESERVADO,
     MENSAJE_CUENTA_PROTEGIDA,
+    MENSAJE_DOMINIO_DEMO,
     MENSAJE_SOLO_PRINCIPAL_CREA,
     crear_usuario,
     es_principal,
@@ -637,6 +638,76 @@ def test_la_cli_si_crea_la_cuenta_del_principal(app, bd_limpia, monkeypatch):
     principal = _otro_cliente(app, PRINCIPAL_SIN_CUENTA)
     nueva = {"nombre": "Otra Administradora", "correo": OTRA_ADMIN, "rol": "administrador"}
     assert enviar(principal, "/api/usuarios", nueva).status_code == 201
+
+
+# ---------- Dominio de la demostración reservado ----------
+# `cargar_demostracion --reiniciar` borra los usuarios de ese dominio; la carga de la
+# demo (con `crear_usuario` directo) la cubre test_demostracion.py.
+
+CORREOS_DOMINIO_DEMO = ["nueva.persona@bitacora.example", "Nueva.Persona@BITACORA.Example"]
+
+
+def _es_dominio_demo(respuesta):
+    cuerpo = respuesta.get_json()
+    return (
+        respuesta.status_code == 409
+        and cuerpo["codigo"] == "correo_reservado"
+        and cuerpo["error"] == MENSAJE_DOMINIO_DEMO
+        and cuerpo["campos"] == {"correo": MENSAJE_DOMINIO_DEMO}
+    )
+
+
+@pytest.mark.parametrize("correo", CORREOS_DOMINIO_DEMO)
+def test_no_se_crea_una_cuenta_con_el_dominio_demo(cliente, admin, bd_limpia, correo):
+    total = bd_limpia.usuarios.count_documents({})
+
+    respuesta = enviar(cliente, "/api/usuarios", {**CATADORA, "correo": f"  {correo} "})
+
+    assert _es_dominio_demo(respuesta)
+    assert bd_limpia.usuarios.count_documents({}) == total
+
+
+@pytest.mark.parametrize("correo", CORREOS_DOMINIO_DEMO)
+def test_no_se_edita_una_cuenta_al_dominio_demo(cliente, admin, bd_limpia, correo):
+    catador = crear_usuario_prueba(bd_limpia, "catador")
+    antes = _documento(bd_limpia, catador)
+
+    respuesta = enviar(cliente, f"/api/usuarios/{catador}", {"nombre": "Persona catador", "correo": correo}, metodo="PUT")
+
+    assert _es_dominio_demo(respuesta)
+    assert _documento(bd_limpia, catador) == antes
+
+
+def test_un_correo_normal_se_crea_y_se_edita(cliente, admin, bd_limpia):
+    creada = enviar(cliente, "/api/usuarios", CATADORA)
+    assert creada.status_code == 201
+    usuario_id = creada.get_json()["usuario"]["_id"]
+
+    datos = {"nombre": "Doris Quilindo", "correo": "doris.q@bitacora-cafe.co"}
+    assert enviar(cliente, f"/api/usuarios/{usuario_id}", datos, metodo="PUT").status_code == 200
+    assert bd_limpia.usuarios.find_one({"correo": "doris.q@bitacora-cafe.co"}) is not None
+
+
+def test_una_cuenta_que_ya_tiene_el_dominio_edita_su_nombre(cliente, admin, bd_limpia):
+    # Sin `es_demo` (por ejemplo, de una carga anterior a la marca): el correo no cambia, no es 409.
+    usuario_id = crear_usuario_prueba(bd_limpia, "catador", correo="vieja@bitacora.example")
+
+    datos = {"nombre": "Nombre Corregido", "correo": "vieja@bitacora.example"}
+    assert enviar(cliente, f"/api/usuarios/{usuario_id}", datos, metodo="PUT").status_code == 200
+    assert _documento(bd_limpia, usuario_id)["nombre"] == "Nombre Corregido"
+
+
+def test_la_cli_no_crea_administradores_con_el_dominio_demo(app, bd_limpia, monkeypatch, capsys):
+    monkeypatch.setenv("NOMBRE_BD", NOMBRE_BD_PRUEBAS)
+    respuestas = iter(["Ana Lucía Admin", "ana@BITACORA.example", "ana@ejemplo.co"])
+    monkeypatch.setattr("builtins.input", lambda _pregunta: next(respuestas))
+    monkeypatch.setattr(cli_crear_administrador, "getpass", lambda _pregunta: CONTRASENA_PRUEBA)
+
+    assert cli_crear_administrador.main() == 0
+
+    assert MENSAJE_DOMINIO_DEMO in capsys.readouterr().out
+    assert bd_limpia.usuarios.find_one({"correo": "ana@ejemplo.co"}) is not None
+    assert bd_limpia.usuarios.count_documents({"correo": {"$regex": "bitacora", "$options": "i"}}) == 0
 
 
 # ---------- Solo el principal crea administradores ----------

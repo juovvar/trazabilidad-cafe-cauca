@@ -71,6 +71,7 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
   - Desactivar o activar un productor también desactiva o activa su usuario, y viceversa. Desactivar cierra sus sesiones (`version_sesion` +1).
   - La cédula del productor solo se corrige desde «Editar» si no tiene fincas ni lotes (`cedula_editable` en la lista). Con fincas o lotes, la API responde 409 y se corrige por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.4).
   - Del usuario solo se editan el nombre y el correo; el rol no cambia nunca. Cambiar el correo cierra sus sesiones.
+  - Dominio de la demostración reservado (`flujos.md`, 4.1 y 4.2, E11): `cargar_demostracion --reiniciar` borra los usuarios `@bitacora.example`, así que la API no crea ni edita cuentas con ese dominio (409 `correo_reservado` con `MENSAJE_DOMINIO_DEMO`, sin distinguir mayúsculas; al editar, solo si el correo cambia). La regla va en `crear_con_temporal` y `editar`, no en `crear_usuario`, que `cargar_demostracion` usa directo. `crear_administrador` también lo rechaza. El dominio vive solo en `DOMINIO_DEMO` y `es_correo_demo` (`catalogos.py`).
   - La contraseña temporal la genera el sistema al crear o restablecer, se guarda solo como hash y se muestra una sola vez al administrador.
   - El administrador no puede desactivarse ni restablecer su propia contraseña (usa «Cambiar contraseña»), y siempre queda al menos un administrador activo.
   - Administrador principal (`ADMIN_PRINCIPAL_CORREO`, opcional; `flujos.md`, 4.5). Crear, desactivar, activar, restablecer y editar (nombre o correo) a un administrador solo lo hace el principal, y al principal nadie lo modifica desde la app, ni él mismo (403). Sin la variable, ningún administrador crea ni toca a otro.
@@ -222,6 +223,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 2A: caché de estáticos explícita (ver «Seguridad», «Caché»).
   - Paso 2B: guardia de MongoDB local en `conftest.py` y `pytest.ini` (ver «Seguridad», «Pruebas solo contra MongoDB local»).
   - Paso 2C: cuentas demo protegidas de las acciones del administrador (403 `cuenta_demo`) y `cargar_demostracion --cambiar-contrasena` (ver «Reglas de negocio», «Cuentas de demostración», y `flujos.md`, 10.4).
+  - Paso 2D: dominio `@bitacora.example` reservado en la API (ver «Productores y usuarios») y mensaje de bloqueo del inicio de sesión sin pistas: el 429 por correo y por IP es idéntico («Demasiados intentos. Espera unos minutos e inténtalo de nuevo.», `MENSAJE_DEMASIADOS_INTENTOS` en `utilidades/errores.py`), sin `segundos` y sin cuenta regresiva en la pantalla. Un intento durante el bloqueo no suma fallos ni lo alarga (`flujos.md`, caso 1, E2 y E3; pruebas en `test_autenticacion.py`).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).

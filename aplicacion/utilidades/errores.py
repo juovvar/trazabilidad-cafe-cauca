@@ -30,9 +30,16 @@ MENSAJES = {
     405: ("Acción no permitida", "Esta acción no está disponible aquí."),
     409: ("No se puede hacer ahora", "La acción no corresponde al estado actual de los datos."),
     413: ("Demasiados datos", "La solicitud es demasiado grande."),
-    429: ("Demasiados intentos", "Espera un momento e inténtalo otra vez."),
+    429: ("Demasiados intentos", "Espera unos minutos e inténtalo de nuevo."),
     500: ("Algo salió mal", "Tuvimos un problema. Inténtalo otra vez en unos minutos."),
 }
+
+# El 429 de la API. Sin pistas: no dice si el correo existe, cuántos intentos
+# quedan ni cuándo se desbloquea (flujos.md, caso 1, E2 y E3).
+MENSAJE_DEMASIADOS_INTENTOS = "{}. {}".format(*MENSAJES[429])
+
+# El inicio de sesión no envía `segundos` en su 429 (ni por correo ni por IP).
+ENDPOINT_INICIO_SESION = "autenticacion.iniciar_sesion"
 
 # El texto de la página 404 habla de lotes (es el del diseño); la API usa uno genérico.
 MENSAJE_404_API = "No se encontró lo que buscas."
@@ -124,12 +131,8 @@ def registrar_errores(app):
 
     @app.errorhandler(RateLimitExceeded)
     def error_limite(_error):
-        return responder_error(
-            429,
-            "Demasiados intentos. Espera un momento e inténtalo otra vez.",
-            "demasiados_intentos",
-            {"segundos": segundos_para_reintentar()},
-        )
+        extra = {} if request.endpoint == ENDPOINT_INICIO_SESION else {"segundos": segundos_para_reintentar()}
+        return responder_error(429, MENSAJE_DEMASIADOS_INTENTOS, "demasiados_intentos", extra)
 
     @app.errorhandler(HTTPException)
     def error_http(error):

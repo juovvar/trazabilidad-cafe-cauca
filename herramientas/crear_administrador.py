@@ -18,10 +18,10 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError, WriteError
 
-from aplicacion.catalogos import ROL_ADMINISTRADOR
+from aplicacion.catalogos import ROL_ADMINISTRADOR, es_correo_demo
 from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, error_contrasena_nueva
 from aplicacion.seguridad.validacion import ErrorValidacion
-from aplicacion.servicios.usuarios import correo_valido, crear_usuario
+from aplicacion.servicios.usuarios import MENSAJE_DOMINIO_DEMO, correo_valido, crear_usuario
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -44,6 +44,9 @@ def error_nombre(nombre):
 def error_correo(correo):
     if not correo_valido(correo.lower()):
         return "Escribe un correo válido."
+    if es_correo_demo(correo):
+        # `cargar_demostracion --reiniciar` borraría a este administrador.
+        return MENSAJE_DOMINIO_DEMO
     return None
 
 

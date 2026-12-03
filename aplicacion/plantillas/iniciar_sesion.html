@@ -39,7 +39,8 @@
 
       <div class="alerta alerta--espera" id="alerta-espera" role="alert" hidden>
         {{ icono("reloj") }}
-        <p><strong>Demasiados intentos.</strong> <span data-texto>Intenta de nuevo en 5 minutos.</span></p>
+        {# Sin minutos ni cuenta regresiva: no revela cuándo se desbloquea (flujos.md, caso 1, E2). #}
+        <p><strong>Demasiados intentos.</strong> Espera unos minutos e inténtalo de nuevo.</p>
       </div>
 
       <div class="campo">
@@ -56,8 +57,7 @@
       </div>
 
       <button class="btn btn--principal btn--bloque btn--grande" id="boton-entrar" type="submit">
-        <span data-icono-candado hidden>{{ icono("candado", "icono icono--sm") }}</span>
-        <span data-texto>Entrar</span>
+        Entrar
       </button>
 
       <p class="login__nota">¿Olvidaste tu contraseña o no tienes usuario? Pídelo a la cooperativa: aquí no hay registro abierto.</p>

@@ -1,5 +1,11 @@
 """Inicio de sesión, bloqueo, cambio de contraseña y cierre de sesión."""
 
+import re
+import time
+
+import pytest
+
+from aplicacion.utilidades.errores import MENSAJE_DEMASIADOS_INTENTOS
 from pruebas.conftest import (
     CONTRASENA_PRUEBA,
     crear_usuario_prueba,
@@ -76,10 +82,8 @@ def test_bloqueo_tras_cinco_fallos_igual_para_correo_registrado_e_inventado(clie
         respuestas[correo] = respuesta.get_json()
 
     registrado, inventado = respuestas.values()
-    assert registrado.keys() == inventado.keys()
-    assert registrado["error"] == inventado["error"]
-    assert registrado["codigo"] == inventado["codigo"] == "demasiados_intentos"
-    assert 0 < registrado["segundos"] <= 300
+    # Idénticas, y sin los segundos que faltan: no revelan cuándo se desbloquea.
+    assert registrado == inventado == {"error": MENSAJE_DEMASIADOS_INTENTOS, "codigo": "demasiados_intentos"}
 
     # Mientras dura el bloqueo, ni la contraseña correcta entra (y desde otra IP).
     correcta = iniciar(cliente, "catador@ejemplo.co", ip="10.9.9.9")
@@ -110,13 +114,49 @@ def test_rate_limit_por_ip_en_el_login(cliente, bd_limpia):
     assert estados == [401] * 5 + [429]
 
 
-def test_el_429_del_limite_por_ip_trae_los_segundos(cliente, bd_limpia):
+def test_el_429_del_limite_por_ip_es_el_mismo_mensaje_sin_segundos(cliente, bd_limpia):
     for numero in range(5):
         iniciar(cliente, f"persona{numero}@ejemplo.co", "mala-clave", ip="10.51.0.1")
     respuesta = iniciar(cliente, "otra@ejemplo.co", "mala-clave", ip="10.51.0.1")
     assert respuesta.status_code == 429
-    assert 0 < respuesta.get_json()["segundos"] <= 60
+    assert respuesta.get_json() == {"error": MENSAJE_DEMASIADOS_INTENTOS, "codigo": "demasiados_intentos"}
+    # Retry-After lo pone flask-limiter en el límite por IP (estándar HTTP); se conserva.
     assert "Retry-After" in respuesta.headers
+
+
+def test_el_mensaje_de_bloqueo_no_da_pistas():
+    # Ni el correo, ni cuántos intentos quedan, ni la hora o los minutos del desbloqueo.
+    assert "@" not in MENSAJE_DEMASIADOS_INTENTOS
+    assert re.search(r"\d", MENSAJE_DEMASIADOS_INTENTOS) is None
+    assert ":" not in MENSAJE_DEMASIADOS_INTENTOS
+    assert "unos minutos" in MENSAJE_DEMASIADOS_INTENTOS
+
+
+@pytest.mark.parametrize("correo", ["catador@ejemplo.co", "inventado@ejemplo.co"])
+def test_intentos_durante_el_bloqueo_no_lo_alargan(cliente, bd_limpia, monkeypatch, correo):
+    """El reloj se adelanta con monkeypatch (lo leen `limits` y `limites.py`), sin sleep."""
+    usuario_id = crear_usuario_prueba(bd_limpia)
+    estados = [iniciar(cliente, correo, "clave-equivocada", ip=_ip(7, intento)).status_code for intento in range(5)]
+    assert estados == [401, 401, 401, 401, 429]
+    fin_fallos = time.time()
+    antes = bd_limpia.usuarios.find_one({"_id": usuario_id})
+
+    # Más intentos durante el bloqueo (al minuto 1, 2 y 3), incluso con la contraseña correcta: el mismo 429.
+    for intento in range(3):
+        monkeypatch.setattr(time, "time", lambda segundos=60 * (intento + 1): fin_fallos + segundos)
+        respuesta = iniciar(cliente, correo, ip=_ip(8, intento))
+        assert respuesta.status_code == 429
+        assert respuesta.get_json() == {"error": MENSAJE_DEMASIADOS_INTENTOS, "codigo": "demasiados_intentos"}
+    # No suman fallos ni mueven la hora de desbloqueo.
+    despues = bd_limpia.usuarios.find_one({"_id": usuario_id})
+    assert despues["intentos_fallidos"] == antes["intentos_fallidos"]
+    assert despues["bloqueado_hasta"] == antes["bloqueado_hasta"]
+
+    # A los 5 minutos de los fallos se desbloquea. Si los intentos del minuto 3 contaran,
+    # seguiría bloqueado hasta el minuto 8.
+    monkeypatch.setattr(time, "time", lambda: fin_fallos + 301)
+    respuesta = iniciar(cliente, correo, ip=_ip(9, 0))
+    assert respuesta.status_code == (200 if correo == "catador@ejemplo.co" else 401)
 
 
 def test_retry_after_solo_va_en_el_429(cliente, bd_limpia):

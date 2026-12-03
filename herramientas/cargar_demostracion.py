@@ -58,6 +58,7 @@ from pymongo.errors import BulkWriteError, PyMongoError, WriteError
 from aplicacion.catalogos import (
     CORREO_DEMO_CATADOR,
     CORREO_DEMO_PRODUCTOR,
+    DOMINIO_DEMO,
     ESTADOS_LOTE,
     ROL_ADMINISTRADOR,
     ROL_CATADOR,
@@ -75,7 +76,7 @@ from base_de_datos.semillas import generar_datos as datos
 
 RAIZ = Path(__file__).resolve().parent.parent
 SUFIJO_DESARROLLO = "_dev"
-FILTRO_USUARIOS_DEMO = {"correo": {"$regex": f"@{re.escape(datos.DOMINIO_CORREO)}$"}}
+FILTRO_USUARIOS_DEMO = {"correo": {"$regex": f"@{re.escape(DOMINIO_DEMO)}$"}}
 
 
 # ---------- Protecciones ----------
@@ -148,7 +149,7 @@ def buscar_datos_demo(bd):
 
     No se busca por `es_demo`, para encontrar también lo cargado antes de esa
     marca (y cualquier cuenta del dominio, la tenga o no):
-    - Usuarios: correo @bitacora.example.
+    - Usuarios: correo del dominio DOMINIO_DEMO (`@bitacora.example`).
     - Productores: los vinculados a esos usuarios y con una cédula de la demo.
     - Fincas y lotes: los de esos productores.
     `cedulas_ocupadas` cuenta cualquier productor con una cédula de la demo,

@@ -17,7 +17,7 @@ from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROLES
+from aplicacion.catalogos import DOMINIO_DEMO, ROL_ADMINISTRADOR, ROL_PRODUCTOR, ROLES, es_correo_demo
 from aplicacion.seguridad.contrasenas import (
     cifrar,
     error_contrasena_nueva,
@@ -74,6 +74,7 @@ MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
 MENSAJE_SOLO_PRINCIPAL_CREA = "Solo el administrador principal crea cuentas de administrador."
 MENSAJE_CORREO_RESERVADO = "Ese correo está reservado para el administrador principal."
+MENSAJE_DOMINIO_DEMO = f"Los correos @{DOMINIO_DEMO} están reservados para las cuentas de demostración."
 MENSAJE_CUENTA_DEMO = (
     "Las cuentas de demostración no se modifican desde la aplicación: se administran con cargar_demostracion."
 )
@@ -327,8 +328,16 @@ def _correo_reservado(correo, principal):
     return principal is not None and correo == principal
 
 
-def _error_correo_reservado():
-    return ErrorApi(409, MENSAJE_CORREO_RESERVADO, "correo_reservado", {"campos": {"correo": MENSAJE_CORREO_RESERVADO}})
+def _error_correo_reservado(mensaje=MENSAJE_CORREO_RESERVADO):
+    return ErrorApi(409, mensaje, "correo_reservado", {"campos": {"correo": mensaje}})
+
+
+# ---------- Dominio de la demostración (flujos.md, 4.1 E11) ----------
+#
+# `cargar_demostracion --reiniciar` borra los usuarios cuyo correo es de DOMINIO_DEMO.
+# Para que no se lleve una cuenta real, la API no crea ni edita cuentas con ese dominio
+# (409 `correo_reservado`). La regla va aquí y no en `crear_usuario`, porque
+# `cargar_demostracion` crea sus cuentas con `crear_usuario` directo.
 
 
 def listar(bd, actor, principal):
@@ -352,13 +361,15 @@ def crear_con_temporal(bd, actor, datos, principal):
 
     Si el rol es productor, exige un productor activo que todavía no tenga
     cuenta. El índice único parcial sobre productor_id es la defensa final.
-    El correo del principal está reservado: esta ruta no crea su cuenta.
-    Una cuenta de administrador solo la crea el principal (403); sin principal
-    definido, nadie la crea por la API.
+    El correo del principal y el dominio de la demostración están reservados:
+    esta ruta no crea cuentas con ellos (409). Una cuenta de administrador solo
+    la crea el principal (403); sin principal definido, nadie la crea por la API.
     """
     datos = validar(datos, ESQUEMA_CREAR_DESDE_API)
     if _correo_reservado(datos["correo"].lower(), principal):
         raise _error_correo_reservado()
+    if es_correo_demo(datos["correo"]):
+        raise _error_correo_reservado(MENSAJE_DOMINIO_DEMO)
     if datos["rol"] == ROL_ADMINISTRADOR and not puede_crear_administradores(actor, principal):
         raise ErrorApi(403, MENSAJE_SOLO_PRINCIPAL_CREA, "cuenta_protegida")
     productor_id = None
@@ -394,7 +405,8 @@ def editar(bd, actor, usuario_id, datos, principal):
 
     Editar sigue la regla del administrador principal, cambie o no el correo: la
     condición va siempre en el filtro del update_one. La lectura previa no decide
-    permisos; solo dice si el correo cambia. El correo es el dato de inicio de
+    permisos; solo dice si el correo cambia (y si pasa al dominio de la demostración,
+    409). El correo es el dato de inicio de
     sesión: si cambia, se cierran todas las sesiones de la cuenta (sube
     version_sesion).
     """
@@ -409,6 +421,9 @@ def editar(bd, actor, usuario_id, datos, principal):
     # Al propio principal lo frena el filtro (403); a cualquier otra cuenta, la reserva.
     if _correo_reservado(datos["correo"], principal) and not es_principal(actual, principal):
         raise _error_correo_reservado()
+    # Solo si el correo cambia: una cuenta demo que conserva el suyo llega al filtro (403 `cuenta_demo`).
+    if es_correo_demo(datos["correo"]) and datos["correo"] != actual["correo"].lower():
+        raise _error_correo_reservado(MENSAJE_DOMINIO_DEMO)
     cambio = {"$set": datos}
     filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal), **FILTRO_NO_DEMO}
     cierra_sesiones = datos["correo"] != actual["correo"]

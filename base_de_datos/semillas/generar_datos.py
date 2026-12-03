@@ -23,10 +23,11 @@ Los datos son deterministas:
   fecha sea de 2027. Es una excepción de la demo; ninguna regla de la app
   deduce el año a partir del código.
 
-Los correos usan `bitacora.example`, un dominio reservado (RFC 2606) que no
-pertenece a nadie. El cargador marca además cada usuario con `es_demo: true`,
-pero borra la demo por el dominio y las cédulas, para limpiar también las
-cargas anteriores a esa marca. Las dos cuentas públicas (CORREO_DEMO_PRODUCTOR
+Los correos usan DOMINIO_DEMO (`bitacora.example`), un dominio reservado
+(RFC 2606) que no pertenece a nadie; la app no deja usarlo en otras cuentas.
+El cargador marca además cada usuario con `es_demo: true`, pero borra la demo
+por el dominio y las cédulas, para limpiar también las cargas anteriores a
+esa marca. Las dos cuentas públicas (CORREO_DEMO_PRODUCTOR
 y CORREO_DEMO_CATADOR) están en aplicacion/catalogos.py.
 """
 
@@ -58,7 +59,6 @@ from aplicacion.servicios.lotes import _formatear_codigo
 from aplicacion.utilidades.fechas import a_dia_colombia, a_fecha_utc
 
 SEMILLA = 2026
-DOMINIO_CORREO = DOMINIO_DEMO
 # Días antes de la referencia en que se registran productores, usuarios y fincas.
 DIAS_ALTA = 185
 # Máximo de días hacia atrás de una cata o una venta (el rango por defecto
@@ -76,20 +76,20 @@ PRODUCTORES = (
     {"clave": "rosa", "nombre": "Rosa Elvira Chicangana", "documento": "25281734",
      "municipio": "Inzá", "telefono": "3127745210", "correo": CORREO_DEMO_PRODUCTOR},
     {"clave": "jesus", "nombre": "Jesús Antonio Quilindo", "documento": "10547823",
-     "municipio": "Cajibío", "telefono": "3146083371", "correo": f"jesus.quilindo@{DOMINIO_CORREO}"},
+     "municipio": "Cajibío", "telefono": "3146083371", "correo": f"jesus.quilindo@{DOMINIO_DEMO}"},
     {"clave": "maria", "nombre": "María Fernanda Ledezma", "documento": "34329561",
-     "municipio": "El Tambo", "telefono": "3205518946", "correo": f"maria.ledezma@{DOMINIO_CORREO}"},
+     "municipio": "El Tambo", "telefono": "3205518946", "correo": f"maria.ledezma@{DOMINIO_DEMO}"},
     {"clave": "hernan", "nombre": "Hernán Darío Guzmán", "documento": "76318420",
-     "municipio": "Popayán", "telefono": "3113972604", "correo": f"hernan.guzman@{DOMINIO_CORREO}"},
+     "municipio": "Popayán", "telefono": "3113972604", "correo": f"hernan.guzman@{DOMINIO_DEMO}"},
     {"clave": "luz", "nombre": "Luz Dary Pito", "documento": "25482917",
-     "municipio": "Piendamó", "telefono": "3168820453", "correo": f"luz.pito@{DOMINIO_CORREO}"},
+     "municipio": "Piendamó", "telefono": "3168820453", "correo": f"luz.pito@{DOMINIO_DEMO}"},
 )
 
 CEDULAS_DEMO = tuple(productor["documento"] for productor in PRODUCTORES)
 
 CATADORES = (
     {"nombre": "Claudia Patricia Muñoz", "correo": CORREO_DEMO_CATADOR},
-    {"nombre": "Óscar Iván Realpe", "correo": f"oscar.realpe@{DOMINIO_CORREO}"},
+    {"nombre": "Óscar Iván Realpe", "correo": f"oscar.realpe@{DOMINIO_DEMO}"},
 )
 
 # Inzá tiene las fincas más altas y los mejores puntajes; Piendamó, la más baja.
