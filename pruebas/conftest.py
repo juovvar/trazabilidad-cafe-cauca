@@ -2,6 +2,9 @@
 
 Las pruebas de base de datos usan una base aparte, `bitacora_cafetera_pruebas`,
 que se crea al iniciar y se borra al terminar. Nunca tocan la base de NOMBRE_BD.
+
+Antes de recolectar, `pytest_configure` detiene la sesión si MONGODB_URI no
+apunta a un MongoDB local (por ejemplo, una terminal con la URI de Atlas).
 """
 
 import os
@@ -12,6 +15,7 @@ import pytest
 from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
+from pymongo.uri_parser import parse_uri
 
 from aplicacion import crear_app
 from aplicacion.esquemas import VALIDADORES, preparar_base
@@ -20,6 +24,52 @@ from pruebas import datos_ejemplo
 
 RAIZ = Path(__file__).resolve().parent.parent
 NOMBRE_BD_PRUEBAS = "bitacora_cafetera_pruebas"
+
+
+# ---------- Guardia: solo MongoDB local ----------
+
+# Con Docker Compose (paso 8) el host será el nombre del servicio: habrá que
+# agregarlo aquí de forma explícita (ver despliegue.md, «7. Correr las pruebas»).
+HOSTS_LOCALES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def motivo_uri_no_local(uri):
+    """Motivo por el que la URI no es de un MongoDB local, o None si lo es.
+
+    El motivo nunca incluye la URI ni sus credenciales. El esquema se revisa como
+    texto, así que mongodb+srv nunca llega a resolver DNS.
+    """
+    texto = (uri or "").strip()
+    esquema = texto.lower()
+    if esquema.startswith("mongodb+srv://"):
+        return "MONGODB_URI usa mongodb+srv:// (Atlas u otro servidor remoto)."
+    if not esquema.startswith("mongodb://"):
+        return "MONGODB_URI está mal formada: debe empezar por mongodb://."
+    try:
+        hosts = [host for host, _puerto in parse_uri(texto)["nodelist"]]
+    except Exception:  # El texto de la excepción podría contener la URI: no se usa.
+        return "MONGODB_URI está mal formada."
+    if not hosts:
+        return "MONGODB_URI está mal formada: no tiene host."
+    if any(host.lower() not in HOSTS_LOCALES for host in hosts):
+        return "MONGODB_URI apunta a un servidor que no es local."
+    return None
+
+
+def pytest_configure(config):
+    """Detiene la sesión antes de cualquier conexión si MONGODB_URI no es local."""
+    load_dotenv(RAIZ / ".env")
+    uri = os.environ.get("MONGODB_URI")
+    if not uri:
+        return  # El fixture bd informa que falta.
+    motivo = motivo_uri_no_local(uri)
+    if motivo:
+        raise pytest.UsageError(
+            f"{motivo} Las pruebas solo corren contra un MongoDB local (localhost, 127.0.0.1 o ::1), "
+            "porque crean y borran la base bitacora_cafetera_pruebas. Si esta terminal tiene la "
+            "MONGODB_URI de Atlas, ciérrala y abre una nueva, o define "
+            "MONGODB_URI=mongodb://localhost:27017 en ella."
+        )
 
 
 @pytest.fixture(scope="session")

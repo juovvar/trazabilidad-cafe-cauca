@@ -84,6 +84,10 @@ python -m pytest
 
 Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea al iniciar y se borra al terminar, así que no tocan los datos de `NOMBRE_BD`. Necesitan el servidor de MongoDB encendido.
 
+**Guardia de MongoDB local.** `load_dotenv` no pisa una variable que ya existe, así que una terminal que tenga la `MONGODB_URI` de Atlas haría que las pruebas crearan y borraran `bitacora_cafetera_pruebas` en el clúster. Para evitarlo, `pytest_configure` (en `pruebas/conftest.py`) detiene la sesión antes de recolectar si la URI usa `mongodb+srv://` (se revisa como texto, sin DNS), está mal formada o tiene algún host distinto de `localhost`, `127.0.0.1` o `::1`. El mensaje no muestra la URI: basta con cerrar esa terminal y abrir una nueva, o definir `MONGODB_URI=mongodb://localhost:27017` en ella. El `pytest.ini` de la raíz (`testpaths = pruebas`) hace que `conftest.py` cargue al inicio también con `python -m pytest` sin argumentos, y así el aviso sale limpio y no como error de recolección.
+
+> **Docker Compose (paso 8 futuro):** ahí el host de MongoDB será el nombre del servicio (por ejemplo `mongo`), que hoy la guardia rechaza. Habrá que aceptarlo de forma explícita (agregarlo a `HOSTS_LOCALES` o con una variable dedicada), no relajar la guardia.
+
 GitHub Actions corre las mismas pruebas en cada push y pull request a `main` y `desarrollo`: ver [Integración continua](#integración-continua-github-actions).
 
 ### 8. Cargar los datos de demostración (opcional)

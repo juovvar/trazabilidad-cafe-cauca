@@ -19,6 +19,7 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
 - **No ejecutes Docker.** El proyecto no lo usa: Render despliega Flask con su entorno nativo de Python.
 - **No leas ni modifiques `.env`** y no imprimas variables de entorno, ni con comandos ni con scripts (por ejemplo, no hagas `print(os.environ)` ni muestres el contenido de `MONGODB_URI` o `SECRET_KEY`). Si necesitas saber qué variables existen, lee `.env.ejemplo`.
 - No intentes rodear estas reglas (por ejemplo con `sh -c`, scripts intermedios u otras formas de invocar los mismos programas). Si algo de esto es necesario, pídeselo al usuario.
+- En la verificación corre solo las pruebas relacionadas con el cambio; la suite completa la corre el CI en GitHub Actions. Excepción: si se toca conftest.py, la configuración de la app o la conexión a MongoDB, corre la suite completa en local.
 
 ## Stack (decidido, no cambiar)
 
@@ -147,6 +148,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - **Rate limit** con `flask-limiter`, usando `ProxyFix` para obtener la IP real detrás de Render.
 - **Secretos** solo en variables de entorno. `.env` nunca va al repositorio.
 - **En producción:** `DEBUG` desactivado y mensajes de error genéricos.
+- **Pruebas solo contra MongoDB local:** `pytest_configure` de `pruebas/conftest.py` (`motivo_uri_no_local`, `HOSTS_LOCALES`) detiene la sesión si `MONGODB_URI` usa `mongodb+srv://`, está mal formada o tiene un host distinto de `localhost`, `127.0.0.1` o `::1`, sin mostrar la URI. `pytest.ini` (`testpaths = pruebas`) es lo que hace que el aviso salga limpio también sin argumentos. Con Docker Compose (paso 8 futuro) el host será el nombre del servicio y habrá que aceptarlo de forma explícita (`despliegue.md`, «7. Correr las pruebas»). Pruebas en `pruebas/test_guardia_mongodb.py`.
 - **Caché** (`despliegue.md`, Render, paso 6): páginas y API con `no-store`; estáticos con `no-cache` + `ETag` (304 si no cambiaron) y fuentes `.woff2` 30 días, en `politica_cache_estatico` (`seguridad/cabeceras.py`). Sin `?v=` en las URL. Si se reemplaza una fuente, se le cambia el nombre. Pruebas en `pruebas/test_cache_estaticos.py`.
 
 ## Diseño (cerrado)
@@ -216,6 +218,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - Una prueba nueva no puede depender del `.env`, de Windows (rutas, mayúsculas de archivos) ni de la zona horaria del sistema. Si cambian `VARIABLES_OBLIGATORIAS` de `configuracion.py`, se actualiza el `env` del workflow.
     - Cuando lleguen las transacciones, el MongoDB del CI debe correr como replica set de un nodo.
   - Paso 2A: caché de estáticos explícita (ver «Seguridad», «Caché»).
+  - Paso 2B: guardia de MongoDB local en `conftest.py` y `pytest.ini` (ver «Seguridad», «Pruebas solo contra MongoDB local»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
