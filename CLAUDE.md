@@ -147,6 +147,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - **Rate limit** con `flask-limiter`, usando `ProxyFix` para obtener la IP real detrás de Render.
 - **Secretos** solo en variables de entorno. `.env` nunca va al repositorio.
 - **En producción:** `DEBUG` desactivado y mensajes de error genéricos.
+- **Caché** (`despliegue.md`, Render, paso 6): páginas y API con `no-store`; estáticos con `no-cache` + `ETag` (304 si no cambiaron) y fuentes `.woff2` 30 días, en `politica_cache_estatico` (`seguridad/cabeceras.py`). Sin `?v=` en las URL. Si se reemplaza una fuente, se le cambia el nombre. Pruebas en `pruebas/test_cache_estaticos.py`.
 
 ## Diseño (cerrado)
 
@@ -214,6 +215,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
     - `.github/workflows/pruebas.yml`: job `pruebas` (pytest completo en `ubuntu-latest`, Python de `.python-version`, servicio `mongo:8.0`, la versión de Atlas) y job `secretos` (gitleaks fijo con SHA-256 sobre todo el historial, sin lista de permitidos). Sin secrets de GitHub; variables de prueba en el propio workflow (`NOMBRE_BD=bitacora_cafetera_ci`, distinta de la base de pruebas).
     - Una prueba nueva no puede depender del `.env`, de Windows (rutas, mayúsculas de archivos) ni de la zona horaria del sistema. Si cambian `VARIABLES_OBLIGATORIAS` de `configuracion.py`, se actualiza el `env` del workflow.
     - Cuando lleguen las transacciones, el MongoDB del CI debe correr como replica set de un nodo.
+  - Paso 2A: caché de estáticos explícita (ver «Seguridad», «Caché»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).

@@ -347,6 +347,7 @@ Abre `https://<tu-servicio>.onrender.com` con las herramientas de desarrollador 
 6. **Bloqueo:** con un correo inventado, falla el ingreso 5 veces seguidas. El siguiente intento debe responder «Demasiados intentos» y el formulario queda bloqueado unos minutos. Esta prueba también gasta el límite por IP del inicio de sesión (5 por minuto y 20 por hora): espera unos minutos antes de volver a entrar con tu usuario.
 7. **CSP:** en *Console*, recarga cada pantalla (inicio de sesión, cambio de contraseña y panel). No debe aparecer ningún aviso de `Content Security Policy` ni de recursos bloqueados.
 8. **ProxyFix:** el valor ya está verificado (paso 5).
+9. **Caché de estáticos:** en *Network*, recarga la página. `bitacora.css` y los `.js` responden **304** con `Cache-Control: no-cache`, y las fuentes salen de la caché sin petición. Después de un despliegue, la primera carga los recibe con **200** y un `ETag` nuevo. Desde la terminal: `curl.exe -sI https://<tu-servicio>.onrender.com/estaticos/css/bitacora.css`, y luego lo mismo con `-H 'If-None-Match: <etag>'`, que responde 304 (ver paso 6).
 
 ### 5. ProxyFix
 
@@ -354,6 +355,21 @@ En producción la app usa `ProxyFix(x_for=PROXIES_X_FOR, x_proto=1)` (constante 
 
 - **Valor verificado:** `PROXIES_X_FOR = 3` (20 de noviembre de 2026). Una petición normal trae 3 entradas: la que agrega Cloudflare con la IP del cliente, la de un nodo de Cloudflare y la del balanceador de Render. La app toma la IP real, que coincide con `CF-Connecting-IP`; con `X-Forwarded-For: 6.6.6.6` llegan 4 entradas y la app sigue tomando la IP real.
 - **Si Render cambia su infraestructura, hay que volver a medirlo.** Un valor menor haría que todos los usuarios compartan la IP de un proxy en el rate limit; uno mayor permitiría falsear la IP escribiendo la cabecera.
+
+### 6. Caché de los archivos estáticos
+
+Objetivo: después de cada despliegue el navegador usa el JS, el CSS y el JSON nuevos sin que el usuario fuerce la recarga. Flask sirve los estáticos también bajo Gunicorn, y la política está en `aplicacion/seguridad/cabeceras.py` (`politica_cache_estatico`, en el mismo `after_request` de las cabeceras de seguridad):
+
+| Archivos | `Cache-Control` | Por qué |
+|---|---|---|
+| `.js`, `.css`, `.json`, `.svg` y cualquier otro | `no-cache` | El navegador guarda el archivo, pero lo revalida en cada carga con `ETag`/`Last-Modified`: responde 304 sin cuerpo si no cambió y 200 con el archivo nuevo si cambió. El sprite `iconos.svg` va aquí porque gana íconos. |
+| `.woff2` | `public, max-age=2592000` (30 días) | Las fuentes no cambian. **Si se reemplaza una, se le cambia el nombre** (y el `@font-face` de `bitacora.css`); sin eso, quien ya la tenga la seguiría usando hasta 30 días. |
+| Páginas y API | `no-store` | Sin cambios: nada de la sesión queda en caché. |
+
+- **Cómo invalida un despliegue:** el `ETag` de Werkzeug depende de la fecha de modificación y el tamaño del archivo. Render clona el repositorio en cada despliegue, así que todos los `ETag` cambian y la primera carga baja los archivos nuevos. Un reinicio sin despliegue no los cambia. El borde de Render puede debilitar el `ETag` (`W/"…"`) al comprimir; Werkzeug lo compara en forma débil y sigue respondiendo 304.
+- **Por qué no se versionan las URL** (`?v=<hash>` con caché inmutable): los módulos JS se importan entre sí con rutas relativas (`import … from "./dom.js"`) que no heredan el `?v=` de la página, y lo mismo pasa con las fuentes que pide el CSS y con el `fetch` de `guia.json`. Versionarlo todo exigiría un paso de build o un import map; la revalidación cuesta solo peticiones condicionales pequeñas.
+- `SEND_FILE_MAX_AGE_DEFAULT` queda en `None` (en `aplicacion/__init__.py`) para que `send_file` no ponga `max-age` ni `Expires` propios.
+- Pruebas en `pruebas/test_cache_estaticos.py`: cabecera por tipo, 304 con `If-None-Match` (también débil) y con `If-Modified-Since`, 200 con un ETag viejo y la CSP presente en el 304.
 
 ## Integración continua (GitHub Actions)
 

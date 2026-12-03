@@ -25,6 +25,9 @@ mimetypes.add_type("font/woff2", ".woff2")
 def crear_app(sobrescribir=None):
     app = Flask(__name__, template_folder="plantillas", static_folder="estaticos")
     app.config.update(cargar_configuracion(sobrescribir))
+    # Sin max-age ni Expires propios de send_file: la caché de los estáticos la fija
+    # seguridad/cabeceras.py (politica_cache_estatico).
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = None
     app.json = ProveedorJson(app)
     app.logger.setLevel(logging.INFO)
 

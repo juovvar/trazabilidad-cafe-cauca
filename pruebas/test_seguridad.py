@@ -54,7 +54,8 @@ def test_archivos_estaticos_con_su_tipo(cliente):
     js = cliente.get("/estaticos/js/api.js")
     assert js.status_code == 200
     assert js.mimetype == "text/javascript"
-    assert js.headers.get("Cache-Control") != "no-store"
+    # La política de caché de los estáticos está en test_cache_estaticos.py.
+    assert js.headers.get("Cache-Control") == "no-cache"
     assert cliente.get("/estaticos/css/bitacora.css").mimetype == "text/css"
 
 
