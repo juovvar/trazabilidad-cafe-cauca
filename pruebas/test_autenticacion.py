@@ -8,6 +8,7 @@ import pytest
 from aplicacion.utilidades.errores import MENSAJE_DEMASIADOS_INTENTOS
 from pruebas.conftest import (
     CONTRASENA_PRUEBA,
+    PATRON_TOKEN,
     crear_usuario_prueba,
     enviar,
     iniciar,
@@ -249,6 +250,71 @@ def test_la_pantalla_de_cambio_tiene_campo_de_usuario_para_el_navegador(cliente,
     pagina = cliente.get("/cambiar-contrasena").get_data(as_text=True)
     assert 'autocomplete="username" value="catador@ejemplo.co"' in pagina
     assert "Guardar contraseña" in pagina
+
+
+BOTON_VOLVER_LOGIN = (
+    '<button class="btn btn--secundario btn--bloque" id="boton-volver-login" type="button"'
+    ' aria-describedby="nota-volver-login">Volver al inicio de sesión</button>'
+)
+
+
+def test_obligado_ve_el_boton_para_volver_al_inicio_de_sesion(cliente, bd_limpia):
+    crear_usuario_prueba(bd_limpia, debe_cambiar=True)
+    iniciar(cliente, "catador@ejemplo.co")
+
+    pagina = cliente.get("/cambiar-contrasena").get_data(as_text=True)
+
+    assert BOTON_VOLVER_LOGIN in pagina
+    assert 'id="nota-volver-login">Se cerrará tu sesión y podrás entrar con otra cuenta.</p>' in pagina
+    assert '<p class="campo__error" id="error-volver-login" role="alert" hidden></p>' in pagina
+    # El botón usa el cierre que ya existe: el JS de la página envía el token de la meta.
+    assert PATRON_TOKEN.search(pagina)
+    assert "js/paginas/cambiar_contrasena.js" in pagina
+    assert "Volver al panel" not in pagina
+
+
+def test_volver_al_inicio_de_sesion_cierra_la_sesion_y_no_redirige(cliente, bd_limpia):
+    usuario_id = crear_usuario_prueba(bd_limpia, debe_cambiar=True)
+    iniciar(cliente, "catador@ejemplo.co")
+    pagina = cliente.get("/cambiar-contrasena").get_data(as_text=True)
+    token = PATRON_TOKEN.search(pagina).group(1)
+
+    respuesta = enviar(cliente, "/api/sesion/cerrar", token=token)
+
+    assert respuesta.status_code == 204
+    usuario = bd_limpia.usuarios.find_one({"_id": usuario_id})
+    assert usuario["version_sesion"] == 1
+    # Salir no cambia la contraseña: sigue obligada a cambiarla en el próximo ingreso.
+    assert usuario["debe_cambiar_contrasena"] is True
+    login = cliente.get("/iniciar-sesion")
+    assert login.status_code == 200
+    assert "Location" not in login.headers
+    assert 'id="form-login"' in login.get_data(as_text=True)
+    vuelta = cliente.get("/cambiar-contrasena")
+    assert vuelta.status_code == 302
+    assert vuelta.headers["Location"].endswith("/iniciar-sesion")
+
+
+def test_salir_sin_token_csrf_falla_y_la_sesion_sigue(cliente, bd_limpia):
+    crear_usuario_prueba(bd_limpia, debe_cambiar=True)
+    iniciar(cliente, "catador@ejemplo.co")
+
+    respuesta = cliente.post("/api/sesion/cerrar", json={})
+
+    assert respuesta.status_code == 400
+    assert respuesta.get_json()["codigo"] == "csrf"
+    assert cliente.get("/cambiar-contrasena").status_code == 200
+
+
+def test_cambio_voluntario_ofrece_volver_al_panel_sin_cerrar_sesion(cliente, bd_limpia):
+    crear_usuario_prueba(bd_limpia)
+    iniciar(cliente, "catador@ejemplo.co")
+
+    pagina = cliente.get("/cambiar-contrasena").get_data(as_text=True)
+
+    assert '<a class="btn btn--secundario btn--bloque" href="/panel">Volver al panel</a>' in pagina
+    assert "boton-volver-login" not in pagina
+    assert cliente.get("/panel").status_code == 200
 
 
 def test_cambiar_la_contrasena_cierra_todas_las_sesiones(app, cliente, bd_limpia):

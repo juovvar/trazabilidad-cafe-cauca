@@ -70,7 +70,8 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 *Por qué se cierra la sesión:* así se comprueba en el momento que la persona recuerda la contraseña nueva, y se cierra cualquier sesión que hubiera quedado abierta en otro equipo, por ejemplo una iniciada con la temporal.
 
 **Flujos alternativos**
-- **A1. Cambio voluntario.** Un usuario sin contraseña temporal sigue los mismos pasos. Es la forma en que el administrador cambia su propia contraseña, porque no puede restablecérsela a sí mismo (caso 4, E5).
+- **A1. Cambio voluntario.** Un usuario sin contraseña temporal sigue los mismos pasos. Es la forma en que el administrador cambia su propia contraseña, porque no puede restablecérsela a sí mismo (caso 4, E5). Si se arrepiente, «Volver al panel» lo lleva a `/panel` **sin cerrar la sesión**. *Por qué:* su sesión sigue valiendo y el panel lo deja pasar; cerrarla sería una sorpresa, y desde el panel ya tiene «Cerrar sesión».
+- **A2. Salir sin cambiarla (contraseña temporal).** Debajo de «Guardar contraseña» está «Volver al inicio de sesión», con la nota «Se cerrará tu sesión y podrás entrar con otra cuenta.». El botón usa el cierre de siempre (`POST /api/sesion/cerrar` con el token CSRF de la meta, el mismo del armazón, permitido con la contraseña temporal): sube `version_sesion`, borra la cookie y lleva a `/iniciar-sesion`, que ahora se muestra sin redirigir. La contraseña no cambia y la cuenta sigue con `debe_cambiar_contrasena`, así que en el próximo ingreso vuelve aquí. *Por qué no un enlace simple:* con la sesión abierta, `/iniciar-sesion` lleva al panel y el panel devuelve a esta pantalla.
 
 **Flujos excepcionales**
 - **E1. La contraseña actual es incorrecta.** Responde 400 con «La contraseña actual no es correcta.».

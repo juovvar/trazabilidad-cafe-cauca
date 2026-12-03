@@ -86,6 +86,17 @@
       <button class="btn btn--principal btn--bloque btn--grande" id="boton-guardar" type="submit">
         {{ icono("chulo", "icono icono--sm") }}<span>Guardar contraseña</span>
       </button>
+
+      {% if primera_vez %}
+      {# Obligado: cualquier otra página lo devuelve aquí, así que la salida es cerrar la sesión
+         (POST /api/sesion/cerrar, el mismo cierre del armazón; flujos.md, caso 2, A2). #}
+      <button class="btn btn--secundario btn--bloque" id="boton-volver-login" type="button" aria-describedby="nota-volver-login">Volver al inicio de sesión</button>
+      <p class="login__nota" id="nota-volver-login">Se cerrará tu sesión y podrás entrar con otra cuenta.</p>
+      <p class="campo__error" id="error-volver-login" role="alert" hidden></p>
+      {% else %}
+      {# Voluntario: la sesión sigue valiendo; se vuelve sin cerrarla (flujos.md, caso 2, A1). #}
+      <a class="btn btn--secundario btn--bloque" href="{{ url_for('paginas.panel') }}">Volver al panel</a>
+      {% endif %}
     </form>
     {% endif %}
   </main>

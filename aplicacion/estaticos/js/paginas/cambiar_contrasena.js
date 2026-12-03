@@ -2,7 +2,7 @@
 
 import { irA, pedir } from "../api.js";
 import { buscar, limpiarError, marcarError, mostrar, ocultar, ponerTexto } from "../dom.js";
-import { conectarMostrar } from "../sesion.js";
+import { conectarCerrarSesion, conectarMostrar } from "../sesion.js";
 import { faltanCaracteres } from "../validacion.js";
 
 const formulario = buscar("#form-contrasena");
@@ -108,3 +108,8 @@ formulario.addEventListener("submit", async (evento) => {
 
 conectarMostrar();
 actualizarRequisito();
+
+// «Volver al inicio de sesión» solo existe para quien está obligado a cambiarla:
+// cierra la sesión con POST /api/sesion/cerrar y lleva a /iniciar-sesion.
+const volverLogin = document.querySelector("#boton-volver-login");
+if (volverLogin) conectarCerrarSesion(volverLogin, document.querySelector("#error-volver-login"));
