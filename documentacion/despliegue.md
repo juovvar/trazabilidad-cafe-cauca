@@ -148,6 +148,19 @@ python -m herramientas.cargar_demostracion --solo-datos
 - Borra y vuelve a cargar las fincas y los lotes de los productores demo (también lo que los visitantes registraron o eliminaron) con las fechas relativas a hoy, y ajusta los contadores: cada `lotes-<año>` sin lotes que no sean de la demo baja a 31 (2026) o a 0 (los demás años). Si hay un lote real de ese año, el contador no se toca y el resumen lo dice.
 - Si faltan las cuentas demo, se detiene sin cambiar nada: usa `--reiniciar`. Si se detiene a la mitad, basta con volver a correrlo.
 - Al final muestra cuántas fincas y lotes borró y cargó, y cómo quedó cada contador. Es el mismo servicio (`aplicacion/servicios/demostracion.py`) que usa el reinicio automático.
+**Cambiar la contraseña de las cuentas demo (`--cambiar-contrasena`).** Pone una contraseña nueva en las cuentas con `es_demo: true`, sin recrearlas:
+
+```bash
+python -m herramientas.cargar_demostracion --cambiar-contrasena
+```
+
+- Pide escribir el nombre de la base (también en `_dev`; en otra base exige `--permitir-otra-base`) y luego la contraseña dos veces, con `getpass`. No la muestra ni la guarda. No se combina con `--reiniciar` ni con `--solo-datos`.
+- Conserva el `_id`, los datos, las fincas y los lotes. Sube `version_sesion` (cierra las sesiones abiertas de esas cuentas, también las de los visitantes), deja `debe_cambiar_contrasena` en `false` y limpia `intentos_fallidos` y `bloqueado_hasta`. Nunca toca una cuenta sin `es_demo` ni un administrador.
+- **Sirve para desatascar** una cuenta demo que quedó con `debe_cambiar_contrasena: true` (por ejemplo, restablecida desde Compass): el botón «Probar como…» vuelve a entrar.
+- Al final dice cuántas cuentas cambió, cuántas tenían que cambiar la contraseña y cuántas están inactivas (esas se activan desde «Usuarios»; el script no las activa). Sin cuentas demo, no cambia nada y sale con error.
+- El bloqueo por correo del login normal vive en la memoria de la app y no se limpia desde aquí; no afecta al botón, y vence solo a los 5 minutos.
+- Desde la app, el administrador **no puede** editar, restablecer la contraseña ni desactivar una cuenta demo, ni editar o desactivar su productor (403 `cuenta_demo`; `flujos.md`, 10.4). Sí puede activarlas.
+
 - **Reinicio automático:** con `DEMO_HABILITADA`, el botón «Probar como …» hace lo mismo solo, antes de abrir la sesión, si pasó una hora desde el último, si no queda ningún lote demo esperando cata o si el contador del año pasa de 500 (`flujos.md`, 10.3). Guarda la fecha y el candado en la colección `control_demo`. El reinicio a mano no actualiza esa fecha, así que el siguiente botón puede volver a reiniciar (es inofensivo).
 
 **Las fechas son relativas al día de la carga.** Cada lote empieza su cosecha un número fijo de días antes de hoy (de 3 a 175), y las etapas siguen en orden: cosecha → beneficio → secado → cata → venta. Toda cata y toda venta cae entre 1 y 145 días antes, dentro del rango por defecto de «Reportes» (seis meses), y ninguna fecha queda en el futuro. Los datos secundarios (kilos, humedad, compradores…) salen de una semilla fija.
@@ -273,6 +286,20 @@ Para que la app publicada tenga datos (los mismos del paso 8 del entorno local):
 5. Escribe la contraseña de los usuarios de demostración. Usa una distinta de la de tu `.env` local.
 6. Para volver a cargarlos: `--permitir-otra-base --reiniciar` (pide el nombre una sola vez). Para reiniciar solo las fincas y los lotes, sin contraseña ni tocar las cuentas: `--permitir-otra-base --solo-datos`.
 7. **Cierra la terminal.**
+
+**Cambiar la contraseña demo en Atlas** (o desatascar una cuenta demo que quedó obligada a cambiarla):
+
+1. Abre una **terminal temporal nueva** de PowerShell en la raíz del proyecto y activa el entorno virtual (`.venv\Scripts\Activate.ps1`).
+2. Define las variables como en el paso 3, con la URI de **`bitacora_admin`** (pedida con `Read-Host`) y `NOMBRE_BD = "bitacora_cafetera"`.
+3. Corre:
+
+   ```powershell
+   python -m herramientas.cargar_demostracion --permitir-otra-base --cambiar-contrasena
+   ```
+
+4. Revisa que diga `Base de datos: bitacora_cafetera`, **escribe ese nombre** para confirmar y luego la contraseña nueva dos veces.
+5. Revisa el resumen: deben ser 7 cuentas. Si alguna está inactiva, actívala desde «Usuarios».
+6. **Cierra la terminal.** Las sesiones demo abiertas se cerraron; el botón «Probar como…» sigue entrando, porque no usa la contraseña.
 
 Sin `--permitir-otra-base`, el script se niega a escribir en `bitacora_cafetera`, así que una terminal con las variables de producción olvidadas no carga datos por error.
 

@@ -37,7 +37,13 @@ PROYECCION_LISTA_USUARIOS = {
     "activo": 1,
     "ultimo_ingreso": 1,
     "productor_id": 1,
+    "es_demo": 1,
 }
+
+# Cuentas de demostración (flujos.md, sección 10.4): el administrador no las edita,
+# no les restablece la contraseña ni las desactiva (sí puede activarlas). La
+# condición va en el filtro de la escritura, como la del principal.
+FILTRO_NO_DEMO = {"es_demo": {"$ne": True}}
 
 # Sin caracteres que se confunden al dictarlos o copiarlos a mano (0/O, 1/l/I).
 ALFABETO_TEMPORAL = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -68,6 +74,9 @@ MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
 MENSAJE_SOLO_PRINCIPAL_CREA = "Solo el administrador principal crea cuentas de administrador."
 MENSAJE_CORREO_RESERVADO = "Ese correo está reservado para el administrador principal."
+MENSAJE_CUENTA_DEMO = (
+    "Las cuentas de demostración no se modifican desde la aplicación: se administran con cargar_demostracion."
+)
 
 ETIQUETAS_ROL = {
     "administrador": "Administrador",
@@ -292,11 +301,25 @@ def puede_cambiar_acceso(actor, usuario, principal):
     return usuario["rol"] != ROL_ADMINISTRADOR or es_principal(actor, principal)
 
 
+def error_cuenta_demo():
+    return ErrorApi(403, MENSAJE_CUENTA_DEMO, "cuenta_demo")
+
+
 def _no_coincidio(bd, usuario_id):
-    """El filtro protegido no coincidió: 404 si no existe, 403 si está protegido."""
-    if bd.usuarios.find_one({"_id": usuario_id}, {"_id": 1}) is None:
+    """El filtro protegido no coincidió: 404 si no existe, 403 si es demo o está protegido."""
+    usuario = bd.usuarios.find_one({"_id": usuario_id}, {"es_demo": 1})
+    if usuario is None:
         return ErrorApi(404)
+    if usuario.get("es_demo") is True:
+        return error_cuenta_demo()
     return ErrorApi(403, MENSAJE_CUENTA_PROTEGIDA, "cuenta_protegida")
+
+
+def _para_lista(usuario):
+    """Fila de la lista: `cuenta_demo` (siempre presente) en lugar del campo crudo `es_demo`."""
+    if usuario is not None:
+        usuario["cuenta_demo"] = usuario.pop("es_demo", False) is True
+    return usuario
 
 
 def _correo_reservado(correo, principal):
@@ -312,6 +335,7 @@ def listar(bd, actor, principal):
     usuarios = list(bd.usuarios.find({}, PROYECCION_LISTA_USUARIOS).sort("nombre", 1))
     for usuario in usuarios:
         usuario["acceso_modificable"] = puede_cambiar_acceso(actor, usuario, principal)
+        _para_lista(usuario)
     return {
         "usuarios": usuarios,
         "total": len(usuarios),
@@ -320,7 +344,7 @@ def listar(bd, actor, principal):
 
 
 def buscar_para_lista(bd, usuario_id):
-    return bd.usuarios.find_one({"_id": usuario_id}, PROYECCION_LISTA_USUARIOS)
+    return _para_lista(bd.usuarios.find_one({"_id": usuario_id}, PROYECCION_LISTA_USUARIOS))
 
 
 def crear_con_temporal(bd, actor, datos, principal):
@@ -386,7 +410,7 @@ def editar(bd, actor, usuario_id, datos, principal):
     if _correo_reservado(datos["correo"], principal) and not es_principal(actual, principal):
         raise _error_correo_reservado()
     cambio = {"$set": datos}
-    filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}
+    filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal), **FILTRO_NO_DEMO}
     cierra_sesiones = datos["correo"] != actual["correo"]
     if cierra_sesiones:
         cambio["$inc"] = {"version_sesion": 1}
@@ -400,12 +424,16 @@ def editar(bd, actor, usuario_id, datos, principal):
 
 
 def restablecer_contrasena(bd, actor, usuario_id, principal):
-    """Pone una contraseña temporal nueva, obliga a cambiarla y cierra sus sesiones."""
+    """Pone una contraseña temporal nueva, obliga a cambiarla y cierra sus sesiones.
+
+    Nunca sobre una cuenta demo (403 `cuenta_demo`): quedaría con
+    `debe_cambiar_contrasena` y el botón «Probar como…» dejaría de entrar.
+    """
     if usuario_id == actor["_id"]:
         raise ErrorApi(409, "Para tu cuenta usa Cambiar contraseña.", "propia_cuenta")
     temporal = generar_contrasena_temporal()
     resultado = bd.usuarios.update_one(
-        {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)},
+        {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal), **FILTRO_NO_DEMO},
         {
             "$set": {"hash_contrasena": cifrar(temporal), "debe_cambiar_contrasena": True},
             "$inc": {"version_sesion": 1},
@@ -423,6 +451,7 @@ def cambiar_estado(bd, actor, usuario_id, activo, principal):
     - Nadie se desactiva a sí mismo.
     - Siempre queda al menos un administrador activo.
     - Desactivar cierra sus sesiones.
+    - Una cuenta demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
     - Si es productor, su documento en `productores` sigue el mismo estado.
     """
     usuario = bd.usuarios.find_one({"_id": usuario_id}, {"rol": 1, "productor_id": 1})
@@ -439,11 +468,12 @@ def cambiar_estado(bd, actor, usuario_id, activo, principal):
                 raise ErrorApi(409, "Debe quedar al menos un administrador activo.", "ultimo_administrador")
 
     cambio = {"$set": {"activo": activo}}
+    filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}
     if not activo:
         cambio["$inc"] = {"version_sesion": 1}
-    resultado = bd.usuarios.update_one(
-        {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}, cambio
-    )
+        # Una cuenta demo no se desactiva desde la app; activarla sí (solo la repara).
+        filtro.update(FILTRO_NO_DEMO)
+    resultado = bd.usuarios.update_one(filtro, cambio)
     if resultado.matched_count == 0:
         raise _no_coincidio(bd, usuario_id)
     if usuario.get("productor_id") is not None:

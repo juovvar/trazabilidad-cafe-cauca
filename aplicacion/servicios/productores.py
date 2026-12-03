@@ -14,7 +14,7 @@ from pymongo.errors import DuplicateKeyError
 
 from aplicacion.catalogos import MUNICIPIOS_CAUCA
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
-from aplicacion.servicios.usuarios import ahora_utc
+from aplicacion.servicios.usuarios import ahora_utc, error_cuenta_demo
 from aplicacion.utilidades.errores import ErrorApi
 
 # De inclusión: un campo nuevo en la colección no sale por accidente.
@@ -78,6 +78,19 @@ def _error_cedula_fija():
     return ErrorApi(409, MENSAJE_CEDULA_FIJA, "cedula_fija", {"campos": {"documento": MENSAJE_CEDULA_FIJA}})
 
 
+def _es_productor_demo(bd, productor_id):
+    """¿El productor es de una cuenta de demostración? (flujos.md, sección 10.4)
+
+    La marca `es_demo` vive en `usuarios`, así que es una lectura previa y no
+    una condición del filtro. No hay carrera: la app nunca pone ni quita esa marca.
+    """
+    return bd.usuarios.find_one({"productor_id": productor_id, "es_demo": True}, {"_id": 1}) is not None
+
+
+def _productores_demo(bd):
+    return set(bd.usuarios.distinct("productor_id", {"es_demo": True}))
+
+
 def _tiene_fincas_o_lotes(bd, productor_id):
     filtro = {"productor_id": productor_id}
     return bool(bd.fincas.count_documents(filtro, limit=1) or bd.lotes.count_documents(filtro, limit=1))
@@ -124,12 +137,14 @@ def _conteos(bd):
 def listar(bd, filtros):
     """Productores que cumplen los filtros ya validados, con sus conteos y los totales."""
     fincas, lotes, con_lotes = _conteos(bd)
+    demo = _productores_demo(bd)
     productores = []
     for productor in bd.productores.find(_filtro(filtros), PROYECCION_PRODUCTOR).sort("nombre", 1):
         publico = a_publico(productor)
         publico["fincas"] = fincas.get(productor["_id"], 0)
         publico["lotes_activos"] = lotes.get(productor["_id"], 0)
         publico["cedula_editable"] = publico["fincas"] == 0 and productor["_id"] not in con_lotes
+        publico["cuenta_demo"] = productor["_id"] in demo
         productores.append(publico)
     return {
         "productores": productores,
@@ -160,6 +175,8 @@ def editar(bd, productor_id, datos):
     actual = bd.productores.find_one({"_id": productor_id}, {"documento": 1})
     if actual is None:
         raise ErrorApi(404)
+    if _es_productor_demo(bd, productor_id):
+        raise error_cuenta_demo()
     # Reenviar la misma cédula no es un cambio; otra distinta solo se acepta sin fincas ni lotes.
     if "documento" in datos and datos["documento"] != actual["documento"] and _tiene_fincas_o_lotes(bd, productor_id):
         raise _error_cedula_fija()
@@ -176,7 +193,10 @@ def cambiar_estado(bd, productor_id, activo):
     """Activa o desactiva el productor y, si tiene cuenta, también su usuario.
 
     Desactivar cierra las sesiones abiertas de esa cuenta (sube version_sesion).
+    Un productor de la demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
     """
+    if not activo and _es_productor_demo(bd, productor_id):
+        raise error_cuenta_demo()
     resultado = bd.productores.update_one({"_id": productor_id}, {"$set": {"activo": activo}})
     if resultado.matched_count == 0:
         raise ErrorApi(404)

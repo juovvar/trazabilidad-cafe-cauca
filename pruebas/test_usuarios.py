@@ -98,6 +98,7 @@ def test_la_lista_no_trae_datos_sensibles(cliente, admin, bd_limpia):
     for usuario in datos["usuarios"]:
         assert set(usuario) <= {
             "_id", "nombre", "correo", "rol", "activo", "ultimo_ingreso", "productor_id", "acceso_modificable",
+            "cuenta_demo",
         }
     assert "scrypt" not in cliente.get("/api/usuarios").get_data(as_text=True)
 
@@ -266,16 +267,19 @@ def test_editar_no_fija_es_demo(cliente, admin, bd_limpia, valor):
 
 
 def test_es_demo_no_sale_en_las_respuestas(cliente, admin, bd_limpia):
-    # Aunque el documento lo tenga, las respuestas usan PROYECCION_LISTA_USUARIOS (de inclusión).
+    # El campo crudo no sale: la lista envía `cuenta_demo` (test_proteccion_demo.py).
     catador = crear_usuario_prueba(bd_limpia, "catador")
     bd_limpia.usuarios.update_one({"_id": catador}, {"$set": {"es_demo": True}})
 
     lista = cliente.get("/api/usuarios").get_json()["usuarios"]
     assert all("es_demo" not in usuario for usuario in lista)
 
+    # Una cuenta demo no se edita (403 cuenta_demo); una normal sí, y tampoco lo envía.
+    bd_limpia.usuarios.update_one({"_id": catador}, {"$unset": {"es_demo": ""}})
     datos = {"nombre": "Persona catador", "correo": "catador@ejemplo.co"}
     editado = enviar(cliente, f"/api/usuarios/{catador}", datos, metodo="PUT").get_json()["usuario"]
     assert "es_demo" not in editado
+    assert editado["cuenta_demo"] is False
 
     creado = enviar(cliente, "/api/usuarios", CATADORA)
     assert creado.status_code == 201

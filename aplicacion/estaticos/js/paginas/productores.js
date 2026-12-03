@@ -76,13 +76,21 @@ function botonTexto(texto, alHacerClic) {
   return boton;
 }
 
-function fila(productor) {
-  const acciones = crear(
-    "div",
-    { clase: "fila fila--acciones" },
+function botonesDe(productor) {
+  if (productor.cuenta_demo) {
+    // Productor de la demo: la API responde 403 a editar y desactivar. Activarlo sí se puede.
+    const botones = [crear("span", { clase: "peq sec", texto: "Demostración: no se modifica aquí" })];
+    if (!productor.activo) botones.push(botonTexto("Activar", () => cambiarEstado(productor)));
+    return botones;
+  }
+  return [
     botonTexto("Editar", () => empezarEdicion(productor)),
     botonTexto(productor.activo ? "Desactivar" : "Activar", () => cambiarEstado(productor)),
-  );
+  ];
+}
+
+function fila(productor) {
+  const acciones = crear("div", { clase: "fila fila--acciones" }, ...botonesDe(productor));
   return crear(
     "tr",
     {},

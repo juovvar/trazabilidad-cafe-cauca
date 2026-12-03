@@ -258,7 +258,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
    - Carga 5 productores con su usuario, 7 fincas en 6 municipios, 2 catadores y 30 lotes en los cinco estados (en proceso, listo para cata, catado, en venta y vendido). No crea administrador: se entra con el del paso 7.
    - Pide una contraseña para los 7 usuarios de demostración, sin mostrarla, y no la guarda ni la imprime. **Las contraseñas de demostración no están en el repositorio:** anótala.
    - Los correos de demostración usan el dominio reservado `bitacora.example` y el script los muestra al terminar.
-   - Solo corre en bases cuyo nombre termina en `_dev`. Si ya hay datos de demostración, se detiene; con `--reiniciar` borra solo la demostración y la vuelve a cargar, y con `--solo-datos` restablece solo sus fincas y sus lotes, sin tocar las cuentas.
+   - Solo corre en bases cuyo nombre termina en `_dev`. Si ya hay datos de demostración, se detiene; con `--reiniciar` borra solo la demostración y la vuelve a cargar, con `--solo-datos` restablece solo sus fincas y sus lotes, sin tocar las cuentas, y con `--cambiar-contrasena` cambia solo la contraseña de las cuentas de demostración, sin recrearlas.
    - Las fechas son relativas al día de la carga, así que con el rango por defecto de «Reportes» las cifras son siempre las mismas (ver la tabla de abajo).
 
 9. Arranca la aplicación:

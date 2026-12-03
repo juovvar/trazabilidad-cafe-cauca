@@ -681,6 +681,24 @@ La segunda frase la calcula el servidor al cargar la página (`hace_cuanto_ultim
 - *Resuelto en el paso E1:* cada lote registrado gastaba un número del contador anual (9.999), y un ciclo de registrar y eliminar desde la demo lo iba agotando para todos. El reinicio baja los contadores que solo gastó la demo (10.3).
 - *Resuelto en el paso D:* cinco contraseñas erróneas en el login bloqueaban la cuenta demo 5 minutos para todos los visitantes. Con los botones, la entrada no depende de ese bloqueo.
 
+### 10.4 Cuentas demo protegidas del administrador
+
+El administrador gestiona usuarios y productores (4.x), pero varias acciones dejarían la demo inservible para todos los visitantes. Por eso, sobre una cuenta con `es_demo: true`:
+
+| Acción | Qué rompería | Resultado |
+|---|---|---|
+| Restablecer contraseña | `debe_cambiar_contrasena: true`: el botón da 503 y la cuenta demo no puede cambiarla (guardia C) | **403** `cuenta_demo` |
+| Desactivar el usuario | `activo: false`: el botón da 503 y se cierran las sesiones de todos | **403** `cuenta_demo` |
+| Editar nombre o correo | El botón y el reinicio buscan la cuenta por correo; el nombre lo ven todos | **403** `cuenta_demo` |
+| Editar el productor demo | El reinicio busca el productor por cédula; nombre y municipio pasan al `origen` de los lotes | **403** `cuenta_demo` |
+| Desactivar el productor demo | Desactiva también su usuario | **403** `cuenta_demo` |
+| Activar el usuario o el productor | Nada: solo repara una cuenta inactiva | Permitido |
+
+- Mensaje: «Las cuentas de demostración no se modifican desde la aplicación: se administran con cargar_demostracion.»
+- En `usuarios`, la condición `es_demo: {$ne: true}` va en el filtro de la escritura, como la del administrador principal; si no coincide, una segunda lectura elige 404, 403 `cuenta_demo` o 403 `cuenta_protegida`. En `productores` es una lectura previa del usuario vinculado (la marca no está en `productores` y la app nunca la cambia).
+- Las listas de «Usuarios» y «Productores» envían `cuenta_demo` (nunca el campo crudo `es_demo`). La fila dice «Demostración: no se modifica aquí» en lugar de los botones, y solo muestra «Activar» si está inactiva.
+- La contraseña de las cuentas demo se cambia con `cargar_demostracion --cambiar-contrasena` (`despliegue.md`, paso 8): conserva las cuentas, cierra sus sesiones y desatasca una cuenta con `debe_cambiar_contrasena: true`.
+
 ## 11. Guía de uso
 
 - **Actor:** cualquier usuario con sesión (administrador, productor o catador).

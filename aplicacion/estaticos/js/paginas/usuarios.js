@@ -54,13 +54,23 @@ function botonTexto(texto, alHacerClic) {
   return boton;
 }
 
+// Pista para las cuentas de demostración, en lugar de los botones que darían 403.
+function marcaDemo() {
+  return [crear("span", { clase: "peq sec", texto: "Demostración: no se modifica aquí" })];
+}
+
 function fila(usuario, esPropia) {
   // `acceso_modificable` lo calcula la API con la regla del administrador principal
   // (también para editar). La API vuelve a comprobarla: aquí solo se ocultan los
   // botones que darían 403.
   const editar = () => botonTexto("Editar", () => empezarEdicion(usuario));
   let acciones;
-  if (esPropia) {
+  if (usuario.cuenta_demo) {
+    // Cuenta de demostración: la API responde 403 a editar, restablecer y desactivar.
+    // Activarla sí se puede (solo la repara).
+    acciones = marcaDemo();
+    if (!usuario.activo) acciones.push(botonTexto("Activar", () => cambiarEstado(usuario)));
+  } else if (esPropia) {
     acciones = [crear("span", { clase: "peq sec", texto: "Tu cuenta" })];
     if (usuario.acceso_modificable) acciones.push(editar());
   } else if (!usuario.acceso_modificable) {

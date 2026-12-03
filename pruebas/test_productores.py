@@ -126,7 +126,7 @@ def test_la_cedula_completa_nunca_sale(cliente, admin, bd_limpia):
     assert productor["documento_final"] == "3307"
     assert set(productor) == {
         "_id", "nombre", "documento_final", "municipio", "telefono", "activo", "fincas", "lotes_activos",
-        "cedula_editable",
+        "cedula_editable", "cuenta_demo",
     }
 
 

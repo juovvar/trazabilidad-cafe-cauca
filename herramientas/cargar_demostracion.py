@@ -5,6 +5,7 @@ Uso, desde la raíz del proyecto (después de crear_colecciones):
     python -m herramientas.cargar_demostracion                        # base *_dev
     python -m herramientas.cargar_demostracion --reiniciar            # borra la demo y la vuelve a cargar
     python -m herramientas.cargar_demostracion --solo-datos           # reinicia fincas y lotes, sin tocar cuentas
+    python -m herramientas.cargar_demostracion --cambiar-contrasena   # solo la contraseña de las cuentas demo
     python -m herramientas.cargar_demostracion --permitir-otra-base   # por ejemplo, Atlas
 
 Carga 5 productores con su usuario, 7 fincas, 2 catadores y 30 lotes en los
@@ -20,13 +21,22 @@ ajusta los contadores. No pide contraseña ni toca usuarios ni productores, así
 que las sesiones abiertas siguen valiendo. Si falla a mitad de camino, basta
 con volver a correrlo.
 
+--cambiar-contrasena pide una contraseña nueva y la pone en todas las cuentas
+con `es_demo: true` (nunca en otras): conserva su `_id` y sus datos, sube
+`version_sesion` (cierra las sesiones abiertas), deja `debe_cambiar_contrasena`
+en false y limpia `intentos_fallidos` y `bloqueado_hasta`. Así también
+desatasca una cuenta que quedó obligada a cambiar la contraseña. El bloqueo
+por correo del login normal vive en la memoria de la app y no se limpia desde
+aquí (no afecta a la entrada con un botón).
+
 Protecciones:
 - Solo corre contra una base cuyo nombre termina en `_dev`. Para otra base
   exige --permitir-otra-base y escribir el nombre de la base para confirmar.
 - Si ya hay datos de demostración, se detiene sin escribir nada. Con
   --reiniciar (y la misma confirmación) borra solo esos datos y los vuelve a
   cargar. Nunca borra índices, validadores ni contadores, ni toca usuarios que
-  no sean de demostración. --solo-datos pide la misma confirmación.
+  no sean de demostración. --solo-datos y --cambiar-contrasena piden la
+  misma confirmación.
 - Si un lote que no es de la demo ya usa uno de los códigos fijos, se detiene.
 - Todo pasa por los validadores $jsonSchema: nada se inserta saltándolos.
   Si el validador de la base no es el de la aplicación (por ejemplo, después
@@ -49,11 +59,12 @@ from aplicacion.catalogos import (
     CORREO_DEMO_CATADOR,
     CORREO_DEMO_PRODUCTOR,
     ESTADOS_LOTE,
+    ROL_ADMINISTRADOR,
     ROL_CATADOR,
     ROL_PRODUCTOR,
 )
 from aplicacion.esquemas import VALIDADORES, _misma_validacion
-from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, error_contrasena_nueva
+from aplicacion.seguridad.contrasenas import LONGITUD_MINIMA, cifrar, error_contrasena_nueva
 from aplicacion.seguridad.validacion import ErrorValidacion
 from aplicacion.servicios import demostracion
 from aplicacion.servicios import productores as servicio_productores
@@ -70,23 +81,27 @@ FILTRO_USUARIOS_DEMO = {"correo": {"$regex": f"@{re.escape(datos.DOMINIO_CORREO)
 # ---------- Protecciones ----------
 
 
-def verificar_destino(nombre_bd, permitir_otra, reiniciar, leer=None, solo_datos=False):
+def verificar_destino(nombre_bd, permitir_otra, reiniciar, leer=None, solo_datos=False, cambiar_contrasena=False):
     """¿Se puede escribir en esta base? Pide confirmación escrita cuando hace falta.
 
-    Se llama antes de pedir la contraseña y de conectarse. --solo-datos pide
-    la confirmación como --reiniciar, también en una base de desarrollo.
+    Se llama antes de pedir la contraseña y de conectarse. --solo-datos y
+    --cambiar-contrasena piden la confirmación como --reiniciar, también en
+    una base de desarrollo.
     """
     es_desarrollo = nombre_bd.endswith(SUFIJO_DESARROLLO)
     if not es_desarrollo and not permitir_otra:
         print(f"Por seguridad, solo se cargan datos en una base que termine en {SUFIJO_DESARROLLO}.")
         print("Para cargarlos en otra base, usa --permitir-otra-base.")
         return False
-    if es_desarrollo and not reiniciar and not solo_datos:
+    if es_desarrollo and not reiniciar and not solo_datos and not cambiar_contrasena:
         return True
 
     if not es_desarrollo:
-        print(f"Vas a cargar datos de demostración en {nombre_bd}, que no es una base de desarrollo.")
-    if solo_datos:
+        print(f"Vas a cambiar datos de demostración en {nombre_bd}, que no es una base de desarrollo.")
+    if cambiar_contrasena:
+        print("Se cambiará la contraseña de las cuentas de demostración y se cerrarán sus sesiones "
+              "(no se tocan datos).")
+    elif solo_datos:
         print("Se borrarán las fincas y los lotes de los productores demo y se volverán a cargar "
               "(las cuentas no se tocan).")
     elif reiniciar:
@@ -224,6 +239,44 @@ def cargar(bd, contrasena, referencia=None):
     return por_estado
 
 
+# ---------- Cambiar solo la contraseña ----------
+
+# Solo cuentas marcadas como demo, y nunca un administrador (no hay administrador demo,
+# pero el filtro lo vuelve a exigir).
+FILTRO_CUENTAS_DEMO = {"es_demo": True, "rol": {"$ne": ROL_ADMINISTRADOR}}
+
+
+def cambiar_contrasena_demo(bd, contrasena):
+    """Pone `contrasena` en todas las cuentas demo, sin recrearlas. Devuelve un resumen.
+
+    Conserva el `_id` y los datos; sube `version_sesion` (cierra las sesiones
+    abiertas), deja `debe_cambiar_contrasena` en false y limpia los intentos
+    fallidos y el bloqueo anotado. Las cuentas que no son demo no se tocan.
+    """
+    desatascadas = bd.usuarios.count_documents({**FILTRO_CUENTAS_DEMO, "debe_cambiar_contrasena": True})
+    inactivas = bd.usuarios.count_documents({**FILTRO_CUENTAS_DEMO, "activo": False})
+    resultado = bd.usuarios.update_many(
+        FILTRO_CUENTAS_DEMO,
+        {
+            "$set": {
+                "hash_contrasena": cifrar(contrasena),
+                "debe_cambiar_contrasena": False,
+                "intentos_fallidos": 0,
+                "bloqueado_hasta": None,
+            },
+            "$inc": {"version_sesion": 1},
+        },
+    )
+    return {"cambiadas": resultado.modified_count, "desatascadas": desatascadas, "inactivas": inactivas}
+
+
+def imprimir_resumen_contrasena(resumen):
+    print(f"\nContraseña cambiada en {resumen['cambiadas']} cuentas de demostración "
+          f"({resumen['desatascadas']} tenían que cambiarla). Sus sesiones se cerraron.")
+    if resumen["inactivas"]:
+        print(f"{resumen['inactivas']} están inactivas: actívalas desde «Usuarios».")
+
+
 # ---------- Comando ----------
 
 
@@ -313,6 +366,11 @@ def main(argumentos=None):
         help="Reinicia solo las fincas, los lotes y los contadores de la demo, sin tocar cuentas ni pedir "
              "contraseña (pide escribir el nombre de la base).",
     )
+    excluyentes.add_argument(
+        "--cambiar-contrasena", action="store_true",
+        help="Cambia solo la contraseña de las cuentas de demostración, sin recrearlas, y cierra sus "
+             "sesiones (pide escribir el nombre de la base).",
+    )
     opciones = analizador.parse_args(argumentos)
 
     load_dotenv(RAIZ / ".env")
@@ -324,7 +382,8 @@ def main(argumentos=None):
     # Solo el nombre de la base, nunca la URI: sirve para confirmar el destino.
     print(f"Base de datos: {nombre_bd}")
     if not verificar_destino(
-        nombre_bd, opciones.permitir_otra_base, opciones.reiniciar, solo_datos=opciones.solo_datos
+        nombre_bd, opciones.permitir_otra_base, opciones.reiniciar,
+        solo_datos=opciones.solo_datos, cambiar_contrasena=opciones.cambiar_contrasena,
     ):
         return 1
 
@@ -335,7 +394,12 @@ def main(argumentos=None):
         except (KeyboardInterrupt, EOFError):
             print("\nCancelado. No se cambió nada.")
             return 1
-    repetir = "--solo-datos" if opciones.solo_datos else "--reiniciar"
+    if opciones.cambiar_contrasena:
+        repetir = "--cambiar-contrasena"
+    elif opciones.solo_datos:
+        repetir = "--solo-datos"
+    else:
+        repetir = "--reiniciar"
 
     cliente = MongoClient(uri, serverSelectionTimeoutMS=5000)
     try:
@@ -346,7 +410,13 @@ def main(argumentos=None):
             print(f"Faltan colecciones o validadores al día ({', '.join(faltan)}). "
                   "Corre primero python -m herramientas.crear_colecciones.")
             return 1
-        if opciones.solo_datos:
+        if opciones.cambiar_contrasena:
+            resultado = cambiar_contrasena_demo(bd, contrasena)
+            if not resultado["cambiadas"]:
+                print("No hay cuentas de demostración en esta base. No se cambió nada.")
+                print("Para cargarlas, corre el script sin opciones (o con --reiniciar).")
+                return 1
+        elif opciones.solo_datos:
             resultado = demostracion.reiniciar_datos(bd)
         else:
             resultado = _cargar_todo(bd, opciones, contrasena)
@@ -370,7 +440,9 @@ def main(argumentos=None):
     finally:
         cliente.close()
 
-    if opciones.solo_datos:
+    if opciones.cambiar_contrasena:
+        imprimir_resumen_contrasena(resultado)
+    elif opciones.solo_datos:
         imprimir_resumen_datos(resultado)
     else:
         imprimir_resumen(resultado)
