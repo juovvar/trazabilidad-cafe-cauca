@@ -35,9 +35,12 @@ import random
 from datetime import timedelta
 
 from aplicacion.catalogos import (
+    ANTIGUEDAD_MAXIMA_COSECHA_DIAS,
     CORREO_DEMO_CATADOR,
     CORREO_DEMO_PRODUCTOR,
     DOMINIO_DEMO,
+    DURACION_MAXIMA_COSECHA_DIAS,
+    ESPERA_MAXIMA_DIAS,
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ESTADO_CATADO,
@@ -52,6 +55,8 @@ from aplicacion.catalogos import (
     PROCESO_LAVADO,
     PROCESO_NATURAL,
     TIPOS_TANQUE,
+    TOLERANCIA_DIAS_ETAPA,
+    duracion_dias,
 )
 from aplicacion.servicios.catas import clasificar
 from aplicacion.servicios.etapas import calcular_total
@@ -403,6 +408,40 @@ def revisar_lote(lote, referencia):
     for fecha in (lote.get("cata", {}).get("fecha"), etapas.get("venta", {}).get("fecha_inicio")):
         if fecha is not None and fecha < limite_reportes:
             raise ValueError("la cata o la venta quedan fuera del rango por defecto de los reportes")
+    revisar_limites(lote)
+
+
+def revisar_limites(lote):
+    """Los límites de fechas que la app exige al registrar (catalogos.py; flujos.md, 6.1 y 7).
+
+    La antigüedad se mide el día del registro (`creado_en`), como la mediría la API.
+    """
+    etapas = lote["etapas"]
+    cosecha = etapas["cosecha"]
+    inicio_cosecha = a_dia_colombia(cosecha["fecha_inicio"])
+    if (a_dia_colombia(lote["creado_en"]) - inicio_cosecha).days > ANTIGUEDAD_MAXIMA_COSECHA_DIAS:
+        raise ValueError("la cosecha era demasiado antigua al registrar el lote")
+    if (a_dia_colombia(cosecha["fecha_fin"]) - inicio_cosecha).days > DURACION_MAXIMA_COSECHA_DIAS:
+        raise ValueError("la cosecha dura más de lo permitido")
+    anterior = "cosecha"
+    for nombre in ("beneficio", "secado", "venta"):
+        etapa = etapas.get(nombre)
+        if etapa is None:
+            break
+        inicio = a_dia_colombia(etapa["fecha_inicio"])
+        if nombre in ESPERA_MAXIMA_DIAS:
+            espera = (inicio - a_dia_colombia(etapas[anterior]["fecha_fin"])).days
+            if espera > ESPERA_MAXIMA_DIAS[nombre]:
+                raise ValueError(f"{nombre} empieza demasiado tarde")
+        if "fecha_fin" in etapa:
+            dias = (a_dia_colombia(etapa["fecha_fin"]) - inicio).days
+            minima, maxima = duracion_dias(nombre, lote["proceso"])
+            if not minima <= dias <= maxima:
+                raise ValueError(f"{nombre} dura {dias} días, fuera de {minima}–{maxima}")
+            escritos = etapa.get("dias_secado_cereza", etapa.get("dias"))
+            if escritos is not None and abs(escritos - dias) > TOLERANCIA_DIAS_ETAPA:
+                raise ValueError(f"los días de {nombre} no coinciden con sus fechas")
+        anterior = nombre
 
 
 def ordenar_y_codificar(lotes):

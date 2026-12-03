@@ -36,6 +36,7 @@ from aplicacion.catalogos import (
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ETAPAS_REGISTRABLES,
+    ESPERA_MAXIMA_DIAS,
     METODOS_SECADO,
     METODOS_SECADO_CEREZA,
     PROCESO_HONEY,
@@ -43,6 +44,8 @@ from aplicacion.catalogos import (
     PROCESO_NATURAL,
     TIPOS_HONEY,
     TIPOS_TANQUE,
+    TOLERANCIA_DIAS_ETAPA,
+    duracion_dias,
 )
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
 from aplicacion.servicios.lotes import MENSAJE_NO_ENCONTRADO, obtener
@@ -123,6 +126,7 @@ HUMEDAD_MAXIMA = 12
 ANTERIOR = {"beneficio": "cosecha", "secado": "beneficio", "venta": "secado"}
 CON_ARTICULO = {"cosecha": "la cosecha", "beneficio": "el beneficio"}
 DEL_ARTICULO = {"cosecha": "de la cosecha", "beneficio": "del beneficio"}
+NOMBRE_ETAPA = {"beneficio": "El beneficio", "secado": "El secado", "venta": "La venta"}
 
 # Estados del lote en los que se registra la venta.
 ESTADOS_VENTA = (ESTADO_CATADO, ESTADO_EN_VENTA)
@@ -203,9 +207,17 @@ def _validar(datos, etapa, lote):
         errores["fecha_fin"] = "La fecha no puede ser futura."
     elif fin is not None and fin < inicio:
         errores["fecha_fin"] = "Debe ser igual o posterior a la fecha de inicio."
+    elif fin is not None:
+        # Aquí ya se está completando: en curso no hay fecha de fin.
+        mensaje = _error_de_duracion(etapa, proceso, inicio, fin)
+        if mensaje:
+            errores["fecha_fin"] = mensaje
+        else:
+            errores.update(_errores_de_dias(etapa, campos, inicio, fin))
 
     # El inicio no puede ser anterior al fin de la etapa anterior (si ya terminó)
-    # ni, en la venta, al día de la cata. El filtro del update_one lo repite.
+    # ni, en la venta, al día de la cata; tampoco muy posterior a ese fin
+    # (ESPERA_MAXIMA_DIAS). El filtro del update_one lo repite.
     etapas = lote.get("etapas", {})
     if "fecha_inicio" not in errores:
         mensaje = _error_de_orden(etapa, inicio, lote)
@@ -230,7 +242,8 @@ def _validar(datos, etapa, lote):
 
 
 def _error_de_orden(etapa, inicio, lote):
-    """Mensaje si el inicio es anterior a la etapa anterior (o a la cata, en la venta)."""
+    """Mensaje si el inicio es anterior a la etapa anterior (o a la cata, en la venta),
+    o si llega más de ESPERA_MAXIMA_DIAS después del fin de la etapa anterior."""
     if etapa == "venta":
         fecha_cata = lote.get("cata", {}).get("fecha")
         if fecha_cata is None:
@@ -248,7 +261,50 @@ def _error_de_orden(etapa, inicio, lote):
                 f"Debe ser igual o posterior al fin {DEL_ARTICULO[nombre_anterior]} "
                 f"({fechas.formatear_dia(fin_anterior)})."
             )
+        espera = ESPERA_MAXIMA_DIAS[etapa]
+        if (inicio - fin_anterior).days > espera:
+            return (
+                f"Debe ser a más tardar {_dias(espera)} después del fin {DEL_ARTICULO[nombre_anterior]} "
+                f"({fechas.formatear_dia(fin_anterior)})."
+            )
     return None
+
+
+def _dias(cantidad):
+    return "1 día" if cantidad == 1 else f"{cantidad} días"
+
+
+def _error_de_duracion(etapa, proceso, inicio, fin):
+    """Mensaje si los días entre el inicio y el fin salen del rango de la etapa (y del proceso)."""
+    minima, maxima = duracion_dias(etapa, proceso)
+    duracion = (fin - inicio).days
+    nombre = NOMBRE_ETAPA[etapa]
+    if duracion < minima:
+        return f"{nombre} dura al menos {_dias(minima)}: revisa la fecha de fin."
+    if duracion > maxima:
+        return f"{nombre} no puede durar más de {_dias(maxima)}."
+    return None
+
+
+# Campos de días que el productor escribe a mano, por etapa.
+CAMPOS_DIAS = {"beneficio": "dias_secado_cereza", "secado": "dias"}
+
+
+def _errores_de_dias(etapa, campos, inicio, fin):
+    """Al completar, los días escritos no difieren de los días entre las fechas en más de la tolerancia."""
+    nombre = CAMPOS_DIAS.get(etapa)
+    dias = campos.get(nombre) if nombre else None
+    if dias is None:
+        return {}
+    entre_fechas = (fin - inicio).days
+    if abs(dias - entre_fechas) > TOLERANCIA_DIAS_ETAPA:
+        return {
+            nombre: (
+                f"No coincide con las fechas: del {fechas.formatear_dia(inicio)} "
+                f"al {fechas.formatear_dia(fin)} son {_dias(entre_fechas)}."
+            )
+        }
+    return {}
 
 
 def _errores_de_kilos(etapa, campos, etapas):
@@ -314,7 +370,11 @@ def filtro_de_transicion(lote_id, productor_id, etapa, proceso, inicio_utc):
         "proceso": proceso,
         "estado": ESTADO_EN_PROCESO,
         f"etapas.{anterior}.estado": ETAPA_COMPLETADA,
-        f"etapas.{anterior}.fecha_fin": {"$lte": inicio_utc},
+        # Inicio entre el fin de la etapa anterior y ESPERA_MAXIMA_DIAS después.
+        f"etapas.{anterior}.fecha_fin": {
+            "$lte": inicio_utc,
+            "$gte": inicio_utc - timedelta(days=ESPERA_MAXIMA_DIAS[etapa]),
+        },
         **en_curso_o_nueva,
     }
 

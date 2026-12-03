@@ -56,7 +56,7 @@
 
   {{ alerta("alerta-form") }}
 
-  <form class="pila pila--6" id="form-etapa" novalidate>
+  <form class="pila pila--6" id="form-etapa" novalidate data-limites='{{ limites | tojson }}'>
     {# ---------- 1. Lote ---------- #}
     <section class="pila pila--6" data-paso data-nombre="Lote" aria-labelledby="titulo-paso-lote">
       <h2 class="texto-lg" id="titulo-paso-lote" tabindex="-1" data-titulo-paso>¿A qué lote le agregas una etapa?</h2>

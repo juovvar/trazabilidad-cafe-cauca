@@ -10,10 +10,13 @@ import {
   DESCRIPCIONES_PROCESO,
   ETIQUETAS_PROCESO,
   ETIQUETAS_VARIEDAD,
+  diasEntre,
+  fechaMenor,
   formatearDia,
   formatearNumero,
   hoyColombia,
   leerDecimal,
+  sumarDias,
 } from "../formato.js";
 import {
   enfocarPrimerError,
@@ -29,6 +32,8 @@ const PASO_CONFIRMAR = 3;
 const MAXIMO_KG = 100000;
 
 const formulario = buscar("#form-lote");
+// Límites de fechas de aplicacion/catalogos.py (limites_fechas), puestos por la plantilla.
+const LIMITES = JSON.parse(formulario.dataset.limites);
 const asistente = crearAsistente(buscar("#asistente-lote"));
 const alertaForm = buscar("#alerta-form");
 const botonCancelar = buscar("#boton-cancelar");
@@ -95,9 +100,14 @@ function erroresDelPaso(paso, datos) {
     const hoy = hoyColombia();
     if (!datos.fecha_inicio) errores.fecha_inicio = "Escribe la fecha en que empezó la cosecha.";
     else if (datos.fecha_inicio > hoy) errores.fecha_inicio = "La fecha no puede ser futura.";
+    else if (datos.fecha_inicio < masAntigua()) {
+      errores.fecha_inicio = `No puede ser anterior al ${formatearDia(masAntigua())}: la cosecha debe ser de los últimos ${LIMITES.antiguedad_cosecha} días.`;
+    }
     if (datos.fecha_fin && datos.fecha_fin > hoy) errores.fecha_fin = "La fecha no puede ser futura.";
     else if (datos.fecha_fin && datos.fecha_inicio && datos.fecha_fin < datos.fecha_inicio) {
       errores.fecha_fin = "Debe ser igual o posterior a la fecha de inicio.";
+    } else if (datos.fecha_fin && datos.fecha_inicio && diasEntre(datos.fecha_inicio, datos.fecha_fin) > LIMITES.duracion_cosecha) {
+      errores.fecha_fin = `La cosecha no puede durar más de ${LIMITES.duracion_cosecha} días.`;
     }
     if (!Number.isFinite(datos.kg_cereza) || datos.kg_cereza <= 0 || datos.kg_cereza > MAXIMO_KG) {
       errores.kg_cereza = "Escribe los kg de cereza: más de 0 y hasta 100.000, con hasta 2 decimales.";
@@ -223,8 +233,23 @@ formulario.addEventListener("submit", (evento) => {
 botonAtras.addEventListener("click", () => irAPaso(asistente.actual - 1));
 buscar("#boton-cambiar").addEventListener("click", () => irAPaso(0));
 
-campos.fecha_inicio.max = hoyColombia();
-campos.fecha_fin.max = hoyColombia();
+/** El día más antiguo en que puede empezar la cosecha. */
+function masAntigua() {
+  return sumarDias(hoyColombia(), -LIMITES.antiguedad_cosecha);
+}
+
+/** min y max de las fechas: la antigüedad, hoy y la duración máxima desde el inicio. */
+function ajustarLimitesFechas() {
+  const hoy = hoyColombia();
+  const inicio = campos.fecha_inicio.value;
+  campos.fecha_inicio.min = masAntigua();
+  campos.fecha_inicio.max = hoy;
+  campos.fecha_fin.min = inicio || masAntigua();
+  campos.fecha_fin.max = inicio ? fechaMenor(hoy, sumarDias(inicio, LIMITES.duracion_cosecha)) : hoy;
+}
+
+ajustarLimitesFechas();
+campos.fecha_inicio.addEventListener("input", ajustarLimitesFechas);
 for (const campo of Object.values(campos)) {
   campo.addEventListener("input", () => {
     campo.removeAttribute("aria-invalid");

@@ -322,6 +322,11 @@ Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo
   - proceso o variedad fuera del catálogo;
   - una fecha futura («La fecha no puede ser futura.»), una fecha que no existe (`2026-02-30`) o una fecha de fin anterior a la de inicio;
   - un `finca_id` mal formado («Elige una de tus fincas.»).
+- **E2b. Cosecha fuera de los límites de fechas** (`ANTIGUEDAD_MAXIMA_COSECHA_DIAS` y `DURACION_MAXIMA_COSECHA_DIAS` en `aplicacion/catalogos.py`). Responde 400 con el error en el campo:
+  - inicio de hace más de 180 días («No puede ser anterior al 06 jun 2026: la cosecha debe ser de los últimos 180 días.»; justo 180 sí se acepta);
+  - una cosecha de más de 7 días entre el inicio y el fin («La cosecha no puede durar más de 7 días.»).
+
+  *Por qué:* el Cauca tiene dos cosechas al año, separadas unos seis meses, así que 180 días deja registrar tarde la cosecha anterior sin convertir la trazabilidad en historia. Un lote es un pase de recolección, y mezclar cereza de muchos días da maduración dispareja y fermentación de la que esperó. Los límites corren al registrar: los lotes ya guardados no se revalidan. El formulario pone los mismos `min` y `max` en los campos de fecha (`data-limites` del `<form>`, desde `limites_fechas()`).
 - **E3. Campos que pone el backend.** `productor_id`, `codigo`, `estado`, `origen`, `etapas`, `_id` o `creado_en` en el cuerpo responden 400 con «Campo no permitido.». Las claves que empiezan con `$` o tienen `.` también se rechazan (inyección NoSQL). *Por qué:* nadie puede registrar un lote a nombre de otro productor ni inventar su código.
 - **E4. Peticiones simultáneas.** Si dos productores guardan a la vez, el `find_one_and_update` con `$inc` les da números distintos. Si el contador del año todavía no existe, los dos intentan crearlo y uno puede fallar por clave duplicada: ese reintenta una vez y recibe el número siguiente. El índice único `lotes_codigo_unico` es la defensa final.
 - **E5. Se llegó a 9.999 lotes en el año.** El validador del contador lo impide y la respuesta es 409 con «Se alcanzó el máximo de 9.999 lotes de este año.».
@@ -447,6 +452,21 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
   - inicio anterior al fin de la etapa anterior («Debe ser igual o posterior al fin de la cosecha (17 nov 2026).»).
 
   *Por qué:* la línea de trazabilidad debe ser cronológica. La condición del orden también va en el filtro (`fecha_fin` de la etapa anterior `$lte` el nuevo inicio).
+- **E3b. Fechas fuera de los límites del proceso** (`aplicacion/catalogos.py`: `ESPERA_MAXIMA_DIAS`, `DURACION_BENEFICIO_DIAS`, `DURACION_SECADO_DIAS` y `TOLERANCIA_DIAS_ETAPA`). Responden **400** con el error en el campo:
+
+  | Regla | Límite | Campo | Por qué |
+  |---|---|---|---|
+  | Espera cosecha → beneficio | hasta 1 día después del fin de la cosecha | `fecha_inicio` | La cereza se despulpa (o se tiende, en natural) el mismo día o al siguiente: si espera, se fermenta en el costal. |
+  | Beneficio lavado | 0 a 5 días | `fecha_fin` | Despulpado, fermentación (el campo admite hasta 120 h) y lavado. |
+  | Beneficio honey | 0 a 2 días | `fecha_fin` | Despulpado y al secado con el mucílago, sin fermentar en tanque. |
+  | Beneficio natural | 7 a 60 días | `fecha_fin` | Es el secado en cereza: toma de 15 a 35 días al sol, y menos de una semana no alcanza. 60 es el tope de `dias_secado_cereza`. |
+  | Espera beneficio → secado | hasta 2 días después del fin del beneficio | `fecha_inicio` | El pergamino húmedo se pone a secar enseguida para evitar moho; un día de margen por clima o transporte. |
+  | Secado | 1 a 60 días | `fecha_fin` | Secador mecánico: 1 o 2 días; patio o marquesina: de 8 a 25, hasta 40 con lluvia. 60 es el tope de `dias`. No termina el mismo día que empieza. |
+  | Días escritos a mano (`dias_secado_cereza`, `dias`) | a lo sumo 1 día de diferencia con fin − inicio | el campo de días | Son el mismo dato dicho dos veces: si no coinciden, uno de los dos está mal. |
+
+  Mensajes: «Debe ser a más tardar 1 día después del fin de la cosecha (17 nov 2026).», «El beneficio no puede durar más de 5 días.», «El secado dura al menos 1 día: revisa la fecha de fin.», «No coincide con las fechas: del 01 nov 2026 al 20 nov 2026 son 19 días.».
+
+  La duración y la coherencia de los días solo se revisan **al completar**, porque en curso no hay fecha de fin: una etapa en curso desde hace tiempo se completa con una fecha de fin dentro del límite. La espera se revisa también en curso, y vuelve a revisarse cada vez que se guarda. La espera también va en el filtro (`fecha_fin` de la etapa anterior `$gte` el inicio menos la espera); la duración y los días no, porque dependen solo de lo que llega en la petición. Las etapas ya guardadas no se revalidan. El asistente pone los mismos `min` y `max` en las fechas y avisa antes de enviar.
 - **E4. Humedad fuera de 10 a 12 % al completar el secado.** Responde **400**: el pergamino todavía no está seco. En curso sí se acepta.
 - **E5. Kilos incoherentes.** Responden **400** si:
   - el pergamino húmedo supera los kg de cereza;
@@ -543,6 +563,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E2. El lote todavía no tiene cata.** En proceso o listo para cata, responde **409** con «Primero la cata: el lote todavía no tiene cata.» y no escribe nada. El filtro exige `cata.fecha`, no solo el estado: un lote marcado `catado` sin cata (por ejemplo, por un error en Compass) también da 409. *Por qué:* la cata va antes de la venta, porque el puntaje SCA define el precio del café especial.
 - **E3. Venta ya completada.** Responde **409** con «Esta etapa ya está completada y no se puede cambiar.», tanto al guardar como al completar. *Por qué:* una venta cerrada es un registro de trazabilidad. Una corrección excepcional se hace por Compass con `bitacora_admin` (`modelo_de_datos.md`, sección 5.3).
 - **E4. Fechas inválidas.** Responden **400** con el error en el campo, con las mismas reglas del caso 7 (no futuras, fin ≥ inicio, fin solo al completar y obligatoria al completar). Además, el inicio no puede ser anterior al día de la cata en Colombia: «Debe ser igual o posterior a la cata (21 nov 2026).». El mismo día sí se acepta. *Por qué:* no se vende un café antes de catarlo. La condición se repite en el filtro (`cata.fecha` < inicio + 1 día), porque la cata tiene hora y el inicio es la medianoche de Colombia.
+- **E4b. Venta de más de 90 días** (`DURACION_VENTA_DIAS` en `aplicacion/catalogos.py`). Al completar, responde **400** con «La venta no puede durar más de 90 días.» en `fecha_fin`. No hay espera máxima entre la cata y el inicio de la venta. *Por qué:* la negociación, el pesaje, la entrega y el pago caben en tres meses; más tiempo ya es otra venta. En cambio, el pergamino seco reposa y se almacena varios meses antes de venderse, así que la espera desde la cata no se limita.
 - **E5. Datos inválidos.** Responden **400** con el error en cada campo:
   - comprador de menos de 2 o más de 120 caracteres, o que no es texto (los espacios de los extremos y los repetidos se normalizan antes de medir);
   - precio que no es un entero de 1 a 1.000.000 (también `31200.5`, `"31200"` o `true`);

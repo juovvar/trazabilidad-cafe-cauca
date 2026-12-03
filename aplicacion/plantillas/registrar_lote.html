@@ -30,7 +30,7 @@
 
   {{ alerta("alerta-form") }}
 
-  <form class="pila pila--6" id="form-lote" novalidate>
+  <form class="pila pila--6" id="form-lote" novalidate data-limites='{{ limites | tojson }}'>
     <section class="pila pila--6" data-paso data-nombre="Finca" aria-labelledby="titulo-paso-finca">
       <h2 class="texto-lg" id="titulo-paso-finca" tabindex="-1" data-titulo-paso>¿De qué finca es el lote?</h2>
       <p class="sec" id="cargando-fincas">Cargando tus fincas…</p>
@@ -75,7 +75,7 @@
         <div class="campo">
           <label class="campo__label" for="fecha_fin">Fin de la cosecha</label>
           <input class="input input--mono" id="fecha_fin" name="fecha_fin" type="date" aria-describedby="ayuda-fecha-fin error-fecha_fin">
-          <p class="campo__ayuda" id="ayuda-fecha-fin">Si fue un solo día, déjala vacía.</p>
+          <p class="campo__ayuda" id="ayuda-fecha-fin">Si fue un solo día, déjala vacía. La cosecha dura hasta {{ limites.duracion_cosecha }} días.</p>
           {{ error_campo("fecha_fin") }}
         </div>
       </div>

@@ -14,13 +14,15 @@ el lote: editar la finca después no cambia los lotes ya registrados.
 """
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from aplicacion.catalogos import (
+    ANTIGUEDAD_MAXIMA_COSECHA_DIAS,
+    DURACION_MAXIMA_COSECHA_DIAS,
     ETAPA_COMPLETADA,
     ETAPA_EN_CURSO,
     ETAPAS,
@@ -315,6 +317,14 @@ def _limpiar_registro(datos):
         errores["fecha_fin"] = "La fecha no puede ser futura."
     elif datos["fecha_fin"] < datos["fecha_inicio"]:
         errores["fecha_fin"] = "Debe ser igual o posterior a la fecha de inicio."
+    elif (datos["fecha_fin"] - datos["fecha_inicio"]).days > DURACION_MAXIMA_COSECHA_DIAS:
+        errores["fecha_fin"] = f"La cosecha no puede durar más de {DURACION_MAXIMA_COSECHA_DIAS} días."
+    mas_antigua = hoy - timedelta(days=ANTIGUEDAD_MAXIMA_COSECHA_DIAS)
+    if "fecha_inicio" not in errores and datos["fecha_inicio"] < mas_antigua:
+        errores["fecha_inicio"] = (
+            f"No puede ser anterior al {fechas.formatear_dia(mas_antigua)}: "
+            f"la cosecha debe ser de los últimos {ANTIGUEDAD_MAXIMA_COSECHA_DIAS} días."
+        )
     if errores:
         raise ErrorValidacion(errores)
     return ObjectId(datos.pop("finca_id")), datos

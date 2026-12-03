@@ -524,6 +524,7 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | **Editar una finca no cambia sus lotes** | Ninguna ruta copia los cambios de la finca a `lotes.origen` (sección 3.4). | No aplica. |
 | **La finca pertenece al productor del lote** | Al crear el lote se busca `{_id: finca_id, productor_id}`. Si no aparece, se responde 404, con el mismo cuerpo exista o no la finca. | No se valida (requiere comparar dos colecciones). |
 | **Fechas de las etapas** | `AAAA-MM-DD`, guardadas a las 05:00 UTC. Ninguna puede ser futura (hora de Colombia), `fecha_fin` ≥ `fecha_inicio`, y `fecha_fin` solo llega al completar la etapa (en «guardar en curso» responde 400). El `fecha_inicio` de cada etapa debe ser ≥ el `fecha_fin` de la anterior (en la venta, ≥ el día de la cata): se revisa con la lectura previa (400 con el error en el campo) y se repite en el filtro del `update_one` (sección 5.1). | No se valida (requiere comparar campos y la hora actual). |
+| **Límites de fechas del lote** (paso 2E) | Constantes en `aplicacion/catalogos.py`: cosecha de los últimos 180 días (`ANTIGUEDAD_MAXIMA_COSECHA_DIAS`) y de hasta 7 días (`DURACION_MAXIMA_COSECHA_DIAS`); inicio a lo sumo 1 día (beneficio) o 2 días (secado) después del fin de la etapa anterior (`ESPERA_MAXIMA_DIAS`); duración del beneficio según el proceso (lavado 0–5, honey 0–2, natural 7–60), del secado 1–60 y de la venta 0–90 días (`duracion_dias`); y `dias` o `dias_secado_cereza` a lo sumo 1 día de diferencia con fin − inicio (`TOLERANCIA_DIAS_ETAPA`). 400 con el error en el campo (`flujos.md`, 6.1 E2b, 7 E3b y 9 E4b). La espera se repite en el filtro (`$gte`, sección 5.1); la duración y los días no, porque dependen solo de la petición. Corren al registrar el lote y al guardar o completar una etapa: lo ya guardado no se revalida. Los formularios reciben las mismas cifras con `limites_fechas()` (`data-limites`). | **No se valida.** Lo relativo a «hoy» (antigüedad, no futura) no cabe: el validador no conoce la fecha actual. `$jsonSchema` no compara dos campos; las duraciones y las esperas solo podrían ir en un `$expr` con `$dateDiff`, como `REGLA_KILOS_VENDIDOS`, pero dependen del proceso, un error de `$expr` no dice qué campo falló y, con `validationLevel: "strict"`, cualquier `$set` sobre un documento antiguo fuera de los límites fallaría, incluidas las correcciones por Compass. Mismo criterio que la coherencia de kilos. El esquema sigue validando el tipo `date` y la `fecha_fin` obligatoria de una etapa completada. |
 | **Kilos y porcentajes con hasta 2 decimales** | Igual que las hectáreas: se rechaza (400) un valor con más de 2 decimales y se guarda como `double`. | Rangos `minimum`/`maximum`, sin `multipleOf`. |
 
 ### 5.1 Transiciones del lote
@@ -531,8 +532,8 @@ El backend es la defensa principal. El validador de la base es la segunda línea
 | Acción | Condición en el filtro del `update_one` | Qué escribe | Estado del lote |
 |---|---|---|---|
 | Registrar lote | No aplica (es un `insert_one`). | Lote con `cosecha` completada. | `en_proceso` |
-| Guardar en curso o completar el beneficio | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.cosecha.estado: "completada"`, `etapas.cosecha.fecha_fin` ≤ inicio y beneficio inexistente o en curso. | `etapas.beneficio` | `en_proceso` |
-| Guardar en curso o completar el secado | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.beneficio.estado: "completada"`, `etapas.beneficio.fecha_fin` ≤ inicio y secado inexistente o en curso. | `etapas.secado` | `en_proceso`, o `listo_para_cata` al completarlo (misma escritura). |
+| Guardar en curso o completar el beneficio | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.cosecha.estado: "completada"`, `etapas.cosecha.fecha_fin` entre inicio − 1 día e inicio y beneficio inexistente o en curso. | `etapas.beneficio` | `en_proceso` |
+| Guardar en curso o completar el secado | Dueño, `proceso`, `estado: "en_proceso"`, `etapas.beneficio.estado: "completada"`, `etapas.beneficio.fecha_fin` entre inicio − 2 días e inicio y secado inexistente o en curso. | `etapas.secado` | `en_proceso`, o `listo_para_cata` al completarlo (misma escritura). |
 | Registrar la cata | `estado: "listo_para_cata"` y `cata` inexistente. | `cata` | `catado` |
 | Guardar en curso la venta | Dueño, `estado` en `catado` o `en_venta`, `etapas.secado.estado: "completada"`, `cata.fecha` < inicio + 1 día y venta inexistente o en curso. | `etapas.venta` en curso | `en_venta` (misma escritura) |
 | Completar la venta | El mismo filtro. | `etapas.venta` completada | `vendido` (misma escritura) |
@@ -550,7 +551,10 @@ resultado = db.lotes.update_one(
         "proceso": proceso,                                 # el de la lectura previa
         "estado": "en_proceso",                             # descarta listo_para_cata, catado...
         "etapas.beneficio.estado": "completada",
-        "etapas.beneficio.fecha_fin": {"$lte": inicio},     # orden de las fechas
+        "etapas.beneficio.fecha_fin": {                     # orden de las fechas y espera máxima
+            "$lte": inicio,
+            "$gte": inicio - timedelta(days=ESPERA_MAXIMA_DIAS["secado"]),  # 2 días
+        },
         "$or": [
             {"etapas.secado": {"$exists": False}},
             {"etapas.secado.estado": "en_curso"},

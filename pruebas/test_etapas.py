@@ -43,10 +43,10 @@ BENEFICIO_COMPLETO = {
         "porcentaje_flotes": 2,
     },
     "honey": {"kg_pergamino_humedo": 470, "tipo_honey": "rojo", "porcentaje_mucilago": 60},
-    "natural": {"dias_secado_cereza": 24, "metodo_secado_cereza": "camas_africanas"},
+    "natural": {"dias_secado_cereza": 8, "metodo_secado_cereza": "camas_africanas"},
 }
 SECADO_PARCIAL = {"metodo": "marquesina", "dias": 15, "humedad_final": 13.4}
-SECADO_COMPLETO = {"metodo": "marquesina", "dias": 17, "humedad_final": 11.2, "kg_pergamino_seco": 236}
+SECADO_COMPLETO = {"metodo": "marquesina", "dias": 13, "humedad_final": 11.2, "kg_pergamino_seco": 236}
 
 # Tipos BSON esperados de cada campo.
 TIPOS = {
@@ -72,8 +72,11 @@ def _dia(dias_atras):
     return (fechas.hoy_colombia() - timedelta(days=dias_atras)).isoformat()
 
 
-# Fechas del caso normal: cosecha hace 20 a 18 días, beneficio de 18 a 15, secado de 15 a 2.
+# Fechas del caso normal, dentro de los límites de catalogos.py: cosecha hace 20 a
+# 18 días; beneficio desde hace 18 hasta FIN_BENEFICIO (lavado 3 días, honey 2,
+# natural 8, que pide al menos 7); secado desde ahí hasta hace 2 días.
 COSECHA = {"fecha_inicio": _dia(20), "fecha_fin": _dia(18)}
+FIN_BENEFICIO = {"lavado": 15, "honey": 16, "natural": 10}
 
 
 def _medianoche_utc(texto):
@@ -88,15 +91,18 @@ def _ruta(lote_id, etapa):
 def _beneficio(proceso="lavado", accion="completar", **cambios):
     datos = {"accion": accion, "fecha_inicio": _dia(18), **(BENEFICIO_COMPLETO[proceso] if accion == "completar" else BENEFICIO_PARCIAL[proceso])}
     if accion == "completar":
-        datos["fecha_fin"] = _dia(15)
+        datos["fecha_fin"] = _dia(FIN_BENEFICIO[proceso])
     datos.update(cambios)
     return {clave: valor for clave, valor in datos.items() if valor is not None}
 
 
-def _secado(accion="completar", **cambios):
-    datos = {"accion": accion, "fecha_inicio": _dia(15), **(SECADO_COMPLETO if accion == "completar" else SECADO_PARCIAL)}
+def _secado(accion="completar", proceso="lavado", **cambios):
+    """Secado desde el fin del beneficio del proceso; al completar, `dias` coincide con las fechas."""
+    inicio = FIN_BENEFICIO[proceso]
+    datos = {"accion": accion, "fecha_inicio": _dia(inicio), **(SECADO_COMPLETO if accion == "completar" else SECADO_PARCIAL)}
     if accion == "completar":
         datos["fecha_fin"] = _dia(2)
+        datos["dias"] = inicio - 2
     datos.update(cambios)
     return {clave: valor for clave, valor in datos.items() if valor is not None}
 
@@ -130,7 +136,7 @@ def _con_beneficio(cliente, proceso="lavado"):
 
 def _listo(cliente, proceso="lavado"):
     lote_id = _con_beneficio(cliente, proceso)
-    assert _guardar(cliente, lote_id, "secado", _secado()).status_code == 200
+    assert _guardar(cliente, lote_id, "secado", _secado(proceso=proceso)).status_code == 200
     return lote_id
 
 
@@ -198,19 +204,19 @@ def test_recorrido_completo(cliente, productor, bd_limpia, proceso):
     assert respuesta.get_json()["lote"]["etapa_registrable"] == "secado"
     beneficio = bd_limpia.lotes.find_one({"_id": lote_id})["etapas"]["beneficio"]
     assert beneficio["estado"] == "completada"
-    assert beneficio["fecha_fin"] == _medianoche_utc(_dia(15))
+    assert beneficio["fecha_fin"] == _medianoche_utc(_dia(FIN_BENEFICIO[proceso]))
     for campo in BENEFICIO_COMPLETO[proceso]:
         assert _tipo(bd_limpia, lote_id, f"etapas.beneficio.{campo}") == TIPOS[campo], campo
 
     # Secado en curso con humedad parcial de 13,4 %.
-    respuesta = _guardar(cliente, lote_id, "secado", _secado("guardar"))
+    respuesta = _guardar(cliente, lote_id, "secado", _secado("guardar", proceso))
     assert respuesta.status_code == 200, respuesta.get_json()
     lote = bd_limpia.lotes.find_one({"_id": lote_id})
     assert lote["estado"] == "en_proceso"
     assert lote["etapas"]["secado"]["humedad_final"] == 13.4
 
     # Completar el secado: el lote queda listo para cata en la misma escritura.
-    respuesta = _guardar(cliente, lote_id, "secado", _secado())
+    respuesta = _guardar(cliente, lote_id, "secado", _secado(proceso=proceso))
     assert respuesta.status_code == 200, respuesta.get_json()
     lote = respuesta.get_json()["lote"]
     assert lote["estado"] == "listo_para_cata"
@@ -440,7 +446,7 @@ def test_inicio_del_secado_anterior_al_fin_del_beneficio(cliente, productor, bd_
 
 def test_fecha_de_fin_anterior_al_inicio(cliente, productor, bd_limpia):
     lote_id = _crear_lote(cliente)
-    respuesta = _guardar(cliente, lote_id, "beneficio", _beneficio(fecha_inicio=_dia(16), fecha_fin=_dia(17)))
+    respuesta = _guardar(cliente, lote_id, "beneficio", _beneficio(fecha_inicio=_dia(17), fecha_fin=_dia(18)))
     assert respuesta.status_code == 400
     assert _errores(respuesta) == {"fecha_fin": "Debe ser igual o posterior a la fecha de inicio."}
 
@@ -502,7 +508,7 @@ def test_seco_mayor_que_el_humedo(cliente, productor, bd_limpia):
 
 def test_seco_mayor_que_la_cereza_sin_humedo(cliente, productor, bd_limpia):
     lote_id = _con_beneficio(cliente, "natural")
-    respuesta = _guardar(cliente, lote_id, "secado", _secado(kg_pergamino_seco=1000))
+    respuesta = _guardar(cliente, lote_id, "secado", _secado(proceso="natural", kg_pergamino_seco=1000))
     assert respuesta.status_code == 400
     assert _errores(respuesta) == {"kg_pergamino_seco": "No puede ser mayor que los 860 kg de cereza de la cosecha."}
 

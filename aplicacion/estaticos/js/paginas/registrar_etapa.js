@@ -15,6 +15,8 @@ import {
   ETIQUETAS_TANQUE,
   ETIQUETAS_TIPO_HONEY,
   diaColombia,
+  diasEntre,
+  fechaMenor,
   formatearDia,
   formatearFecha,
   formatearNumero,
@@ -23,6 +25,7 @@ import {
   hoyColombia,
   leerDecimal,
   leerPesos,
+  sumarDias,
 } from "../formato.js";
 import {
   enfocarPrimerError,
@@ -113,6 +116,8 @@ function calcularTotal(kg, precio) {
 }
 
 const formulario = buscar("#form-etapa");
+// Límites de fechas de aplicacion/catalogos.py (limites_fechas), puestos por la plantilla.
+const LIMITES = JSON.parse(formulario.dataset.limites);
 const asistente = crearAsistente(buscar("#asistente-etapa"));
 const alertaForm = buscar("#alerta-form");
 const botonCancelar = buscar("#boton-cancelar");
@@ -287,6 +292,37 @@ function finAnterior(etapa) {
 }
 
 const DESDE = { beneficio: "el fin de la cosecha", secado: "el fin del beneficio", venta: "la cata" };
+const NOMBRE_ETAPA = { beneficio: "El beneficio", secado: "El secado", venta: "La venta" };
+// Campo de días escrito a mano que debe coincidir con las fechas al completar.
+const CAMPO_DIAS = { natural: "dias_secado_cereza", secado: "dias" };
+
+const textoDias = (cantidad) => (cantidad === 1 ? "1 día" : `${cantidad} días`);
+
+/** Última fecha de inicio: hoy, o la espera máxima después del fin anterior (beneficio y secado). */
+function maximoInicio(etapa) {
+  const hoy = hoyColombia();
+  const espera = LIMITES.espera[etapa];
+  const minimo = finAnterior(etapa);
+  return espera === undefined || !minimo ? hoy : fechaMenor(hoy, sumarDias(minimo, espera));
+}
+
+/** [mínima, máxima] de días entre el inicio y el fin de la etapa (el beneficio, según el proceso). */
+function duracion(etapa) {
+  return etapa === "beneficio" ? LIMITES.duracion.beneficio[lote.proceso] : LIMITES.duracion[etapa];
+}
+
+/** min y max de las fechas según la etapa anterior, hoy y la duración de la etapa. */
+function ajustarFechas() {
+  const etapa = etapaElegida();
+  if (!lote || !etapa) return;
+  const hoy = hoyColombia();
+  const [minima, maxima] = duracion(etapa);
+  const inicio = fechaInicio.value;
+  fechaInicio.min = finAnterior(etapa);
+  fechaInicio.max = maximoInicio(etapa);
+  fechaFin.min = inicio ? sumarDias(inicio, minima) : "";
+  fechaFin.max = inicio ? fechaMenor(hoy, sumarDias(inicio, maxima)) : hoy;
+}
 
 function valorParaCampo(valor) {
   // Sin separador de miles: leerDecimal lo leería como decimales.
@@ -350,11 +386,9 @@ function prepararDatos() {
 
   precargar(etapa);
   const minimo = finAnterior(etapa);
-  const hoy = hoyColombia();
-  fechaInicio.min = minimo;
-  fechaInicio.max = hoy;
-  fechaFin.max = hoy;
-  ponerTexto(buscar("#ayuda-fecha-inicio"), minimo ? `Desde ${DESDE[etapa]}: ${formatearDia(minimo)}.` : "");
+  ajustarFechas();
+  const hasta = LIMITES.espera[etapa] !== undefined ? ` Hasta el ${formatearDia(maximoInicio(etapa))}.` : "";
+  ponerTexto(buscar("#ayuda-fecha-inicio"), minimo ? `Desde ${DESDE[etapa]}: ${formatearDia(minimo)}.${hasta}` : "");
   actualizarFechaFin();
   actualizarTotal();
 }
@@ -406,11 +440,28 @@ function erroresDeDatos() {
   if (!inicio) errores.fecha_inicio = "Escribe la fecha en que empezó la etapa.";
   else if (inicio > hoy) errores.fecha_inicio = "La fecha no puede ser futura.";
   else if (minimo && inicio < minimo) errores.fecha_inicio = `Debe ser igual o posterior a ${formatearDia(minimo)}.`;
+  else if (minimo && LIMITES.espera[etapa] !== undefined && diasEntre(minimo, inicio) > LIMITES.espera[etapa]) {
+    errores.fecha_inicio = `Debe ser a más tardar ${textoDias(LIMITES.espera[etapa])} después de ${DESDE[etapa]} (${formatearDia(minimo)}).`;
+  }
   if (completar) {
     const fin = fechaFin.value;
+    const [minima, maxima] = duracion(etapa);
     if (!fin) errores.fecha_fin = "Escribe la fecha en que terminó la etapa.";
     else if (fin > hoy) errores.fecha_fin = "La fecha no puede ser futura.";
     else if (inicio && fin < inicio) errores.fecha_fin = "Debe ser igual o posterior a la fecha de inicio.";
+    else if (inicio && diasEntre(inicio, fin) < minima) {
+      errores.fecha_fin = `${NOMBRE_ETAPA[etapa]} dura al menos ${textoDias(minima)}: revisa la fecha de fin.`;
+    } else if (inicio && diasEntre(inicio, fin) > maxima) {
+      errores.fecha_fin = `${NOMBRE_ETAPA[etapa]} no puede durar más de ${textoDias(maxima)}.`;
+    } else if (inicio) {
+      // Los días escritos a mano no difieren de los días entre las fechas en más de la tolerancia.
+      const campoDias = CAMPO_DIAS[formularioDe(etapa)];
+      const dias = campoDias ? leerCampo(campoDias, "entero") : undefined;
+      const entreFechas = diasEntre(inicio, fin);
+      if (Number.isFinite(dias) && Math.abs(dias - entreFechas) > LIMITES.tolerancia_dias) {
+        errores[campoDias] = `No coincide con las fechas: del ${formatearDia(inicio)} al ${formatearDia(fin)} son ${textoDias(entreFechas)}.`;
+      }
+    }
   }
   for (const [nombre, tipo] of CAMPOS[formularioDe(etapa)]) {
     const valor = leerCampo(nombre, tipo);
@@ -599,6 +650,7 @@ formulario.addEventListener("submit", async (evento) => {
 
 botonAtras.addEventListener("click", () => irAPaso(asistente.actual - 1));
 buscar("#boton-cambiar").addEventListener("click", () => irAPaso(PASO_DATOS));
+fechaInicio.addEventListener("input", ajustarFechas);
 for (const entrada of formulario.querySelectorAll('input[name="accion"]')) {
   entrada.addEventListener("change", actualizarFechaFin);
 }

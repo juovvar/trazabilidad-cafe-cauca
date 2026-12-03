@@ -3,7 +3,7 @@
 from bson import ObjectId
 from flask import Blueprint, current_app, g, redirect, render_template, request, url_for
 
-from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR
+from aplicacion.catalogos import MUNICIPIOS_CAUCA, ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR, limites_fechas
 from aplicacion.extensiones import obtener_bd
 from aplicacion.navegacion import SECCIONES_PROXIMAS
 from aplicacion.seguridad.decoradores import MENSAJE_DEMO, requiere_rol, requiere_sesion, usuario_de_la_sesion
@@ -127,7 +127,8 @@ def lotes():
 @bp.get("/lotes/registrar")
 @requiere_rol(ROL_PRODUCTOR)
 def registrar_lote():
-    return render_template("registrar_lote.html")
+    # Los límites de fechas (catalogos.py) van al formulario para sus min y max.
+    return render_template("registrar_lote.html", limites=limites_fechas())
 
 
 @bp.get("/lotes/<lote_id>")
@@ -148,7 +149,7 @@ def detalle_lote(lote_id):
 def registrar_etapa():
     # ?lote=<id> (desde el detalle) lo lee el JS; si el lote no está entre los
     # disponibles, el asistente lo avisa y se queda en el primer paso.
-    return render_template("registrar_etapa.html")
+    return render_template("registrar_etapa.html", limites=limites_fechas())
 
 
 @bp.get("/buscar")

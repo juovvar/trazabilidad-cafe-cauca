@@ -133,3 +133,48 @@ TIPOS_TANQUE = ("baldosa", "plastico", "acero_inoxidable")
 TIPOS_HONEY = ("amarillo", "rojo", "negro")
 
 CLASIFICACIONES_CATA = ("no_especial", "muy_bueno", "excelente", "excepcional")
+
+# ---------- Límites de fechas del lote (flujos.md, 6.1, 7 y 9) ----------
+# Se validan al registrar el lote y al guardar o completar una etapa; lo ya
+# guardado no se revalida. Lo relativo a «hoy» no cabe en $jsonSchema
+# (modelo_de_datos.md, sección 5, «Límites de fechas del lote»).
+# La cosecha se registra dentro de un ciclo (dos cosechas al año, unos seis meses).
+ANTIGUEDAD_MAXIMA_COSECHA_DIAS = 180
+# Un lote es un pase de recolección: mezclar cereza de muchos días la fermenta.
+DURACION_MAXIMA_COSECHA_DIAS = 7
+# Días máximos entre el fin de la etapa anterior y el inicio de esta: la cereza
+# se despulpa enseguida y el pergamino húmedo se pone a secar el mismo día.
+ESPERA_MAXIMA_DIAS = {"beneficio": 1, "secado": 2}
+# Duración (mínima, máxima) en días entre fecha_inicio y fecha_fin.
+DURACION_BENEFICIO_DIAS = {
+    PROCESO_LAVADO: (0, 5),  # despulpado, fermentación (hasta 120 h) y lavado
+    PROCESO_HONEY: (0, 2),  # despulpado y al secado con el mucílago
+    PROCESO_NATURAL: (7, 60),  # secado en cereza
+}
+DURACION_SECADO_DIAS = (1, 60)
+DURACION_VENTA_DIAS = (0, 90)
+# Diferencia máxima entre los días escritos a mano (dias, dias_secado_cereza)
+# y los días entre las fechas de la etapa completada.
+TOLERANCIA_DIAS_ETAPA = 1
+
+
+def duracion_dias(etapa, proceso):
+    """(mínima, máxima) de días entre el inicio y el fin de una etapa registrable."""
+    if etapa == "beneficio":
+        return DURACION_BENEFICIO_DIAS[proceso]
+    return DURACION_SECADO_DIAS if etapa == "secado" else DURACION_VENTA_DIAS
+
+
+def limites_fechas():
+    """Los límites en un dict serializable, para el `data-limites` de los formularios."""
+    return {
+        "antiguedad_cosecha": ANTIGUEDAD_MAXIMA_COSECHA_DIAS,
+        "duracion_cosecha": DURACION_MAXIMA_COSECHA_DIAS,
+        "espera": dict(ESPERA_MAXIMA_DIAS),
+        "duracion": {
+            "beneficio": {proceso: list(rango) for proceso, rango in DURACION_BENEFICIO_DIAS.items()},
+            "secado": list(DURACION_SECADO_DIAS),
+            "venta": list(DURACION_VENTA_DIAS),
+        },
+        "tolerancia_dias": TOLERANCIA_DIAS_ETAPA,
+    }

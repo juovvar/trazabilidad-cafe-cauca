@@ -72,6 +72,26 @@ export function diaColombia(iso) {
     .format(fecha);
 }
 
+/** «AAAA-MM-DD» más (o menos) n días, en UTC para no depender de la zona del navegador. */
+export function sumarDias(texto, dias) {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? "");
+  if (!coincidencia) return "";
+  const fecha = new Date(Date.UTC(Number(coincidencia[1]), Number(coincidencia[2]) - 1, Number(coincidencia[3]) + dias));
+  return fecha.toISOString().slice(0, 10);
+}
+
+/** Días entre dos «AAAA-MM-DD» (fin − inicio). */
+export function diasEntre(inicio, fin) {
+  return Math.round((Date.parse(`${fin}T00:00:00Z`) - Date.parse(`${inicio}T00:00:00Z`)) / 86400000);
+}
+
+/** La menor de dos «AAAA-MM-DD» (el orden de texto es el de las fechas); ignora las vacías. */
+export function fechaMenor(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  return a < b ? a : b;
+}
+
 /** «AAAA-MM-DD» → «18 nov 2026», sin pasar por zonas horarias. */
 export function formatearDia(texto) {
   const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto ?? "");
