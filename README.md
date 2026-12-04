@@ -178,7 +178,7 @@ Los criterios completos están en la sección 4 de [`documentacion/propuesta.md`
 | Frontend | HTML, CSS y JavaScript sin frameworks, servidos por Flask desde el mismo dominio |
 | Librerías | `flask-limiter`, `flask-wtf` (CSRF), `werkzeug.security`, `python-dotenv` |
 | Producción | Gunicorn en Render (plan gratuito) |
-| Pruebas | pytest, en GitHub Actions con MongoDB 8.0 en un contenedor, y gitleaks |
+| Pruebas | pytest, en GitHub Actions con MongoDB 8.0 (replica set de un nodo) en un contenedor, y gitleaks |
 
 Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos (sprite SVG propio) se sirven desde la propia aplicación, sin CDN.
 
@@ -187,7 +187,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
 ### Requisitos
 
 - **Python 3.14**, la versión que fija `.python-version`.
-- **MongoDB Community** encendido en `localhost:27017`. El proyecto se probó con MongoDB 7.0.
+- **MongoDB Community** encendido en `localhost:27017` como **replica set de un nodo** (las transacciones lo necesitan; ver el paso 5). El proyecto se probó con MongoDB 8.0, la versión de Atlas y del CI.
 - Opcional: MongoDB Compass o mongosh para revisar los datos.
 
 ### Pasos en Windows (PowerShell)
@@ -224,7 +224,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
 
    | Variable | Qué poner |
    |---|---|
-   | `MONGODB_URI` | La cadena de conexión de MongoDB. En local, `mongodb://localhost:27017`. |
+   | `MONGODB_URI` | La cadena de conexión de MongoDB. En local, `mongodb://localhost:27017/?replicaSet=rs0`. |
    | `NOMBRE_BD` | El nombre de la base. En local, `bitacora_cafetera_dev` (los datos de demostración solo se cargan en bases que terminan en `_dev`). |
    | `SECRET_KEY` | Un valor largo y aleatorio. Puedes generarlo con `python -c "import secrets; print(secrets.token_hex(32))"`. En producción la app exige al menos 32 caracteres. |
    | `ENTORNO` | `desarrollo` en local (`produccion` en el servidor). |
@@ -233,7 +233,25 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
 
    El archivo `.env` está en `.gitignore` y nunca se sube al repositorio.
 
-5. Enciende MongoDB (como servicio de Windows o con `mongod`).
+5. Configura MongoDB como replica set de un nodo (una sola vez). Activar o desactivar un productor y su cuenta usa una transacción, y un MongoDB standalone no las admite:
+
+   1. En `mongod.cfg` (suele estar en `C:\Program Files\MongoDB\Server\8.0\bin\`), edítalo como administrador y agrega:
+
+      ```yaml
+      replication:
+        replSetName: rs0
+      ```
+
+   2. Reinicia el servicio en una PowerShell como administrador: `Restart-Service MongoDB`.
+   3. Inicia el replica set, con el host `localhost:27017`:
+
+      ```powershell
+      mongosh --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
+      ```
+
+   4. Comprueba que el nodo es PRIMARY: `mongosh --quiet --eval "rs.status().members[0].stateStr"` debe responder `PRIMARY`.
+
+   La `MONGODB_URI` del `.env` es entonces `mongodb://localhost:27017/?replicaSet=rs0`. Más detalle en [`documentacion/despliegue.md`](documentacion/despliegue.md#mongodb-como-replica-set-de-un-nodo).
 
 6. Crea las colecciones con sus validadores `$jsonSchema` y sus índices:
 
@@ -271,7 +289,7 @@ Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos 
 
 ### macOS y Linux
 
-Los pasos son los mismos, con dos cambios: el entorno se activa con `source .venv/bin/activate` y la configuración se copia con `cp .env.ejemplo .env`. Según la instalación, puede que Python se llame `python3`.
+Los pasos son los mismos, con dos cambios: el entorno se activa con `source .venv/bin/activate` y la configuración se copia con `cp .env.ejemplo .env`. Según la instalación, puede que Python se llame `python3`. Para el replica set del paso 5, el archivo de configuración suele ser `/etc/mongod.conf` y el servicio se reinicia con `sudo systemctl restart mongod`; el resto (`replSetName: rs0`, `rs.initiate` con el host `localhost:27017` y comprobar que el nodo es PRIMARY) es igual.
 
 ### Cifras de los reportes con los datos de demostración
 
@@ -293,9 +311,9 @@ python -m pytest
 ```
 
 - Son **más de 1200 pruebas automatizadas** y tardan unos minutos.
-- Necesitan MongoDB encendido y el `.env` con `MONGODB_URI`.
+- Necesitan MongoDB encendido como replica set de un nodo (paso 5) y el `.env` con `MONGODB_URI`; si el servidor no es replica set, las pruebas se detienen con un aviso.
 - Usan una base aparte, `bitacora_cafetera_pruebas`, que se crea al iniciar y se borra al terminar. No tocan la base de `NOMBRE_BD`.
-- GitHub Actions las corre en cada push y pull request a `main` y `desarrollo`, contra MongoDB 8.0 en un contenedor y sin secretos, y gitleaks revisa todo el historial en busca de secretos filtrados. Detalles y cómo leer un fallo en [`documentacion/despliegue.md`](documentacion/despliegue.md#integración-continua-github-actions).
+- GitHub Actions las corre en cada push y pull request a `main` y `desarrollo`, contra MongoDB 8.0 en un contenedor como replica set de un nodo y sin secretos, y gitleaks revisa todo el historial en busca de secretos filtrados. Detalles y cómo leer un fallo en [`documentacion/despliegue.md`](documentacion/despliegue.md#integración-continua-github-actions).
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.
 
 ## Estructura del proyecto

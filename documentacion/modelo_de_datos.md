@@ -651,7 +651,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
   Si `deleted_count == 0`, se busca `{_id, productor_id}` solo para elegir la respuesta: 404 si no existe o es ajeno, 409 («Este lote ya tiene cata o venta y no se puede eliminar.») si existe. El detalle envía `se_puede_eliminar`, que es falso para el administrador y para cualquiera que no sea el dueño.
 - **El administrador no elimina lotes** (403): su acceso a lotes es de solo lectura. Un caso excepcional (por ejemplo, un lote con cata registrado por error) lo corrige la cooperativa por Compass con el usuario `bitacora_admin`, como la cédula (sección 5.4), dejando constancia de qué se borró y por qué.
 - **La cata no se corrige ni se borra en la app.** Es un registro de calidad hecho por alguien distinto al productor. Si se registró por error, la cooperativa la corrige por Compass con `bitacora_admin` (por ejemplo, `$unset` de `cata` y `estado` de vuelta a `listo_para_cata`, solo si el lote no tiene venta), dejando constancia de qué cambió y por qué.
-- **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo.
+- **Usuarios y productores:** no se borran, se desactivan (`activo: false`), para no dejar lotes huérfanos. Al desactivar el usuario de un productor, el backend marca también `productores.activo = false`, y lo revierte al activarlo. Las dos escrituras van en una transacción (sección 5.5).
 - **Fincas:** los diseños no tienen opción de borrarlas ni de desactivarlas, solo de editarlas, y la app no lo implementa. Una finca con lotes es parte de la historia de esos lotes.
 
 ### 5.4 Corregir una cédula cuando el productor ya tiene fincas o lotes
@@ -673,6 +673,32 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 5. **Dejar registro** en la bitácora de correcciones de la cooperativa (fuera de la base, porque el validador usa `additionalProperties: false` y no admite campos de auditoría en el productor): fecha y hora, quién lo hizo, `_id` del productor, últimos 4 dígitos antes y después, motivo y referencia del soporte.
 
 **Nada más que actualizar:** `origen` de los lotes copia el nombre del productor, pero no su cédula (sección 3.4), y `usuarios` se une por `productor_id`.
+
+### 5.5 Transacciones
+
+**Regla:** se usa una transacción solo cuando una operación escribe en más de un documento y tiene que quedar todo o nada. Lo que escribe un solo documento sigue con la condición completa en el filtro (`update_one`, `delete_one`, `find_one_and_update`), que ya es atómico y es más barato.
+
+**Qué operaciones la usan:**
+
+| Operación | Escrituras | Qué evita |
+|---|---|---|
+| Desactivar o activar un productor (`productores.cambiar_estado`) | `productores.activo` y, si tiene cuenta, `usuarios.activo` más `version_sesion` +1 al desactivar | Un productor desactivado con la cuenta activa y las sesiones abiertas, o al revés. |
+| Desactivar o activar un usuario (`usuarios.cambiar_estado`) | `usuarios.activo` (+ `version_sesion` al desactivar) y, si es productor, `productores.activo` | Lo mismo, en el orden inverso. |
+
+**Cómo se hace** (`aplicacion/utilidades/transacciones.py`, `en_transaccion(bd, operacion)`):
+
+- La sesión sale de `bd.client.start_session()`, así que los servicios no cambian de firma, y `session.with_transaction(...)` corre la operación. Esta reintenta solo los errores que el driver marca como transitorios (`TransientTransactionError`, `UnknownTransactionCommitResult`); por eso la operación vuelve a leer todo con `session=` y se puede repetir.
+- Las lecturas que deciden la respuesta (existe o no, es demo, último administrador) y los filtros atómicos de siempre (`_filtro_protegido` del principal, `FILTRO_NO_DEMO`) van **dentro** de la transacción. Un 404, 403 o 409 se lanza dentro: aborta la transacción y llega igual que antes.
+- Un MongoDB standalone responde con el código 20 (IllegalOperation). `en_transaccion` lo convierte en un **503 `sin_transacciones`** con mensaje genérico, y el motivo exacto va al registro del servidor (`despliegue.md`, «Problemas conocidos»). Atlas y el CI son replica set; en local se configura uno de un nodo.
+
+**Qué no la usa y por qué:**
+
+- **Crear un lote** (contador + `insert_one`, sección 5.2): un número perdido queda como hueco por diseño, y meter el contador en la transacción solo agregaría conflictos de escritura sobre un documento muy disputado.
+- **Reiniciar la demostración** (`delete_many` + `insert_many` + contadores) y `cargar_demostracion`: son idempotentes; si fallan a medias, se vuelven a correr.
+- **Crear el usuario de un productor:** una sola escritura; el índice único parcial de `productor_id` evita la doble cuenta.
+- **Etapas, venta, cata, eliminar un lote, fincas, editar y restablecer usuarios, cambiar la contraseña, el inicio de sesión y el candado de `control_demo`:** un solo documento con la condición en el filtro.
+
+**Límite conocido (*write skew*):** la transacción usa aislamiento de instantánea, que detecta dos escrituras sobre el **mismo** documento, pero no dos que leen lo mismo y escriben documentos distintos. Por eso no impide que dos administradores se desactiven entre sí a la vez y no quede ninguno activo, ni que se cree la cuenta de un productor mientras otro administrador lo desactiva. Son casos de muy baja probabilidad en una cooperativa y se corrigen por Compass con `bitacora_admin`.
 
 ---
 

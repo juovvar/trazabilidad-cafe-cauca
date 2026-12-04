@@ -26,6 +26,7 @@ from aplicacion.seguridad.contrasenas import (
 )
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, a_object_id, validar
 from aplicacion.utilidades.errores import ErrorApi
+from aplicacion.utilidades.transacciones import en_transaccion
 
 PROYECCION_USUARIO = {"hash_contrasena": 0, "intentos_fallidos": 0, "bloqueado_hasta": 0}
 
@@ -306,9 +307,9 @@ def error_cuenta_demo():
     return ErrorApi(403, MENSAJE_CUENTA_DEMO, "cuenta_demo")
 
 
-def _no_coincidio(bd, usuario_id):
+def _no_coincidio(bd, usuario_id, sesion=None):
     """El filtro protegido no coincidió: 404 si no existe, 403 si es demo o está protegido."""
-    usuario = bd.usuarios.find_one({"_id": usuario_id}, {"es_demo": 1})
+    usuario = bd.usuarios.find_one({"_id": usuario_id}, {"es_demo": 1}, session=sesion)
     if usuario is None:
         return ErrorApi(404)
     if usuario.get("es_demo") is True:
@@ -468,29 +469,37 @@ def cambiar_estado(bd, actor, usuario_id, activo, principal):
     - Desactivar cierra sus sesiones.
     - Una cuenta demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
     - Si es productor, su documento en `productores` sigue el mismo estado.
-    """
-    usuario = bd.usuarios.find_one({"_id": usuario_id}, {"rol": 1, "productor_id": 1})
-    if usuario is None:
-        raise ErrorApi(404)
-    if not activo:
-        if usuario_id == actor["_id"]:
-            raise ErrorApi(409, "No puedes desactivar tu propia cuenta.", "propia_cuenta")
-        if usuario["rol"] == ROL_ADMINISTRADOR:
-            otros = bd.usuarios.count_documents(
-                {"rol": ROL_ADMINISTRADOR, "activo": True, "_id": {"$ne": usuario_id}}
-            )
-            if otros == 0:
-                raise ErrorApi(409, "Debe quedar al menos un administrador activo.", "ultimo_administrador")
 
+    Todo va en una transacción (modelo de datos, sección 5.5): el usuario, su
+    `version_sesion` y su productor cambian juntos o no cambia ninguno. Los
+    filtros atómicos (principal y demo) siguen dentro de ella.
+    """
     cambio = {"$set": {"activo": activo}}
     filtro = {"_id": usuario_id, **_filtro_protegido(actor, usuario_id, principal)}
     if not activo:
         cambio["$inc"] = {"version_sesion": 1}
         # Una cuenta demo no se desactiva desde la app; activarla sí (solo la repara).
         filtro.update(FILTRO_NO_DEMO)
-    resultado = bd.usuarios.update_one(filtro, cambio)
-    if resultado.matched_count == 0:
-        raise _no_coincidio(bd, usuario_id)
-    if usuario.get("productor_id") is not None:
-        bd.productores.update_one({"_id": usuario["productor_id"]}, {"$set": {"activo": activo}})
+
+    def operacion(sesion):
+        usuario = bd.usuarios.find_one({"_id": usuario_id}, {"rol": 1, "productor_id": 1}, session=sesion)
+        if usuario is None:
+            raise ErrorApi(404)
+        if not activo:
+            if usuario_id == actor["_id"]:
+                raise ErrorApi(409, "No puedes desactivar tu propia cuenta.", "propia_cuenta")
+            if usuario["rol"] == ROL_ADMINISTRADOR:
+                otros = bd.usuarios.count_documents(
+                    {"rol": ROL_ADMINISTRADOR, "activo": True, "_id": {"$ne": usuario_id}}, session=sesion
+                )
+                if otros == 0:
+                    raise ErrorApi(409, "Debe quedar al menos un administrador activo.", "ultimo_administrador")
+
+        resultado = bd.usuarios.update_one(filtro, cambio, session=sesion)
+        if resultado.matched_count == 0:
+            raise _no_coincidio(bd, usuario_id, sesion)
+        if usuario.get("productor_id") is not None:
+            bd.productores.update_one({"_id": usuario["productor_id"]}, {"$set": {"activo": activo}}, session=sesion)
+
+    en_transaccion(bd, operacion)
     return buscar_para_lista(bd, usuario_id)

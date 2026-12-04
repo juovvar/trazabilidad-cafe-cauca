@@ -68,7 +68,7 @@ def pytest_configure(config):
             f"{motivo} Las pruebas solo corren contra un MongoDB local (localhost, 127.0.0.1 o ::1), "
             "porque crean y borran la base bitacora_cafetera_pruebas. Si esta terminal tiene la "
             "MONGODB_URI de Atlas, ciérrala y abre una nueva, o define "
-            "MONGODB_URI=mongodb://localhost:27017 en ella."
+            "MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0 en ella."
         )
 
 
@@ -89,6 +89,16 @@ def bd():
     except PyMongoError:
         cliente.close()
         pytest.fail("No se pudo conectar a MongoDB. ¿Está encendido el servidor?", pytrace=False)
+
+    # Sin replica set no hay transacciones: mejor un aviso claro que decenas de 503.
+    if "setName" not in cliente.admin.command("hello"):
+        cliente.close()
+        pytest.fail(
+            "El MongoDB local no es replica set, y las transacciones lo necesitan. Configúralo como "
+            "replica set de un nodo (documentacion/despliegue.md, «MongoDB como replica set de un nodo») "
+            "y usa MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0.",
+            pytrace=False,
+        )
 
     cliente.drop_database(NOMBRE_BD_PRUEBAS)
     base = cliente[NOMBRE_BD_PRUEBAS]

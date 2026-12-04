@@ -16,6 +16,7 @@ from aplicacion.catalogos import MUNICIPIOS_CAUCA
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
 from aplicacion.servicios.usuarios import ahora_utc, error_cuenta_demo
 from aplicacion.utilidades.errores import ErrorApi
+from aplicacion.utilidades.transacciones import en_transaccion
 
 # De inclusión: un campo nuevo en la colección no sale por accidente.
 PROYECCION_PRODUCTOR = {"nombre": 1, "documento": 1, "municipio": 1, "telefono": 1, "activo": 1}
@@ -78,13 +79,14 @@ def _error_cedula_fija():
     return ErrorApi(409, MENSAJE_CEDULA_FIJA, "cedula_fija", {"campos": {"documento": MENSAJE_CEDULA_FIJA}})
 
 
-def _es_productor_demo(bd, productor_id):
+def _es_productor_demo(bd, productor_id, sesion=None):
     """¿El productor es de una cuenta de demostración? (flujos.md, sección 10.4)
 
     La marca `es_demo` vive en `usuarios`, así que es una lectura previa y no
     una condición del filtro. No hay carrera: la app nunca pone ni quita esa marca.
     """
-    return bd.usuarios.find_one({"productor_id": productor_id, "es_demo": True}, {"_id": 1}) is not None
+    filtro = {"productor_id": productor_id, "es_demo": True}
+    return bd.usuarios.find_one(filtro, {"_id": 1}, session=sesion) is not None
 
 
 def _productores_demo(bd):
@@ -194,16 +196,22 @@ def cambiar_estado(bd, productor_id, activo):
 
     Desactivar cierra las sesiones abiertas de esa cuenta (sube version_sesion).
     Un productor de la demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
+    Las dos escrituras van en una transacción: o cambian ambas o ninguna
+    (modelo de datos, sección 5.5).
     """
-    if not activo and _es_productor_demo(bd, productor_id):
-        raise error_cuenta_demo()
-    resultado = bd.productores.update_one({"_id": productor_id}, {"$set": {"activo": activo}})
-    if resultado.matched_count == 0:
-        raise ErrorApi(404)
     cambio = {"$set": {"activo": activo}}
     if not activo:
         cambio["$inc"] = {"version_sesion": 1}
-    bd.usuarios.update_one({"productor_id": productor_id}, cambio)
+
+    def operacion(sesion):
+        if not activo and _es_productor_demo(bd, productor_id, sesion):
+            raise error_cuenta_demo()
+        resultado = bd.productores.update_one({"_id": productor_id}, {"$set": {"activo": activo}}, session=sesion)
+        if resultado.matched_count == 0:
+            raise ErrorApi(404)
+        bd.usuarios.update_one({"productor_id": productor_id}, cambio, session=sesion)
+
+    en_transaccion(bd, operacion)
     return buscar(bd, productor_id)
 
 

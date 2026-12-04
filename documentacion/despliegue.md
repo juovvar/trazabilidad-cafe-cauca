@@ -5,7 +5,36 @@
 ### Requisitos
 
 - Python 3.14, la misma versión que fija `.python-version` para Render.
-- MongoDB Community encendido en `localhost:27017` (como servicio de Windows o con `mongod`).
+- MongoDB Community 8.0 encendido en `localhost:27017` (como servicio de Windows o con `mongod`), configurado como **replica set de un nodo** (ver abajo).
+
+### MongoDB como replica set de un nodo
+
+Activar o desactivar un productor y su cuenta usa una transacción (`modelo_de_datos.md`, sección 5.5), y un MongoDB standalone no admite transacciones. Atlas ya es replica set y el CI levanta uno; en local se configura una sola vez:
+
+1. Edita `mongod.cfg` como administrador. En Windows suele estar en `C:\Program Files\MongoDB\Server\8.0\bin\mongod.cfg` (en macOS y Linux, `/etc/mongod.conf`). Agrega, o completa si ya existe la sección:
+
+   ```yaml
+   replication:
+     replSetName: rs0
+   ```
+
+2. Reinicia el servicio: en Windows, `Restart-Service MongoDB` en una PowerShell como administrador (en Linux, `sudo systemctl restart mongod`).
+3. Inicia el replica set anunciando el host `localhost:27017` (el mismo que usa la URI; con el nombre del equipo, los clientes intentarían conectarse a ese nombre):
+
+   ```powershell
+   mongosh --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
+   ```
+
+   Solo la primera vez: el set queda guardado en la base `local` y sobrevive a los reinicios. En PowerShell 5.1, el JavaScript va entre comillas dobles y sus textos entre comillas simples (las comillas dobles internas se perderían al llamar a `mongosh`).
+4. Comprueba que el nodo es PRIMARY (tarda unos segundos):
+
+   ```powershell
+   mongosh --quiet --eval "rs.status().members[0].stateStr"
+   ```
+
+5. Usa `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0` en el `.env`, y la misma cadena en Compass.
+
+Si el servidor no es replica set, el fixture `bd` de `pruebas/conftest.py` detiene las pruebas con un aviso, y la app responde 503 `sin_transacciones` en las operaciones con transacción (ver «Problemas conocidos»).
 
 ### 1. Crear y activar el entorno virtual
 
@@ -30,7 +59,7 @@ pip install -r requirements.txt
 
 ### 3. Crear la configuración
 
-Copia `.env.ejemplo` a `.env` y ajusta los valores. Para desarrollo local, `MONGODB_URI=mongodb://localhost:27017` y `NOMBRE_BD=bitacora_cafetera_dev`. El archivo `.env` nunca se sube al repositorio.
+Copia `.env.ejemplo` a `.env` y ajusta los valores. Para desarrollo local, `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0` y `NOMBRE_BD=bitacora_cafetera_dev`. El archivo `.env` nunca se sube al repositorio.
 
 ### 4. Crear las colecciones e índices
 
@@ -82,9 +111,9 @@ Queda en `http://127.0.0.1:5000`. Con `--debug` se recarga sola al guardar cambi
 python -m pytest
 ```
 
-Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea al iniciar y se borra al terminar, así que no tocan los datos de `NOMBRE_BD`. Necesitan el servidor de MongoDB encendido.
+Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea al iniciar y se borra al terminar, así que no tocan los datos de `NOMBRE_BD`. Necesitan el servidor de MongoDB encendido y como replica set: si no lo es, el fixture `bd` detiene las pruebas con un aviso (las de transacciones no podrían correr).
 
-**Guardia de MongoDB local.** `load_dotenv` no pisa una variable que ya existe, así que una terminal que tenga la `MONGODB_URI` de Atlas haría que las pruebas crearan y borraran `bitacora_cafetera_pruebas` en el clúster. Para evitarlo, `pytest_configure` (en `pruebas/conftest.py`) detiene la sesión antes de recolectar si la URI usa `mongodb+srv://` (se revisa como texto, sin DNS), está mal formada o tiene algún host distinto de `localhost`, `127.0.0.1` o `::1`. El mensaje no muestra la URI: basta con cerrar esa terminal y abrir una nueva, o definir `MONGODB_URI=mongodb://localhost:27017` en ella. El `pytest.ini` de la raíz (`testpaths = pruebas`) hace que `conftest.py` cargue al inicio también con `python -m pytest` sin argumentos, y así el aviso sale limpio y no como error de recolección.
+**Guardia de MongoDB local.** `load_dotenv` no pisa una variable que ya existe, así que una terminal que tenga la `MONGODB_URI` de Atlas haría que las pruebas crearan y borraran `bitacora_cafetera_pruebas` en el clúster. Para evitarlo, `pytest_configure` (en `pruebas/conftest.py`) detiene la sesión antes de recolectar si la URI usa `mongodb+srv://` (se revisa como texto, sin DNS), está mal formada o tiene algún host distinto de `localhost`, `127.0.0.1` o `::1`. El mensaje no muestra la URI: basta con cerrar esa terminal y abrir una nueva, o definir `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0` en ella. El `pytest.ini` de la raíz (`testpaths = pruebas`) hace que `conftest.py` cargue al inicio también con `python -m pytest` sin argumentos, y así el aviso sale limpio y no como error de recolección.
 
 > **Docker Compose (paso 8 futuro):** ahí el host de MongoDB será el nombre del servicio (por ejemplo `mongo`), que hoy la guardia rechaza. Habrá que aceptarlo de forma explícita (agregarlo a `HOSTS_LOCALES` o con una variable dedicada), no relajar la guardia.
 
@@ -411,11 +440,16 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 ### Job `pruebas`
 
 - `ubuntu-latest`, Python de `.python-version` (3.14, la misma de Render) con la caché de pip basada en `requirements.txt`. Instala `requirements.txt` y corre `python -m pytest` completo.
-- MongoDB **8.0** en un contenedor de servicio (`mongo:8.0`), con un health check que hace `ping` con `mongosh`: los pasos no empiezan hasta que responde. Se usa 8.0 porque es la versión de Atlas M0 en producción. En local puede ser 7.0: las pruebas usan lo que ambas versiones comparten, y las de `explain()` buscan las etapas a cualquier profundidad del plan.
-- Variables escritas en el propio workflow, solo de prueba: `MONGODB_URI=mongodb://localhost:27017`, `NOMBRE_BD=bitacora_cafetera_ci`, una `SECRET_KEY` que dice que no es secreta y `ENTORNO=desarrollo`. Sin `ADMIN_PRINCIPAL_CORREO` ni `DEMO_HABILITADA`. No hay `.env`: `load_dotenv` no hace nada y la configuración sale del entorno.
+- MongoDB **8.0** (`mongo:8.0`, la versión de Atlas M0 en producción) como **replica set de un nodo**, porque las transacciones no funcionan en un standalone. No va como contenedor de servicio (`services:`), que no permite cambiar el comando del contenedor y por tanto no admite `--replSet`. Lo levanta el paso «Levantar MongoDB como replica set de un nodo», solo con `docker` y `mongosh` del contenedor, sin acciones de terceros:
+  1. `docker run -d --name mongodb -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all`.
+  2. Espera a que responda el `ping` (hasta 60 s).
+  3. `rs.initiate` con el miembro `localhost:27017`, que en el runner es el puerto publicado.
+  4. Espera a que `db.hello().isWritablePrimary` sea `true` (hasta 60 s) y muestra el estado (`PRIMARY`).
+  Si una espera se agota, el paso muestra `docker logs mongodb` y falla.
+- Las pruebas de `explain()` buscan las etapas a cualquier profundidad del plan, así que no dependen de la forma exacta que tenga en cada versión.
+- Variables escritas en el propio workflow, solo de prueba: `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0`, `NOMBRE_BD=bitacora_cafetera_ci`, una `SECRET_KEY` que dice que no es secreta y `ENTORNO=desarrollo`. Sin `ADMIN_PRINCIPAL_CORREO` ni `DEMO_HABILITADA`. No hay `.env`: `load_dotenv` no hace nada y la configuración sale del entorno.
 - Las pruebas usan siempre la base `bitacora_cafetera_pruebas` (`pruebas/conftest.py`), que se niega a correr si `NOMBRE_BD` tiene ese mismo nombre; por eso `NOMBRE_BD` es otro.
 - **Si cambian las variables obligatorias** (`VARIABLES_OBLIGATORIAS` en `aplicacion/configuracion.py`), hay que agregarlas al `env` del workflow.
-- **Transacciones (pendiente):** un MongoDB standalone no admite transacciones. Cuando la app las use, el servicio del CI debe correr como replica set de un nodo: arrancar `mongod --replSet rs0`, iniciar el set (`rs.initiate()`) antes de las pruebas y usar `mongodb://localhost:27017/?replicaSet=rs0&directConnection=true`. Lo mismo aplica a un MongoDB local para correr esas pruebas.
 
 ### Job `secretos`
 
@@ -428,12 +462,13 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas` o `secretos`) → el paso marcado con ✗.
 2. **Falla «Correr las pruebas»:** al final del log, pytest resume las pruebas fallidas con líneas `FAILED pruebas/test_x.py::test_y - motivo`. Más arriba está el detalle de cada una (el `assert` y los valores). Para reproducirla en local: `python -m pytest pruebas/test_x.py::test_y`.
    - Si pasa en local y falla en el CI, sospechar de algo propio de la máquina: rutas o mayúsculas en nombres de archivo (Linux las distingue), un valor que viene del `.env`, la zona horaria del sistema o la versión de MongoDB.
-   - «No se pudo conectar a MongoDB» o fallos en el paso del servicio: el contenedor no arrancó. Volver a correr (*Re-run jobs*).
-3. **Falla «Instalar dependencias»:** una versión de `requirements.txt` no existe o no tiene paquete para Python 3.14.
-4. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
+   - «No se pudo conectar a MongoDB» o «no es replica set»: el contenedor o el replica set no quedaron listos. Revisar el paso «Levantar MongoDB como replica set de un nodo» y volver a correr (*Re-run jobs*).
+3. **Falla «Levantar MongoDB como replica set de un nodo»:** el log dice qué espera se agotó (ping o PRIMARY) y muestra `docker logs mongodb`. Si fue la descarga de la imagen o un arranque lento, basta con *Re-run jobs*.
+4. **Falla «Instalar dependencias»:** una versión de `requirements.txt` no existe o no tiene paquete para Python 3.14.
+5. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
    - **Si es un secreto real:** hay que rotarlo (cambiar la contraseña o la clave en Atlas o en Render). Borrarlo en un commit nuevo no basta, porque sigue en el historial.
    - **Si es un falso positivo:** se decide de forma explícita si se agrega a una lista de permitidos (`.gitleaks.toml`), con el commit o la ruta concretos.
-5. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
+6. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
 
 ## Problemas conocidos
 
@@ -444,3 +479,10 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 - **Solución manual:** en Render, **Manual Deploy → Restart service**. El proceso arranca con un cliente de MongoDB nuevo y vuelve a descubrir el clúster.
 - **Prevención:** `/salud` hace un ping a MongoDB y responde **503** si la base no contesta en 2 segundos. Antes respondía 200 aunque la base no estuviera disponible, así que Render no detectaba nada. Ahora el health check falla y Render ve el servicio en mal estado. El cuerpo del 503 es genérico; el detalle (hosts, mensaje de la excepción) queda solo en *Logs*.
 - **Sobre Network Access:** `0.0.0.0/0` es una decisión consciente, no la causa de este problema. Render gratuito no tiene una IP de salida fija (paso 1.3). La protección está en el usuario `bitacora_app`, con privilegios mínimos, y en su contraseña larga y aleatoria, además del TLS de `mongodb+srv://`.
+
+### 503 `sin_transacciones` al activar o desactivar un productor o un usuario
+
+- **Síntoma:** activar o desactivar un productor o un usuario responde 503 con «No se pudo completar la acción en este momento. Inténtalo más tarde.» y el código `sin_transacciones`. En el registro del servidor aparece «MongoDB no admite transacciones: debe correr como replica set». El resto de la app funciona.
+- **Causa:** el MongoDB es standalone (código de error 20 de MongoDB, «Transaction numbers are only allowed on a replica set member or mongos»). Pasa en local si falta la configuración de replica set, nunca en Atlas.
+- **Solución:** configurar el replica set de un nodo ([«MongoDB como replica set de un nodo»](#mongodb-como-replica-set-de-un-nodo)). No se revisa al arrancar ni en `/salud`: un problema de configuración que solo afecta a esas dos operaciones no debe dejar fuera de servicio la app entera ni hacer que Render la reinicie en bucle.
+- **Variante:** si la URI lleva `?replicaSet=rs0` pero el servidor es standalone, falla **todo** con `ServerSelectionTimeoutError` (el cliente no encuentra un miembro de `rs0`) y `/salud` responde 503. La solución es la misma.
