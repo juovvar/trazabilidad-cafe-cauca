@@ -1,5 +1,6 @@
-# Integración continua: pruebas con pytest sobre un MongoDB efímero y búsqueda de
-# secretos con gitleaks en todo el historial. No usa ningún secret de GitHub.
+# Integración continua: pruebas con pytest sobre un MongoDB efímero, pruebas del
+# navegador con Playwright (pruebas_e2e/) y búsqueda de secretos con gitleaks en
+# todo el historial. No usa ningún secret de GitHub.
 # Cómo leer un fallo: documentacion/despliegue.md, «Integración continua (GitHub Actions)».
 
 name: Pruebas
@@ -51,25 +52,72 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements.txt
 
-      # Replica set de un nodo, la misma versión de Atlas. El miembro se anuncia
-      # como localhost:27017, que en el runner es el puerto publicado. Cada espera
-      # tiene su límite; si se agota, se muestran los logs del contenedor.
+      # Replica set de un nodo (las transacciones lo necesitan). El mismo script en
+      # el job `navegador`.
       - name: Levantar MongoDB como replica set de un nodo
-        run: |
-          docker run -d --name mongodb -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
-          mongo() { docker exec mongodb mongosh --quiet --eval "$1"; }
-          export -f mongo
-          if ! timeout 60 bash -c 'until mongo "db.adminCommand({ ping: 1 }).ok" >/dev/null 2>&1; do sleep 2; done'; then
-            echo "MongoDB no respondió al ping en 60 s."; docker logs mongodb; exit 1
-          fi
-          mongo 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
-          if ! timeout 60 bash -c 'until [ "$(mongo "db.hello().isWritablePrimary" 2>/dev/null)" = "true" ]; do sleep 2; done'; then
-            echo "El nodo no llegó a PRIMARY en 60 s."; docker logs mongodb; exit 1
-          fi
-          mongo 'rs.status().members[0].stateStr'
+        run: bash .github/scripts/levantar_mongodb.sh
 
       - name: Correr las pruebas
         run: python -m pytest
+
+  navegador:
+    name: navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Pruebas del navegador (Chromium) sobre la app real y el mismo MongoDB efímero.
+    # Si una falla, el trace y la captura quedan como artefacto `resultados-playwright`.
+    env:
+      MONGODB_URI: mongodb://localhost:27017/?replicaSet=rs0
+      NOMBRE_BD: bitacora_cafetera_ci
+      SECRET_KEY: solo-para-pruebas-en-ci-no-es-secreta
+      ENTORNO: desarrollo
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar Python (versión de .python-version)
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Instalar dependencias (con las de desarrollo)
+        run: python -m pip install -r requirements-dev.txt
+
+      # La versión de Chromium depende de la de Playwright, fijada en requirements-dev.txt.
+      - name: Caché de los navegadores de Playwright
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements-dev.txt') }}
+
+      # Con la caché solo instala las dependencias del sistema.
+      - name: Instalar Chromium y sus dependencias
+        run: python -m playwright install --with-deps chromium
+
+      - name: Levantar MongoDB como replica set de un nodo
+        run: bash .github/scripts/levantar_mongodb.sh
+
+      - name: Correr las pruebas del navegador
+        run: >-
+          python -m pytest pruebas_e2e
+          --tracing retain-on-failure
+          --screenshot only-on-failure
+          --output test-results
+
+      - name: Subir el trace y las capturas si algo falló
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-playwright
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   secretos:
     name: secretos

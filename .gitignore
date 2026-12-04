@@ -14,6 +14,9 @@ env/
 .coverage
 htmlcov/
 
+# ---------- Playwright (trace y capturas de pruebas_e2e) ----------
+test-results/
+
 # ---------- Claude Code (configuración personal) ----------
 .claude/settings.local.json
 

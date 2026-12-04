@@ -316,6 +316,21 @@ python -m pytest
 - GitHub Actions las corre en cada push y pull request a `main` y `desarrollo`, contra MongoDB 8.0 en un contenedor como replica set de un nodo y sin secretos, y gitleaks revisa todo el historial en busca de secretos filtrados. Detalles y cómo leer un fallo en [`documentacion/despliegue.md`](documentacion/despliegue.md#integración-continua-github-actions).
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.
 
+### Pruebas del navegador (Playwright)
+
+Unas pocas pruebas de flujos completos en Chromium prueban el JavaScript de las pantallas sobre la app real: inicio de sesión y bloqueo, entrada a la demo con la guía, registrar un lote, la cata a ciegas, los avisos que se cierran solos y los límites de fechas. Cada una falla si la consola del navegador muestra un error de JavaScript o una violación de la CSP. Están en `pruebas_e2e/`, fuera de la suite anterior: `python -m pytest` no las corre.
+
+```powershell
+pip install -r requirements-dev.txt        # Playwright y pytest-playwright (Render no los instala)
+python -m playwright install chromium      # una sola vez: descarga Chromium
+python -m pytest pruebas_e2e
+```
+
+- Usan el mismo MongoDB local como replica set, la misma base `bitacora_cafetera_pruebas` y la misma guardia que la suite principal. La app corre en un hilo del propio pytest: no hace falta arrancar Flask.
+- `--headed` muestra el navegador mientras corren.
+- Para revisar un fallo: `python -m pytest pruebas_e2e --tracing retain-on-failure`, y luego `python -m playwright show-trace test-results/<prueba>/trace.zip`.
+- En GitHub Actions las corre el job `navegador`, que sube el trace y las capturas como artefacto si algo falla.
+
 ## Estructura del proyecto
 
 ```
@@ -335,10 +350,12 @@ python -m pytest
 │   └── semillas/          Generador de los datos de demostración
 ├── herramientas/          Scripts: crear colecciones, crear el administrador y cargar la demostración
 ├── pruebas/               Pruebas con pytest
+├── pruebas_e2e/           Pruebas del navegador con Playwright
 ├── documentacion/         Propuesta, modelo de datos, flujos y despliegue
 ├── disenos/               Maquetas, capturas de las 52 pantallas e identidad visual
 ├── wsgi.py                Punto de entrada (Flask en local, Gunicorn en Render)
-└── requirements.txt       Dependencias con versiones fijas
+├── requirements.txt       Dependencias con versiones fijas
+└── requirements-dev.txt   Dependencias de desarrollo (Playwright)
 ```
 
 Los archivos de `base_de_datos/validadores/`, `base_de_datos/indices/` y `base_de_datos/consultas/` se generan desde el código con `python -m herramientas.crear_colecciones` (o con `--solo-exportar`, sin conectarse a MongoDB).

@@ -119,6 +119,19 @@ Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea a
 
 GitHub Actions corre las mismas pruebas en cada push y pull request a `main` y `desarrollo`: ver [Integración continua](#integración-continua-github-actions).
 
+**Pruebas del navegador (Playwright).** Están en `pruebas_e2e/`, fuera de `testpaths`, y sus dependencias en `requirements-dev.txt` (Render instala solo `requirements.txt`):
+
+```bash
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+python -m pytest pruebas_e2e
+```
+
+- `pruebas_e2e/conftest.py` reutiliza la guardia de MongoDB local y las fixtures `bd` y `bd_limpia` de `pruebas/conftest.py`, así que usan la misma base y el mismo chequeo de replica set.
+- Levanta la app con el servidor de werkzeug en un hilo de pytest (un servidor por sesión, una app nueva por prueba) y carga los datos con `cargar` de `herramientas/cargar_demostracion.py`.
+- El reloj está fijo en `MOMENTO` (20 nov 2026, 10:00 en Colombia): en el navegador con `context.clock` y en el servidor con `monkeypatch` de `ahora_utc`.
+- `--headed` muestra el navegador. `--tracing retain-on-failure` guarda el trace de lo que falle en `test-results/`.
+
 ### 8. Cargar los datos de demostración (opcional)
 
 Después de `crear_colecciones` (paso 4). **Si actualizaste el código** (por ejemplo, cuando llegó `es_demo` al validador de `usuarios`), vuelve a correr primero `python -m herramientas.crear_colecciones`, que actualiza los validadores con `collMod`. Si el validador de la base no es el de la aplicación, el script se niega a correr («Faltan colecciones o validadores al día (usuarios)»).
@@ -440,7 +453,7 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 ### Job `pruebas`
 
 - `ubuntu-latest`, Python de `.python-version` (3.14, la misma de Render) con la caché de pip basada en `requirements.txt`. Instala `requirements.txt` y corre `python -m pytest` completo.
-- MongoDB **8.0** (`mongo:8.0`, la versión de Atlas M0 en producción) como **replica set de un nodo**, porque las transacciones no funcionan en un standalone. No va como contenedor de servicio (`services:`), que no permite cambiar el comando del contenedor y por tanto no admite `--replSet`. Lo levanta el paso «Levantar MongoDB como replica set de un nodo», solo con `docker` y `mongosh` del contenedor, sin acciones de terceros:
+- MongoDB **8.0** (`mongo:8.0`, la versión de Atlas M0 en producción) como **replica set de un nodo**, porque las transacciones no funcionan en un standalone. No va como contenedor de servicio (`services:`), que no permite cambiar el comando del contenedor y por tanto no admite `--replSet`. Lo levanta el paso «Levantar MongoDB como replica set de un nodo» con el script `.github/scripts/levantar_mongodb.sh` (el mismo en el job `navegador`), solo con `docker` y `mongosh` del contenedor, sin acciones de terceros:
   1. `docker run -d --name mongodb -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all`.
   2. Espera a que responda el `ping` (hasta 60 s).
   3. `rs.initiate` con el miembro `localhost:27017`, que en el runner es el puerto publicado.
@@ -451,6 +464,13 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 - Las pruebas usan siempre la base `bitacora_cafetera_pruebas` (`pruebas/conftest.py`), que se niega a correr si `NOMBRE_BD` tiene ese mismo nombre; por eso `NOMBRE_BD` es otro.
 - **Si cambian las variables obligatorias** (`VARIABLES_OBLIGATORIAS` en `aplicacion/configuracion.py`), hay que agregarlas al `env` del workflow.
 
+### Job `navegador`
+
+- Separado de `pruebas`, con las mismas variables y el mismo MongoDB (el script `.github/scripts/levantar_mongodb.sh`).
+- Instala `requirements-dev.txt` (caché de pip sobre los dos archivos de requisitos) y Chromium con `python -m playwright install --with-deps chromium`. Los navegadores se guardan con `actions/cache` en `~/.cache/ms-playwright`, con una clave que cambia con `requirements-dev.txt` (la versión de Playwright fija la de Chromium); con la caché, el paso solo instala las dependencias del sistema.
+- Corre `python -m pytest pruebas_e2e --tracing retain-on-failure --screenshot only-on-failure --output test-results`.
+- Si algo falla, sube `test-results/` como el artefacto **`resultados-playwright`** (7 días): por prueba fallida, `trace.zip` y la captura final.
+
 ### Job `secretos`
 
 - Descarga el repositorio con todo el historial (`fetch-depth: 0`) y corre **gitleaks** (`gitleaks git --redact`) sobre todos los commits, no solo los nuevos.
@@ -459,16 +479,17 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 
 ### Cómo leer un fallo
 
-1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas` o `secretos`) → el paso marcado con ✗.
+1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas`, `navegador` o `secretos`) → el paso marcado con ✗.
 2. **Falla «Correr las pruebas»:** al final del log, pytest resume las pruebas fallidas con líneas `FAILED pruebas/test_x.py::test_y - motivo`. Más arriba está el detalle de cada una (el `assert` y los valores). Para reproducirla en local: `python -m pytest pruebas/test_x.py::test_y`.
    - Si pasa en local y falla en el CI, sospechar de algo propio de la máquina: rutas o mayúsculas en nombres de archivo (Linux las distingue), un valor que viene del `.env`, la zona horaria del sistema o la versión de MongoDB.
    - «No se pudo conectar a MongoDB» o «no es replica set»: el contenedor o el replica set no quedaron listos. Revisar el paso «Levantar MongoDB como replica set de un nodo» y volver a correr (*Re-run jobs*).
-3. **Falla «Levantar MongoDB como replica set de un nodo»:** el log dice qué espera se agotó (ping o PRIMARY) y muestra `docker logs mongodb`. Si fue la descarga de la imagen o un arranque lento, basta con *Re-run jobs*.
-4. **Falla «Instalar dependencias»:** una versión de `requirements.txt` no existe o no tiene paquete para Python 3.14.
-5. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
+3. **Falla «Correr las pruebas del navegador» (job `navegador`):** el log muestra `FAILED pruebas_e2e/test_x.py::test_y[chromium]` y el motivo: el localizador que no apareció (con una foto del árbol de accesibilidad) o «El navegador mostró errores», con el mensaje de la consola (JavaScript o CSP). Para verlo paso a paso, en el resumen de la ejecución descarga el artefacto `resultados-playwright`, descomprímelo y abre el `trace.zip` de la prueba con `python -m playwright show-trace trace.zip` (o arrástralo a [trace.playwright.dev](https://trace.playwright.dev), que lo abre en el navegador sin subirlo). El trace tiene cada acción con su captura, la consola y las peticiones. En local: `python -m pytest pruebas_e2e/test_x.py --headed`.
+4. **Falla «Levantar MongoDB como replica set de un nodo»:** el log dice qué espera se agotó (ping o PRIMARY) y muestra `docker logs mongodb`. Si fue la descarga de la imagen o un arranque lento, basta con *Re-run jobs*.
+5. **Falla «Instalar dependencias»:** una versión de `requirements.txt` (o de `requirements-dev.txt`) no existe o no tiene paquete para Python 3.14.
+6. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
    - **Si es un secreto real:** hay que rotarlo (cambiar la contraseña o la clave en Atlas o en Render). Borrarlo en un commit nuevo no basta, porque sigue en el historial.
    - **Si es un falso positivo:** se decide de forma explícita si se agrega a una lista de permitidos (`.gitleaks.toml`), con el commit o la ruta concretos.
-6. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
+7. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
 
 ## Problemas conocidos
 
