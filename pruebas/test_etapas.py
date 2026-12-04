@@ -7,7 +7,7 @@ el filtro del update_one) y completar el secado deja el lote listo para cata.
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
@@ -26,6 +26,8 @@ from pruebas.conftest import (
 )
 
 AURELIO = datos_ejemplo.ID_PRODUCTOR_AURELIO
+# 21:30 del 3 de diciembre en Colombia: en UTC ya es el 4 (paso 2H).
+NOCHE_EN_COLOMBIA = datetime(2026, 12, 4, 2, 30, tzinfo=timezone.utc)
 ID_FALSO = str(ObjectId())
 
 # Datos de cada etapa: parciales (en curso) y completos.
@@ -75,8 +77,12 @@ def _dia(dias_atras):
 # Fechas del caso normal, dentro de los límites de catalogos.py: cosecha hace 20 a
 # 18 días; beneficio desde hace 18 hasta FIN_BENEFICIO (lavado 3 días, honey 2,
 # natural 8, que pide al menos 7); secado desde ahí hasta hace 2 días.
-COSECHA = {"fecha_inicio": _dia(20), "fecha_fin": _dia(18)}
 FIN_BENEFICIO = {"lavado": 15, "honey": 16, "natural": 10}
+
+
+def _cosecha():
+    """Se calcula al ejecutar la prueba, no al recolectarla: la suite puede cruzar la medianoche."""
+    return {"fecha_inicio": _dia(20), "fecha_fin": _dia(18)}
 
 
 def _medianoche_utc(texto):
@@ -111,7 +117,7 @@ def _guardar(cliente, lote_id, etapa, datos, token=None):
     return enviar(cliente, _ruta(lote_id, etapa), datos, token=token, metodo="PUT")
 
 
-def _crear_lote(cliente, proceso="lavado", kg_cereza=860):
+def _crear_lote(cliente, proceso="lavado", kg_cereza=860, cosecha=None):
     respuesta = enviar(
         cliente,
         "/api/lotes",
@@ -121,7 +127,7 @@ def _crear_lote(cliente, proceso="lavado", kg_cereza=860):
             "proceso": proceso,
             "kg_cereza": kg_cereza,
             "porcentaje_madura": 88,
-            **COSECHA,
+            **(cosecha or _cosecha()),
         },
     )
     assert respuesta.status_code == 201, respuesta.get_json()
@@ -174,7 +180,7 @@ def otro(app, bd_limpia):
         cliente_b,
         "/api/lotes",
         {"finca_id": str(finca["_id"]), "variedad": "castillo", "proceso": "lavado",
-         "kg_cereza": 500, "porcentaje_madura": 90, **COSECHA},
+         "kg_cereza": 500, "porcentaje_madura": 90, **_cosecha()},
     )
     assert respuesta.status_code == 201
     return cliente_b, ObjectId(respuesta.get_json()["lote"]["_id"])
@@ -458,6 +464,19 @@ def test_fecha_futura(cliente, productor, bd_limpia, campo):
     respuesta = _guardar(cliente, lote_id, "beneficio", _beneficio(**{campo: manana}))
     assert respuesta.status_code == 400
     assert _errores(respuesta)[campo] == "La fecha no puede ser futura."
+
+
+def test_de_noche_manana_en_colombia_es_futuro_aunque_en_utc_sea_hoy(cliente, productor, bd_limpia, monkeypatch):
+    """A las 21:30 del 3 en Colombia (02:30Z del 4), el 4 es futuro y el 3 es hoy."""
+    monkeypatch.setattr(fechas, "ahora_utc", lambda: NOCHE_EN_COLOMBIA)
+    lote_id = _crear_lote(cliente, cosecha={"fecha_inicio": "2026-12-02", "fecha_fin": "2026-12-02"})
+    antes = bd_limpia.lotes.find_one({"_id": lote_id})
+    respuesta = _guardar(cliente, lote_id, "beneficio", _beneficio(accion="guardar", fecha_inicio="2026-12-04"))
+    assert respuesta.status_code == 400
+    assert _errores(respuesta)["fecha_inicio"] == "La fecha no puede ser futura."
+    _sin_cambios(bd_limpia, lote_id, antes)
+    respuesta = _guardar(cliente, lote_id, "beneficio", _beneficio(accion="guardar", fecha_inicio="2026-12-03"))
+    assert respuesta.status_code == 200, respuesta.get_json()
 
 
 def test_fecha_de_fin_al_guardar_en_curso(cliente, productor, bd_limpia):

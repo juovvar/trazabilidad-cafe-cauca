@@ -58,7 +58,7 @@ def panel():
     # Solo el saludo y la fecha van en el HTML; las cifras las trae paginas/panel.js
     # desde /api/panel, que aplica el alcance y la cata a ciegas de cada rol.
     ahora = fechas.ahora_colombia()
-    hoy = ahora.date()
+    hoy = fechas.hoy_colombia()
     return render_template(
         "panel.html",
         rol=g.usuario["rol"],

@@ -8,7 +8,7 @@ Catador: sin acceso. Las etapas Beneficio y Secado son del paso 4d.
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
@@ -464,6 +464,35 @@ def test_fecha_de_fin_futura(cliente, productor, bd_limpia):
     respuesta = _crear(cliente, fecha_fin=manana)
     assert respuesta.status_code == 400
     assert respuesta.get_json()["campos"]["fecha_fin"] == "La fecha no puede ser futura."
+
+
+# 21:30 del 3 de diciembre en Colombia: en UTC ya es el 4 (paso 2H).
+NOCHE_EN_COLOMBIA = datetime(2026, 12, 4, 2, 30, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("instante", "dia"),
+    [
+        (NOCHE_EN_COLOMBIA, date(2026, 12, 3)),
+        (datetime(2026, 12, 4, 4, 59, tzinfo=timezone.utc), date(2026, 12, 3)),
+        (datetime(2026, 12, 4, 5, 0, tzinfo=timezone.utc), date(2026, 12, 4)),
+    ],
+    ids=["21:30 en Colombia", "23:59 en Colombia", "medianoche en Colombia"],
+)
+def test_hoy_es_el_dia_de_colombia_no_el_de_utc(monkeypatch, instante, dia):
+    monkeypatch.setattr(fechas, "ahora_utc", lambda: instante)
+    assert fechas.hoy_colombia() == dia
+
+
+def test_de_noche_manana_en_colombia_es_futuro_aunque_en_utc_sea_hoy(cliente, productor, bd_limpia, monkeypatch):
+    """A las 21:30 del 3 en Colombia (02:30Z del 4), el 4 es futuro y el 3 es hoy."""
+    monkeypatch.setattr(fechas, "ahora_utc", lambda: NOCHE_EN_COLOMBIA)
+    respuesta = _crear(cliente, fecha_inicio="2026-12-03", fecha_fin="2026-12-04")
+    assert respuesta.status_code == 400
+    assert respuesta.get_json()["campos"] == {"fecha_fin": "La fecha no puede ser futura."}
+    assert bd_limpia.lotes.count_documents({}) == 0
+    respuesta = _crear(cliente, fecha_inicio="2026-12-03", fecha_fin="2026-12-03")
+    assert respuesta.status_code == 201, respuesta.get_json()
 
 
 def test_fecha_de_fin_anterior_al_inicio(cliente, productor, bd_limpia):

@@ -18,6 +18,7 @@ from aplicacion.servicios import etapas as servicio_etapas
 from aplicacion.utilidades import fechas
 from pruebas.conftest import crear_usuario_prueba, enviar, iniciar, nuevo_cliente, token_csrf
 from pruebas.test_etapas import (  # noqa: F401 (productor y otro son fixtures)
+    NOCHE_EN_COLOMBIA,
     SECADO_COMPLETO,
     _crear_lote,
     _dia,
@@ -291,9 +292,11 @@ def test_el_inicio_puede_ser_el_mismo_dia_de_la_cata(cliente, productor, bd_limp
 @pytest.mark.parametrize(
     ("cambios", "campo"),
     [
-        ({"fecha_inicio": _dia(-1)}, "fecha_inicio"),
-        ({"fecha_fin": _dia(-1)}, "fecha_fin"),
-        ({"fecha_inicio": _dia(0), "fecha_fin": _dia(1)}, "fecha_fin"),
+        # Un entero son días atrás y se convierte al ejecutar la prueba, no al recolectarla:
+        # si la suite cruza la medianoche de Colombia, «mañana» ya sería «hoy» (paso 2H).
+        ({"fecha_inicio": -1}, "fecha_inicio"),
+        ({"fecha_fin": -1}, "fecha_fin"),
+        ({"fecha_inicio": 0, "fecha_fin": 1}, "fecha_fin"),
         ({"fecha_fin": None}, "fecha_fin"),
         ({"fecha_inicio": "2026-02-30"}, "fecha_inicio"),
         ({"fecha_inicio": "22/11/2026"}, "fecha_inicio"),
@@ -301,12 +304,29 @@ def test_el_inicio_puede_ser_el_mismo_dia_de_la_cata(cliente, productor, bd_limp
     ids=["inicio futuro", "fin futuro", "fin antes del inicio", "completar sin fin", "no existe", "otro formato"],
 )
 def test_fechas_invalidas(cliente, productor, bd_limpia, cambios, campo):
+    cambios = {clave: _dia(valor) if isinstance(valor, int) else valor for clave, valor in cambios.items()}
     lote_id = _catado(cliente, bd_limpia)
     antes = bd_limpia.lotes.find_one({"_id": lote_id})
     respuesta = _vender(cliente, lote_id, _venta(**cambios))
     assert respuesta.status_code == 400
     assert campo in _errores(respuesta)
     _sin_cambios(bd_limpia, lote_id, antes)
+
+
+@pytest.mark.parametrize("campo", ["fecha_inicio", "fecha_fin"])
+def test_de_noche_manana_en_colombia_es_futuro_aunque_en_utc_sea_hoy(cliente, productor, bd_limpia, monkeypatch, campo):
+    """El caso del CI: a las 21:30 del 3 en Colombia (02:30Z del 4), el 4 es futuro y el 3 es hoy."""
+    monkeypatch.setattr(fechas, "ahora_utc", lambda: NOCHE_EN_COLOMBIA)
+    lote_id = _catado(cliente, bd_limpia)  # cata el 2 de diciembre
+    antes = bd_limpia.lotes.find_one({"_id": lote_id})
+    respuesta = _vender(cliente, lote_id, _venta(**{campo: "2026-12-04"}))
+    assert respuesta.status_code == 400
+    assert _errores(respuesta)[campo] == "La fecha no puede ser futura."
+    _sin_cambios(bd_limpia, lote_id, antes)
+
+    respuesta = _vender(cliente, lote_id, _venta(fecha_inicio="2026-12-03", fecha_fin="2026-12-03"))
+    assert respuesta.status_code == 200, respuesta.get_json()
+    assert respuesta.get_json()["lote"]["estado"] == "vendido"
 
 
 def test_fecha_de_fin_al_guardar_en_curso(cliente, productor, bd_limpia):
