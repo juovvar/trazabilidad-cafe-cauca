@@ -2,6 +2,7 @@
 {% from "_macros.html" import icono, error_campo, alerta %}
 {#
   Usuarios (capturas 41 y 47). Solo el administrador.
+  La tabla va a todo el ancho; crear y editar se hacen en un diálogo.
   La contraseña temporal la genera el sistema al crear o restablecer, y se
   muestra una sola vez en un diálogo (estaticos/js/dialogos.js).
 #}
@@ -14,100 +15,104 @@
 
 {% block contenido %}
 <div class="contenedor contenedor--ancho">
-  <div class="pila pila--1">
-    <h1 class="titulo">Usuarios</h1>
-    <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+  <div class="encabezado">
+    <div class="pila pila--1">
+      <h1 class="titulo">Usuarios</h1>
+      <p class="cuenta" id="cuenta" aria-live="polite">Cargando…</p>
+    </div>
+    <button class="btn btn--principal" id="boton-nuevo" type="button">{{ icono("mas", "icono icono--sm") }}<span>Crear usuario</span></button>
   </div>
 
-  <div class="col-ancha">
-    <section class="pila pila--6" aria-label="Lista de usuarios">
-      {{ alerta("aviso-lista", "alerta--ok", autocierre=true) }}
-      {{ alerta("alerta-lista") }}
+  <section class="pila pila--6" aria-label="Lista de usuarios">
+    {{ alerta("aviso-lista", "alerta--ok", autocierre=true) }}
+    {{ alerta("alerta-lista") }}
 
-      <div class="tabla-caja">
-        <table class="tabla tabla--tarjetas" id="tabla-usuarios">
-          <caption class="oculto">Usuarios del sistema</caption>
-          <thead>
-            <tr>
-              <th scope="col">Nombre</th>
-              <th scope="col">Correo</th>
-              <th scope="col">Rol</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Último ingreso</th>
-              <th scope="col"><span class="oculto">Acciones</span></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p class="sec" id="estado-lista" role="status" hidden></p>
-    </section>
+    {# Enfocable: si la tabla desborda en una pantalla chica, se desplaza con el teclado. #}
+    <div class="tabla-caja" tabindex="0" role="region" aria-label="Tabla de usuarios">
+      <table class="tabla tabla--tarjetas" id="tabla-usuarios">
+        <caption class="oculto">Usuarios del sistema</caption>
+        <thead>
+          <tr>
+            <th scope="col">Nombre y correo</th>
+            <th scope="col">Rol</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Último ingreso</th>
+            <th scope="col"><span class="oculto">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="sec" id="estado-lista" role="status" hidden></p>
+  </section>
 
-    <section class="panel-lateral" aria-labelledby="titulo-form">
-      <h2 class="titulo-sec" id="titulo-form">Crear usuario</h2>
+  {# El formulario de crear y editar se abre en un diálogo (js/dialogos.js, abrir):
+     paginas/usuarios.js lo mueve allí y lo devuelve aquí al cerrar. #}
+  <div id="contenedor-form" hidden>
+    <form class="pila" id="form-usuario" novalidate>
       {{ alerta("alerta-form") }}
 
-      <form class="pila" id="form-usuario" novalidate>
-        <div class="campo">
-          <label class="campo__label" for="nombre">Nombre completo</label>
-          <input class="input" id="nombre" name="nombre" type="text" maxlength="80" autocomplete="off" required aria-describedby="error-nombre">
-          {{ error_campo("nombre") }}
+      <div class="campo">
+        <label class="campo__label" for="nombre">Nombre completo</label>
+        <input class="input" id="nombre" name="nombre" type="text" maxlength="80" autocomplete="off" required aria-describedby="error-nombre">
+        {{ error_campo("nombre") }}
+      </div>
+
+      <div class="campo">
+        <label class="campo__label" for="correo">Correo</label>
+        <input class="input" id="correo" name="correo" type="email" inputmode="email" maxlength="254" autocomplete="off" required aria-describedby="error-correo">
+        {{ error_campo("correo") }}
+      </div>
+
+      <fieldset class="fieldset" id="grupo-rol" aria-describedby="error-rol">
+        <legend class="campo__label">Rol</legend>
+        <div class="opciones">
+          <label class="opcion">
+            <input type="radio" name="rol" value="productor">
+            <span class="opcion__texto"><span class="opcion__titulo">Productor</span><span class="opcion__det">Registra sus fincas y lotes</span></span>
+            {{ icono("chulo", "icono opcion__ok") }}
+          </label>
+          <label class="opcion">
+            <input type="radio" name="rol" value="catador">
+            <span class="opcion__texto"><span class="opcion__titulo">Catador</span><span class="opcion__det">Califica lotes listos para cata</span></span>
+            {{ icono("chulo", "icono opcion__ok") }}
+          </label>
+          {# Solo el administrador principal crea administradores (flujos.md, 4.5). #}
+          {% if puede_crear_administradores %}
+          <label class="opcion">
+            <input type="radio" name="rol" value="administrador">
+            <span class="opcion__texto"><span class="opcion__titulo">Administrador</span><span class="opcion__det">Ve todo y gestiona usuarios</span></span>
+            {{ icono("chulo", "icono opcion__ok") }}
+          </label>
+          {% endif %}
         </div>
+        {{ error_campo("rol") }}
+      </fieldset>
 
-        <div class="campo">
-          <label class="campo__label" for="correo">Correo</label>
-          <input class="input" id="correo" name="correo" type="email" inputmode="email" maxlength="254" autocomplete="off" required aria-describedby="error-correo">
-          {{ error_campo("correo") }}
+      <div class="campo" id="campo-productor" hidden>
+        <label class="campo__label" for="productor_id">Productor</label>
+        <div class="pila pila--2" id="selector-productor">
+          <select class="select" id="productor_id" name="productor_id" aria-describedby="ayuda-productor atajo-productores error-productor_id">
+            <option value="">Elige el productor</option>
+          </select>
+          <p class="campo__ayuda" id="ayuda-productor">Solo aparecen los productores activos que todavía no tienen cuenta.</p>
         </div>
+        <p class="campo__ayuda" id="sin-productores" hidden>Todos los productores activos ya tienen cuenta.</p>
+        <p class="campo__ayuda" id="atajo-productores">¿No está? Regístralo primero en <a href="{{ url_for('paginas.productores') }}">Productores</a>.</p>
+        {{ error_campo("productor_id") }}
+      </div>
 
-        <fieldset class="fieldset" id="grupo-rol" aria-describedby="error-rol">
-          <legend class="campo__label">Rol</legend>
-          <div class="opciones">
-            <label class="opcion">
-              <input type="radio" name="rol" value="productor">
-              <span class="opcion__texto"><span class="opcion__titulo">Productor</span><span class="opcion__det">Registra sus fincas y lotes</span></span>
-              {{ icono("chulo", "icono opcion__ok") }}
-            </label>
-            <label class="opcion">
-              <input type="radio" name="rol" value="catador">
-              <span class="opcion__texto"><span class="opcion__titulo">Catador</span><span class="opcion__det">Califica lotes listos para cata</span></span>
-              {{ icono("chulo", "icono opcion__ok") }}
-            </label>
-            {# Solo el administrador principal crea administradores (flujos.md, 4.5). #}
-            {% if puede_crear_administradores %}
-            <label class="opcion">
-              <input type="radio" name="rol" value="administrador">
-              <span class="opcion__texto"><span class="opcion__titulo">Administrador</span><span class="opcion__det">Ve todo y gestiona usuarios</span></span>
-              {{ icono("chulo", "icono opcion__ok") }}
-            </label>
-            {% endif %}
-          </div>
-          {{ error_campo("rol") }}
-        </fieldset>
+      <p class="campo__ayuda" id="nota-temporal">El sistema genera una contraseña temporal y te la muestra una sola vez. La persona la cambia la primera vez que entra.</p>
 
-        <div class="campo" id="campo-productor" hidden>
-          <label class="campo__label" for="productor_id">Productor</label>
-          <div class="pila pila--2" id="selector-productor">
-            <select class="select" id="productor_id" name="productor_id" aria-describedby="ayuda-productor atajo-productores error-productor_id">
-              <option value="">Elige el productor</option>
-            </select>
-            <p class="campo__ayuda" id="ayuda-productor">Solo aparecen los productores activos que todavía no tienen cuenta.</p>
-          </div>
-          <p class="campo__ayuda" id="sin-productores" hidden>Todos los productores activos ya tienen cuenta.</p>
-          <p class="campo__ayuda" id="atajo-productores">¿No está? Regístralo primero en <a href="{{ url_for('paginas.productores') }}">Productores</a>.</p>
-          {{ error_campo("productor_id") }}
-        </div>
+      <p class="peq sec" id="nota-registro">No hay registro abierto: solo la cooperativa crea usuarios.</p>
 
-        <p class="campo__ayuda" id="nota-temporal">El sistema genera una contraseña temporal y te la muestra una sola vez. La persona la cambia la primera vez que entra.</p>
-
-        <button class="btn btn--principal btn--bloque" id="boton-guardar" type="submit">
+      <div class="dialogo__acciones">
+        <button class="btn btn--secundario" id="boton-cancelar" type="button">Cancelar</button>
+        <button class="btn btn--principal" id="boton-guardar" type="submit">
           {{ icono("chulo", "icono icono--sm") }}<span data-texto>Crear usuario</span>
         </button>
-        <button class="btn btn--secundario btn--bloque" id="boton-cancelar" type="button" hidden>Cancelar edición</button>
-
-        <p class="peq sec" id="nota-registro">No hay registro abierto: solo la cooperativa crea usuarios.</p>
-      </form>
-    </section>
+      </div>
+    </form>
   </div>
 </div>
 {% endblock %}

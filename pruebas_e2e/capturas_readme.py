@@ -20,16 +20,13 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from aplicacion.servicios.usuarios import crear_usuario
-from pruebas.conftest import CONTRASENA_PRUEBA
-from pruebas_e2e.conftest import GUIA_POR_ROL, entrar_demo, iniciar_sesion
+from pruebas_e2e.conftest import GUIA_POR_ROL, entrar_como_administrador, entrar_demo
 
 CARPETA = Path(__file__).resolve().parents[1] / "documentacion" / "capturas"
 
 VENTANA = {"width": 1440, "height": 900}
 VENTANA_CELULAR = {"width": 390, "height": 844}
 
-CORREO_ADMIN = "administracion@cooperativa.test"
 LOTE_VENDIDO = "CAU-2026-0011"  # Honey rojo de Alto de los Andes, con sus 4 etapas y la cata.
 LOTE_POR_CATAR = "CAU-2026-0025"  # Honey de Rosa, listo para cata.
 
@@ -61,19 +58,6 @@ def capturar(page, nombre, pagina_completa=False):
     page.mouse.move(titulo["x"] + 2, titulo["y"] + 2)
     page.evaluate("() => document.activeElement && document.activeElement.blur()")
     page.screenshot(path=CARPETA / nombre, full_page=pagina_completa, animations="disabled", caret="hide")
-
-
-def entrar_como_administrador(page, bd):
-    crear_usuario(
-        bd,
-        nombre="Ana Lucía Bolaños",
-        correo=CORREO_ADMIN,
-        contrasena=CONTRASENA_PRUEBA,
-        rol="administrador",
-        debe_cambiar=False,
-    )
-    iniciar_sesion(page, CORREO_ADMIN)
-    expect(page).to_have_url(re.compile(r"/panel$"))
 
 
 def _siguiente(page):

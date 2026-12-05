@@ -25,6 +25,7 @@ from werkzeug.serving import WSGIRequestHandler, make_server
 
 from aplicacion import crear_app
 from aplicacion.servicios import usuarios
+from aplicacion.servicios.usuarios import crear_usuario
 from aplicacion.utilidades import fechas
 from herramientas.cargar_demostracion import cargar
 from pruebas import conftest as base
@@ -148,6 +149,7 @@ def datos_demo(bd_limpia):
 # ---------- Ayudas ----------
 
 GUIA_POR_ROL = {"productor": "Guía del productor", "catador": "Guía del catador"}
+CORREO_ADMIN = "administracion@cooperativa.test"
 
 
 def iniciar_sesion(page, correo, contrasena=CONTRASENA_PRUEBA):
@@ -167,3 +169,17 @@ def entrar_demo(page, rol):
     expect(guia).to_be_visible()
     guia.get_by_role("button", name="Cerrar").click()
     expect(guia).to_be_hidden()
+
+
+def entrar_como_administrador(page, bd):
+    """Crea el administrador (sin contraseña temporal) y entra con él hasta el panel."""
+    crear_usuario(
+        bd,
+        nombre="Ana Lucía Bolaños",
+        correo=CORREO_ADMIN,
+        contrasena=CONTRASENA_PRUEBA,
+        rol="administrador",
+        debe_cambiar=False,
+    )
+    iniciar_sesion(page, CORREO_ADMIN)
+    expect(page).to_have_url(re.compile(r"/panel$"))

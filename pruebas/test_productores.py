@@ -62,6 +62,10 @@ def test_la_pagina_del_administrador(cliente, admin):
     assert pagina.status_code == 200
     texto = pagina.get_data(as_text=True)
     assert "Nuevo productor" in texto
+    # Paso 9B: tabla a todo el ancho y formulario en un diálogo (lo abre #boton-nuevo).
+    assert 'id="boton-nuevo"' in texto
+    assert 'id="contenedor-form" hidden' in texto
+    assert "col-ancha" not in texto
     assert '<option value="Cajibío">' in texto
 
 

@@ -371,7 +371,6 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .cuenta { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--color-tinta-suave); }
 .tabla .persona { display: flex; flex-direction: column; line-height: 1.3; }
 .tabla .persona span { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
-.panel-lateral { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-6); border: var(--borde-fuerte); }
 .titulo-sec--limpio { border: 0; padding: 0; }
 .reporte__titulo { font-size: var(--fs-lg); font-weight: 700; }
 .m-auto { margin-top: auto; }
@@ -552,8 +551,13 @@ button.barra-inf__item { padding: 0; border-width: 4px 0 0; border-style: solid;
 }
 
 /* ---------- Pantallas del administrador (productores y usuarios) ---------- */
+/* La tabla va a todo el ancho y el formulario se abre en un diálogo (paso 9B).
+   Para que quepa a 1280 px: los botones de «Acciones» pasan a otra línea si hace
+   falta (cada botón entero) y el correo bajo el nombre se corta donde sea. */
 .contenedor--ancho { max-width: 1320px; }
 .fila--acciones { justify-content: flex-end; gap: var(--sp-1) var(--sp-4); }
+.tabla .acciones { white-space: normal; }
+.tabla .persona span { overflow-wrap: anywhere; }
 .dialogo__titulo { font-size: var(--fs-xl); line-height: 1.25; }
 .dialogo .grupo > .input { min-width: 0; }
 /* position: relative es obligatorio: .oculto (caption y «Acciones» del encabezado) es

@@ -79,7 +79,13 @@ def test_la_pagina_es_solo_del_administrador(cliente, bd_limpia, rol):
 def test_la_pagina_del_administrador(cliente, admin):
     pagina = cliente.get("/usuarios")
     assert pagina.status_code == 200
-    assert "Crear usuario" in pagina.get_data(as_text=True)
+    texto = pagina.get_data(as_text=True)
+    assert "Crear usuario" in texto
+    # Paso 9B: tabla a todo el ancho y formulario en un diálogo (lo abre #boton-nuevo).
+    assert 'id="boton-nuevo"' in texto
+    assert 'id="contenedor-form" hidden' in texto
+    assert "col-ancha" not in texto
+    assert '<th scope="col">Correo</th>' not in texto
 
 
 def test_crear_usuario_tiene_el_atajo_a_productores(cliente, admin):

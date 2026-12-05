@@ -1,10 +1,12 @@
 // Pantalla «Usuarios» (capturas 41 y 47). Solo el administrador.
 // La contraseña temporal la genera el backend y llega una sola vez, en la
 // respuesta de crear o de restablecer. Se muestra en un diálogo y se descarta.
+// Crear y editar se hacen en otro diálogo (abrir de dialogos.js): el <form> de la
+// plantilla se mueve al diálogo al abrirlo y vuelve a #contenedor-form al cerrarlo.
 
 import { irA, pedir } from "../api.js";
 import { buscar, crear, icono, mostrar, ocultar, ponerTexto } from "../dom.js";
-import { confirmar, mostrarContrasenaTemporal } from "../dialogos.js";
+import { abrir, confirmar, mostrarContrasenaTemporal } from "../dialogos.js";
 import { ETIQUETAS_ROL, contar, formatearFecha } from "../formato.js";
 import {
   enfocarPrimerError,
@@ -23,8 +25,9 @@ const estadoLista = buscar("#estado-lista");
 const avisoLista = buscar("#aviso-lista");
 const alertaLista = buscar("#alerta-lista");
 
+const botonNuevo = buscar("#boton-nuevo");
+const contenedorForm = buscar("#contenedor-form");
 const formulario = buscar("#form-usuario");
-const tituloForm = buscar("#titulo-form");
 const alertaForm = buscar("#alerta-form");
 const botonGuardar = buscar("#boton-guardar");
 const botonCancelar = buscar("#boton-cancelar");
@@ -38,6 +41,7 @@ const nombre = buscar("#nombre");
 const correo = buscar("#correo");
 
 let editando = null;
+let cerrarDialogo = null;
 let hayProductoresSinCuenta = true;
 
 // ---------- Lista ----------
@@ -82,11 +86,15 @@ function fila(usuario, esPropia) {
       botonTexto(usuario.activo ? "Desactivar" : "Activar", () => cambiarEstado(usuario)),
     ];
   }
+  // El correo va debajo del nombre, en la misma celda: así la tabla cabe a 1280 px.
   return crear(
     "tr",
-    {},
-    crear("td", {}, crear("strong", { texto: usuario.nombre })),
-    crear("td", { clase: "mono", texto: usuario.correo, atributos: { "data-etiqueta": "Correo" } }),
+    { atributos: { "data-id": usuario._id } },
+    crear(
+      "td",
+      {},
+      crear("span", { clase: "persona" }, crear("strong", { texto: usuario.nombre }), crear("span", { clase: "mono", texto: usuario.correo })),
+    ),
     crear("td", { texto: ETIQUETAS_ROL[usuario.rol] ?? usuario.rol, atributos: { "data-etiqueta": "Rol" } }),
     crear("td", { atributos: { "data-etiqueta": "Estado" } }, insigniaEstado(usuario.activo)),
     crear("td", {
@@ -163,35 +171,57 @@ for (const opcion of formulario.querySelectorAll('input[name="rol"]')) {
   });
 }
 
-// ---------- Formulario: crear y editar ----------
+// ---------- Formulario (en un diálogo): crear y editar ----------
 
 function terminarEdicion() {
   editando = null;
   formulario.reset();
   limpiarErrores(formulario);
   ocultar(alertaForm);
-  ponerTexto(tituloForm, "Crear usuario");
   ponerTexto(buscar("[data-texto]", botonGuardar), "Crear usuario");
   mostrar(grupoRol);
   mostrar(notaTemporal);
-  ocultar(botonCancelar);
   actualizarCampoProductor();
 }
+
+function abrirFormulario(titulo) {
+  cerrarDialogo = abrir({ titulo, contenido: [formulario], rol: "dialog", alEscape: cerrarFormulario });
+  nombre.focus();
+}
+
+/** Cierra sin guardar (Cancelar, Esc) o después de guardar. El foco vuelve al botón que lo abrió. */
+function cerrarFormulario() {
+  if (!cerrarDialogo) return;
+  const cerrar = cerrarDialogo;
+  cerrarDialogo = null;
+  terminarEdicion();
+  contenedorForm.append(formulario);
+  cerrar();
+}
+
+/** Tras recargar la tabla, el foco va al «Editar» de la misma fila (o a «Crear usuario»). */
+function enfocarFila(id) {
+  const fila = cuerpoTabla.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
+  const boton = [...(fila?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Editar");
+  (boton ?? botonNuevo).focus();
+}
+
+botonNuevo.addEventListener("click", () => {
+  terminarEdicion();
+  abrirFormulario("Crear usuario");
+});
 
 function empezarEdicion(usuario) {
   terminarEdicion();
   editando = usuario;
   nombre.value = usuario.nombre;
   correo.value = usuario.correo;
-  ponerTexto(tituloForm, `Editar a ${usuario.nombre}`);
   ponerTexto(buscar("[data-texto]", botonGuardar), "Guardar cambios");
   // El rol no se cambia nunca: solo nombre y correo.
   ocultar(grupoRol);
   ocultar(notaTemporal);
   campoProductor.hidden = true;
-  mostrar(botonCancelar);
-  tituloForm.scrollIntoView({ block: "nearest" });
-  nombre.focus();
+  abrirFormulario(`Editar a ${usuario.nombre}`);
 }
 
 function revisar(datos) {
@@ -212,7 +242,8 @@ function revisar(datos) {
 
 async function crearUsuario(datos) {
   const respuesta = await pedir("POST", "/api/usuarios", datos);
-  terminarEdicion();
+  // Primero se cierra el formulario: al pulsar «Listo», el foco vuelve a «Crear usuario».
+  cerrarFormulario();
   avisar(`Se creó la cuenta de ${respuesta.usuario.nombre}.`);
   await cargar();
   await mostrarContrasenaTemporal({
@@ -229,7 +260,7 @@ async function guardarEdicion(datos) {
     irA(respuesta.redirigir, "/iniciar-sesion");
     return;
   }
-  terminarEdicion();
+  cerrarFormulario();
   const cambioCorreo = datos.correo !== usuario.correo;
   avisar(
     cambioCorreo
@@ -237,6 +268,7 @@ async function guardarEdicion(datos) {
       : `Se guardaron los cambios de ${datos.nombre}.`,
   );
   await cargar();
+  enfocarFila(usuario._id);
 }
 
 formulario.addEventListener("submit", async (evento) => {
@@ -282,7 +314,7 @@ formulario.addEventListener("submit", async (evento) => {
   }
 });
 
-botonCancelar.addEventListener("click", terminarEdicion);
+botonCancelar.addEventListener("click", cerrarFormulario);
 
 for (const campo of [nombre, correo, selectorProductor]) {
   const evento = campo === selectorProductor ? "change" : "input";
@@ -343,7 +375,6 @@ async function cambiarEstado(usuario) {
 
   try {
     await pedir("POST", `/api/usuarios/${usuario._id}/${desactivar ? "desactivar" : "activar"}`);
-    if (editando?._id === usuario._id) terminarEdicion();
     avisar(`La cuenta de ${usuario.nombre} quedó ${desactivar ? "inactiva" : "activa"}.`);
     await cargar();
   } catch (error) {

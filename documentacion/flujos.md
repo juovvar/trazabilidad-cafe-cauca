@@ -93,9 +93,14 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 ### 3.1 Registrar un productor
 
 **Flujo normal**
-1. El administrador llena nombre, cédula, municipio (del catálogo del Cauca) y celular.
-2. El sistema valida con lista blanca: nombre de 3 a 80 caracteres, cédula de 6 a 10 dígitos, municipio del catálogo y celular de 10 dígitos que empiece por 3.
-3. Guarda el productor activo, y la lista lo muestra con la cédula enmascarada (`CC •••• 4821`).
+1. El administrador pulsa «Nuevo productor», en el encabezado de la lista. Se abre un diálogo con el formulario y el foco va a «Nombre completo».
+2. Llena nombre, cédula, municipio (del catálogo del Cauca) y celular.
+3. El sistema valida con lista blanca: nombre de 3 a 80 caracteres, cédula de 6 a 10 dígitos, municipio del catálogo y celular de 10 dígitos que empiece por 3. Los errores salen en cada campo y el diálogo sigue abierto.
+4. Guarda el productor activo, cierra el diálogo, y la lista lo muestra con la cédula enmascarada (`CC •••• 4821`).
+
+**Flujo alternativo A0: cancelar.** «Cancelar» o Esc cierran el diálogo sin guardar y el foco vuelve al botón que lo abrió. Al abrirlo otra vez, el formulario empieza vacío.
+
+*Por qué un diálogo:* con el formulario al lado, la tabla no cabía en un escritorio de 1280 o 1440 px y la columna de acciones quedaba fuera de la vista. Así la tabla usa todo el ancho.
 
 *Por qué se enmascara:* la cédula completa nunca sale al navegador, para reducir la exposición de datos personales.
 
@@ -105,7 +110,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ### 3.2 Editar un productor y su cédula
 
-**Flujo normal: se registró con la cédula correcta.** Al editar, el campo de la cédula queda vacío y solo se cambian nombre, municipio o teléfono. Dejar la cédula vacía significa «conservar la actual».
+**Flujo normal: se registró con la cédula correcta.** «Editar», en la fila, abre el mismo diálogo («Editar productor») con los datos actuales. Al guardar, el diálogo se cierra y el foco vuelve al «Editar» de esa fila. Al editar, el campo de la cédula queda vacío y solo se cambian nombre, municipio o teléfono. Dejar la cédula vacía significa «conservar la actual».
 
 **Flujo alternativo A1: error de digitación, sin fincas ni lotes.** La lista indica `cedula_editable: true`. El administrador escribe la cédula correcta en «Editar» y el sistema la reemplaza, con las mismas validaciones y la misma revisión de duplicados del registro.
 
@@ -145,17 +150,18 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 ### 4.1 Crear un usuario
 
 **Flujo normal**
-1. El administrador escribe nombre y correo, y elige el rol: productor o catador. La opción administrador solo aparece para el administrador principal (ver 4.5).
-2. El sistema valida, genera una **contraseña temporal** al azar (por ejemplo `k7Pq-x3Mz-9tRw`), guarda solo su hash y marca `debe_cambiar_contrasena`.
-3. Muestra la contraseña **una sola vez**, en un diálogo con un botón «Copiar». Al pulsar «Listo», se borra de la pantalla. Esc no cierra el diálogo, para no perderla por accidente.
-4. El administrador se la entrega a la persona, que la cambia en su primer ingreso (caso 2).
+1. El administrador pulsa «Crear usuario», en el encabezado de la lista. Se abre un diálogo con el formulario (como en 3.1: Cancelar o Esc lo cierran sin guardar).
+2. Escribe nombre y correo, y elige el rol: productor o catador. La opción administrador solo aparece para el administrador principal (ver 4.5).
+3. El sistema valida, genera una **contraseña temporal** al azar (por ejemplo `k7Pq-x3Mz-9tRw`), guarda solo su hash y marca `debe_cambiar_contrasena`.
+4. Cierra el formulario y muestra la contraseña **una sola vez**, en otro diálogo con un botón «Copiar». Al pulsar «Listo», se borra de la pantalla y el foco vuelve a «Crear usuario». Esc no cierra ese diálogo, para no perderla por accidente.
+5. El administrador se la entrega a la persona, que la cambia en su primer ingreso (caso 2).
 
 *Por qué la genera el sistema:* así el administrador no inventa contraseñas débiles ni repetidas, y en la base solo queda el hash.
 
 **Flujos alternativos**
 - **A1. Rol productor.** Aparece el selector con los productores **activos que todavía no tienen cuenta**, y debajo «¿No está? Regístralo primero en Productores», con enlace a `/productores`. *Por qué:* la persona tiene que existir como productor (cédula, municipio) antes de tener cuenta.
 - **A2. Rol productor sin productores disponibles.** El aviso «Todos los productores activos ya tienen cuenta.» y el enlace a Productores reemplazan al selector. Si se intenta guardar, el error dice «Primero registra al productor en Productores».
-- **A3. Rol administrador (solo el principal).** Antes de crear la cuenta se pide confirmación: «Vas a crear una cuenta con acceso total al sistema. ¿Continuar?». Si cancela, no se crea nada. *Por qué:* es el rol con más poder, y un clic equivocado en el selector no debería bastar para crearlo.
+- **A3. Rol administrador (solo el principal).** Antes de crear la cuenta se pide confirmación, en un diálogo encima del formulario: «Vas a crear una cuenta con acceso total al sistema. ¿Continuar?». Si cancela, no se crea nada y el formulario sigue abierto. *Por qué:* es el rol con más poder, y un clic equivocado en el selector no debería bastar para crearlo.
 
 **Flujos excepcionales**
 - **E1. Correo repetido.** Responde 409 con «Ya existe un usuario con ese correo.».
@@ -167,7 +173,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 ### 4.2 Editar
 
-**Flujo normal:** se cambian **solo el nombre y el correo**. El rol no se cambia nunca. *Por qué:* cambiar de rol a una cuenta mezclaría historiales (por ejemplo, las catas de alguien que pasa a productor). Si hace falta otro rol, se crea otra cuenta.
+**Flujo normal:** «Editar», en la fila, abre el diálogo «Editar a …» con el nombre y el correo actuales. Se cambian **solo el nombre y el correo**. El rol no se cambia nunca. *Por qué:* cambiar de rol a una cuenta mezclaría historiales (por ejemplo, las catas de alguien que pasa a productor). Si hace falta otro rol, se crea otra cuenta.
 
 **Flujos alternativos**
 - **A1. Cambia el correo.** Se cierran todas las sesiones de esa cuenta (`version_sesion` +1), porque el correo es el dato con que se entra.

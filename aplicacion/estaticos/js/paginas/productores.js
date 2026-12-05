@@ -2,10 +2,12 @@
 // La cédula completa nunca llega al navegador: la API envía sus últimos 4 dígitos.
 // Si el productor ya tiene fincas o lotes (cedula_editable: false), la cédula queda
 // bloqueada en el formulario; la API también lo impide (409).
+// Registrar y editar se hacen en un diálogo (abrir de dialogos.js): el <form> de la
+// plantilla se mueve al diálogo al abrirlo y vuelve a #contenedor-form al cerrarlo.
 
 import { pedir } from "../api.js";
 import { buscar, crear, icono, mostrar, ocultar, ponerTexto } from "../dom.js";
-import { confirmar } from "../dialogos.js";
+import { abrir, confirmar } from "../dialogos.js";
 import { contar, formatearTelefono, soloDigitos } from "../formato.js";
 import {
   enfocarPrimerError,
@@ -30,8 +32,9 @@ const filtroTexto = buscar("#filtro-q");
 const filtroMunicipio = buscar("#filtro-municipio");
 const filtroEstado = buscar("#filtro-estado");
 
+const botonNuevo = buscar("#boton-nuevo");
+const contenedorForm = buscar("#contenedor-form");
 const formulario = buscar("#form-productor");
-const tituloForm = buscar("#titulo-form");
 const alertaForm = buscar("#alerta-form");
 const botonGuardar = buscar("#boton-guardar");
 const botonCancelar = buscar("#boton-cancelar");
@@ -44,6 +47,7 @@ const campos = {
 };
 
 let editando = null;
+let cerrarDialogo = null;
 let cedulaBloqueada = false;
 let ultimaPeticion = 0;
 let temporizadorFiltro = null;
@@ -93,7 +97,7 @@ function fila(productor) {
   const acciones = crear("div", { clase: "fila fila--acciones" }, ...botonesDe(productor));
   return crear(
     "tr",
-    {},
+    { atributos: { "data-id": productor._id } },
     crear("td", {}, crear("strong", { texto: productor.nombre })),
     crear("td", { clase: "mono", texto: `CC •••• ${productor.documento_final}`, atributos: { "data-etiqueta": "Documento" } }),
     crear("td", { texto: productor.municipio, atributos: { "data-etiqueta": "Municipio" } }),
@@ -116,7 +120,7 @@ function pintar(datos) {
       estadoLista,
       hayFiltros()
         ? "No hay productores con esos filtros."
-        : "Todavía no hay productores. Registra el primero con el formulario.",
+        : "Todavía no hay productores. Registra el primero con «Nuevo productor».",
     );
     mostrar(estadoLista);
   } else {
@@ -142,7 +146,7 @@ function avisar(texto) {
   mostrarAlerta(avisoLista, texto);
 }
 
-// ---------- Formulario ----------
+// ---------- Formulario (en un diálogo) ----------
 
 function terminarEdicion() {
   editando = null;
@@ -150,11 +154,35 @@ function terminarEdicion() {
   formulario.reset();
   limpiarErrores(formulario);
   ocultar(alertaForm);
-  ponerTexto(tituloForm, "Nuevo productor");
   ponerTexto(buscar("[data-texto]", botonGuardar), "Guardar productor");
-  ocultar(botonCancelar);
   ocultar(ayudaDocumento);
 }
+
+function abrirFormulario(titulo) {
+  cerrarDialogo = abrir({ titulo, contenido: [formulario], rol: "dialog", alEscape: cerrarFormulario });
+  campos.nombre.focus();
+}
+
+/** Cierra sin guardar (Cancelar, Esc) o después de guardar. El foco vuelve al botón que lo abrió. */
+function cerrarFormulario() {
+  if (!cerrarDialogo) return;
+  const cerrar = cerrarDialogo;
+  cerrarDialogo = null;
+  terminarEdicion();
+  contenedorForm.append(formulario);
+  cerrar();
+}
+
+/** Tras recargar la tabla, el foco va al «Editar» de la misma fila (o a «Nuevo productor»). */
+function enfocarFila(id) {
+  const boton = cuerpoTabla.querySelector(`tr[data-id="${CSS.escape(id)}"] button`);
+  (boton ?? botonNuevo).focus();
+}
+
+botonNuevo.addEventListener("click", () => {
+  terminarEdicion();
+  abrirFormulario("Nuevo productor");
+});
 
 function bloquearCedula(bloquear) {
   cedulaBloqueada = bloquear;
@@ -169,7 +197,6 @@ function empezarEdicion(productor) {
   campos.nombre.value = productor.nombre;
   campos.municipio.value = productor.municipio;
   campos.telefono.value = formatearTelefono(productor.telefono);
-  ponerTexto(tituloForm, "Editar productor");
   ponerTexto(buscar("[data-texto]", botonGuardar), "Guardar cambios");
   if (productor.cedula_editable) {
     campos.documento.value = "";
@@ -187,9 +214,7 @@ function empezarEdicion(productor) {
     );
   }
   mostrar(ayudaDocumento);
-  mostrar(botonCancelar);
-  tituloForm.scrollIntoView({ block: "nearest" });
-  campos.nombre.focus();
+  abrirFormulario("Editar productor");
 }
 
 /** Validación rápida del navegador. La que cuenta es la del backend. */
@@ -228,6 +253,7 @@ formulario.addEventListener("submit", async (evento) => {
 
   botonGuardar.disabled = true;
   try {
+    const editado = editando?._id;
     if (editando) {
       await pedir("PUT", `/api/productores/${editando._id}`, datos);
       avisar(`Se guardaron los cambios de ${datos.nombre}.`);
@@ -235,8 +261,9 @@ formulario.addEventListener("submit", async (evento) => {
       await pedir("POST", "/api/productores", datos);
       avisar(`${datos.nombre} quedó registrado.`);
     }
-    terminarEdicion();
+    cerrarFormulario();
     await cargar();
+    if (editado) enfocarFila(editado);
   } catch (error) {
     if (error.estado === 401) return;
     mostrarErroresCampos(error.campos);
@@ -247,7 +274,7 @@ formulario.addEventListener("submit", async (evento) => {
   }
 });
 
-botonCancelar.addEventListener("click", terminarEdicion);
+botonCancelar.addEventListener("click", cerrarFormulario);
 
 // ---------- Activar y desactivar ----------
 
@@ -273,7 +300,6 @@ async function cambiarEstado(productor) {
 
   try {
     await pedir("POST", `/api/productores/${productor._id}/${desactivar ? "desactivar" : "activar"}`);
-    if (editando?._id === productor._id) terminarEdicion();
     avisar(`${productor.nombre} quedó ${desactivar ? "inactivo" : "activo"}.`);
     await cargar();
   } catch (error) {

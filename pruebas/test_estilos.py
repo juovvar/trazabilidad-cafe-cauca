@@ -78,6 +78,9 @@ def test_en_area_angosta_las_filas_pasan_a_tarjetas():
 @pytest.mark.parametrize("pagina", ["productores", "usuarios"])
 def test_las_tablas_estan_dentro_de_su_caja_y_usan_tarjetas(pagina):
     html = (PLANTILLAS / f"{pagina}.html").read_text(encoding="utf-8")
+    # La caja es enfocable (tabindex y región con nombre): si la tabla desborda, se desplaza con el teclado.
     assert re.search(
-        rf'<div class="tabla-caja">\s*<table class="tabla tabla--tarjetas" id="tabla-{pagina}">', html
+        rf'<div class="tabla-caja" tabindex="0" role="region" aria-label="[^"]+">\s*'
+        rf'<table class="tabla tabla--tarjetas" id="tabla-{pagina}">',
+        html,
     )

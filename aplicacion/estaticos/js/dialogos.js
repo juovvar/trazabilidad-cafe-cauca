@@ -1,7 +1,8 @@
 // Diálogos modales armados con createElement (nunca innerHTML):
 // - confirmar(): «¿Desactivar a …?» (captura 47);
 // - mostrarContrasenaTemporal(): la contraseña temporal, que se muestra una sola vez;
-// - abrir(): la base de los dos, que también usa la guía (guia.js).
+// - abrir(): la base de los dos, que también usan la guía (guia.js) y los formularios
+//   de Productores y Usuarios (el <form> de la página se mueve al diálogo).
 
 import { buscar, crear, icono } from "./dom.js";
 
@@ -9,7 +10,10 @@ let contador = 0;
 
 /** Mantiene el foco del teclado dentro del diálogo. */
 function atraparFoco(evento, dialogo) {
-  const enfocables = [...dialogo.querySelectorAll("button, input, a[href]")].filter((e) => !e.disabled);
+  // Sin los deshabilitados ni los ocultos (getClientRects vacío: hidden o display: none).
+  const enfocables = [...dialogo.querySelectorAll("button, input, select, textarea, a[href]")].filter(
+    (e) => !e.disabled && e.getClientRects().length > 0,
+  );
   if (enfocables.length === 0) return;
   const primero = enfocables[0];
   const ultimo = enfocables[enfocables.length - 1];
@@ -24,31 +28,36 @@ function atraparFoco(evento, dialogo) {
 
 /**
  * Abre un diálogo modal. `alEscape` decide qué pasa con Esc (null: no hace nada).
- * `rol` es "alertdialog" (confirmaciones) o "dialog" (la guía). Al cerrar, el foco
- * vuelve a `devolverA` o, si no se indica, al elemento que lo tenía al abrir.
- * Devuelve la función que lo cierra.
+ * `rol` es "alertdialog" (confirmaciones) o "dialog" (la guía y los formularios).
+ * `texto` y `acciones` son opcionales: un formulario trae su texto y sus botones.
+ * Al cerrar, el foco vuelve a `devolverA` o, si no se indica, al elemento que lo
+ * tenía al abrir. Devuelve la función que lo cierra.
  */
-export function abrir({ titulo, texto, iconoNombre, contenido = [], acciones, alEscape, rol = "alertdialog", devolverA = null }) {
+export function abrir({
+  titulo, texto = "", iconoNombre, contenido = [], acciones = [], alEscape, rol = "alertdialog", devolverA = null,
+}) {
   contador += 1;
   const idTitulo = `dialogo-titulo-${contador}`;
   const idTexto = `dialogo-texto-${contador}`;
   const anterior = devolverA ?? document.activeElement;
 
+  const atributos = { role: rol, "aria-modal": "true", "aria-labelledby": idTitulo };
+  if (texto) atributos["aria-describedby"] = idTexto;
   const dialogo = crear(
     "div",
-    {
-      clase: "dialogo",
-      atributos: { role: rol, "aria-modal": "true", "aria-labelledby": idTitulo, "aria-describedby": idTexto },
-    },
+    { clase: "dialogo", atributos },
     ...(iconoNombre ? [icono(iconoNombre, "icono icono--lg")] : []),
     crear("h2", { clase: "dialogo__titulo", texto: titulo, atributos: { id: idTitulo } }),
-    crear("p", { texto, atributos: { id: idTexto } }),
+    ...(texto ? [crear("p", { texto, atributos: { id: idTexto } })] : []),
     ...contenido,
-    crear("div", { clase: "dialogo__acciones" }, ...acciones),
+    ...(acciones.length ? [crear("div", { clase: "dialogo__acciones" }, ...acciones)] : []),
   );
   const velo = crear("div", { clase: "velo" }, dialogo);
 
   function tecla(evento) {
+    // Con dos diálogos abiertos (el formulario y su confirmación), solo responde el de arriba.
+    const velos = document.querySelectorAll("body > .velo");
+    if (velos[velos.length - 1] !== velo) return;
     if (evento.key === "Escape" && alEscape) {
       evento.preventDefault();
       alEscape();
