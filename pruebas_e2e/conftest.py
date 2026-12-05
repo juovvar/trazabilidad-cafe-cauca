@@ -1,7 +1,8 @@
 """Fixtures de las pruebas del navegador (Playwright).
 
 Corren con `python -m pytest pruebas_e2e`, fuera de `testpaths`: `python -m pytest`
-sigue corriendo solo la suite de `pruebas/`.
+sigue corriendo solo la suite de `pruebas/`. `capturas_readme.py` (las capturas
+del README) no empieza por `test_`: solo corre si se pasa de forma explícita.
 
 - La guardia de MongoDB local y las fixtures `bd` y `bd_limpia` son las de
   `pruebas/conftest.py`: la misma base `bitacora_cafetera_pruebas`, el mismo

@@ -358,6 +358,16 @@ python -m pytest pruebas_e2e
 - Para revisar un fallo: `python -m pytest pruebas_e2e --tracing retain-on-failure`, y luego `python -m playwright show-trace test-results/<prueba>/trace.zip`.
 - En GitHub Actions las corre el job `navegador`, que sube el trace y las capturas como artefacto si algo falla.
 
+#### Capturas del README
+
+Las capturas de `documentacion/capturas/` (de `01-inicio-sesion-demo.png` a `09-vista-celular.png`) se generan con la misma infraestructura, siempre iguales: ventana de 1440×900 (390×844 la del celular), Chromium en español de Colombia, la fecha fija del 20 de noviembre de 2026 y los datos de demostración. Si la consola muestra un error de JavaScript o de la CSP, la generación falla.
+
+```powershell
+python -m pytest pruebas_e2e/capturas_readme.py
+```
+
+`python -m pytest pruebas_e2e` y el CI no las generan: el archivo no empieza por `test_` y solo corre cuando se nombra.
+
 ## Estructura del proyecto
 
 ```

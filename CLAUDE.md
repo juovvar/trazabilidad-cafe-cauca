@@ -166,6 +166,9 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - La fixture autouse `errores_navegador` hace fallar la prueba con cualquier error de consola o de JS (incluidas las violaciones de la CSP); solo ignora «Failed to load resource» de `/api/` y `/demo/` (respuestas 4xx esperadas). `test_vigilancia.py` comprueba que la detecta.
 - Pocos flujos completos y estables: localizadores por rol, etiqueta o texto visible (nunca clases CSS), sin `sleep` ni esperas reales (`expect`, `page.expect_response`, `page.clock.run_for`).
 - CI: job `navegador` (`.github/workflows/pruebas.yml`), con MongoDB desde `.github/scripts/levantar_mongodb.sh` (compartido con `pruebas`), caché de `~/.cache/ms-playwright` y el artefacto `resultados-playwright` (trace y capturas) si falla (`despliegue.md`, «Job `navegador`»).
+- **Capturas del README** (`pruebas_e2e/capturas_readme.py`): `python -m pytest pruebas_e2e/capturas_readme.py` escribe en `documentacion/capturas/` de `01-inicio-sesion-demo.png` a `09-vista-celular.png` (1440×900, el detalle de página completa y el celular en 390×844; Chromium con `--lang=es-CO`, `MOMENTO` y datos demo). Sin el prefijo `test_`: `python -m pytest pruebas_e2e` y el CI no lo recolectan. Reutiliza el conftest, vigilancia de la consola incluida.
+  - **Si cambia la interfaz de alguna de esas pantallas** (inicio de sesión, panel del productor, registrar lote, detalle de lote, formulario de cata, reportes, usuarios, guía o «Mis fincas» en el celular), se regeneran y se revisan los PNG antes del commit.
+  - Las capturas viejas hechas a mano (`01-panel-administrador`, `02-detalle-lote`, `03-cata-ciega-catador`, `04-catas-realizadas-catador`, `05-catas-administrador` y `07-vista-celular`) se borran al reescribir el README.
 
 ## Entorno Docker (solo local)
 
@@ -263,6 +266,7 @@ Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Proba
   - Paso 2H: «hoy» de Colombia en las pruebas de fechas. La app ya usaba `hoy_colombia`; el fallo del CI venía de fechas calculadas al recolectar (`parametrize` de `test_venta.py` y `COSECHA` de `test_etapas.py`, ahora `_cosecha()`). Pruebas con el reloj fijo a las 21:30 de Colombia (`NOCHE_EN_COLOMBIA`) en `test_venta`, `test_etapas` y `test_lotes` (ver «Lotes»).
   - Paso 3: pruebas del navegador con Playwright en `pruebas_e2e/` (inicio de sesión y bloqueo, entrada demo con la guía, registrar un lote, cata a ciegas, avisos que se cierran solos, «Volver al inicio de sesión» y límite de antigüedad de la cosecha) y job `navegador` en el CI (ver «Pruebas del navegador»).
   - Paso 8 (Docker): `Dockerfile`, `.dockerignore`, `docker-compose.yml` con MongoDB como replica set, inicialización idempotente con credenciales locales generadas, prueba de humo y workflow `docker` solo en `main` (ver «Entorno Docker»).
+  - Paso 9A: capturas del README generadas con Playwright (ver «Pruebas del navegador», «Capturas del README»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
