@@ -9,11 +9,17 @@ CI) no lo recolecta. Reutiliza todo `pruebas_e2e/conftest.py`: servidor en un
 hilo, MOMENTO fijo en el navegador y en el servidor, datos de la demostración y
 vigilancia de la consola (un error de JS o de la CSP hace fallar la captura).
 
-Escribe los PNG en `documentacion/capturas/`, siempre con la misma ventana, la
-misma fecha y los mismos datos. Si cambia la interfaz de una de estas
-pantallas, se vuelven a generar.
+Escribe los PNG en `documentacion/capturas/` (o en la carpeta de la variable
+`CARPETA_CAPTURAS`), siempre con la misma ventana, la misma fecha y los mismos
+datos. Si cambia la interfaz de una de estas pantallas, se vuelven a generar.
+
+Son deterministas: dos corridas dan los mismos bytes. Para comprobarlo sin
+tocar las del repositorio:
+
+    python -m herramientas.comprobar_capturas
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -22,7 +28,9 @@ from playwright.sync_api import expect
 
 from pruebas_e2e.conftest import GUIA_POR_ROL, entrar_como_administrador, entrar_demo
 
-CARPETA = Path(__file__).resolve().parents[1] / "documentacion" / "capturas"
+CARPETA = Path(
+    os.environ.get("CARPETA_CAPTURAS") or Path(__file__).resolve().parents[1] / "documentacion" / "capturas"
+)
 
 VENTANA = {"width": 1440, "height": 900}
 VENTANA_CELULAR = {"width": 390, "height": 844}
@@ -52,8 +60,25 @@ def browser_context_args(browser_context_args):
 # ---------- Ayudas ----------
 
 
+def _redibujar_todo(page):
+    """Obliga a Chromium a rasterizar de nuevo toda la pantalla.
+
+    Chromium reutiliza las teselas ya dibujadas. Después de llenar campos con
+    `fill()`, el antialiasing de algunas esquinas redondeadas dependía de cuántos
+    cuadros alcanzó a dibujar entre un campo y otro (una carrera de tiempos), y
+    la captura cambiaba 2 o 3 píxeles de una corrida a otra. Un cuadro con otra
+    escala descarta todas las teselas; al volver, todo se dibuja desde cero.
+    `style.zoom` desde JS es CSSOM: la CSP no lo bloquea. Sin esperas reales:
+    la captura descartada es la que fuerza ese cuadro.
+    """
+    page.evaluate("() => { document.documentElement.style.zoom = '1.01'; }")
+    page.screenshot()
+    page.evaluate("() => { document.documentElement.style.zoom = ''; }")
+
+
 def capturar(page, nombre, pagina_completa=False):
-    """Sin puntero encima de nada (lo deja sobre el título) ni foco visible."""
+    """Redibujada desde cero, sin puntero encima de nada (lo deja sobre el título) ni foco visible."""
+    _redibujar_todo(page)
     titulo = page.get_by_role("heading", level=1).first.bounding_box()
     page.mouse.move(titulo["x"] + 2, titulo["y"] + 2)
     page.evaluate("() => document.activeElement && document.activeElement.blur()")
