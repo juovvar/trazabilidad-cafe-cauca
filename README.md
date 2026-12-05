@@ -25,7 +25,7 @@ Entra a **https://bitacora-cafetera.onrender.com** y, debajo del formulario de i
 
 - **Guía de uso:** al entrar se abre sola una bienvenida con el recorrido del rol. Para volver a verla, usa el botón «Guía» (en el pie de la barra lateral; en el celular, en la barra superior) o «Ver guía» en la franja «Modo demostración». Desde ahí puedes activar una pista en cada pantalla.
 - **Los datos se restablecen cada hora** (y antes, si nadie deja lotes por catar). La franja «Modo demostración» dice cuándo fue el último restablecimiento. Las cuentas se comparten entre todos los visitantes, así que otra persona puede haber avanzado un lote mientras tanto.
-- **Qué no se puede hacer en la demo:** cambiar la contraseña, gestionar productores o usuarios, ni entrar como administrador. La página «Cambiar contraseña» lo avisa sin mostrar el formulario.
+- **Qué no se puede hacer en la demo:** cambiar la contraseña, gestionar productores o usuarios, ni entrar como administrador (para eso, ver [Probar con Docker](#probar-con-docker)). La página «Cambiar contraseña» lo avisa sin mostrar el formulario.
 - **Topes:** hasta 4 fincas y 15 lotes por cuenta (para registrar otro lote, elimina uno), y observaciones de cata de hasta 200 caracteres.
 - **Primera carga lenta:** la aplicación corre en el plan gratuito de Render. El servicio se apaga tras unos 15 minutos sin visitas, y la primera petición después puede tardar alrededor de un minuto en despertarlo.
 
@@ -181,6 +181,33 @@ Los criterios completos están en la sección 4 de [`documentacion/propuesta.md`
 | Pruebas | pytest, en GitHub Actions con MongoDB 8.0 (replica set de un nodo) en un contenedor, y gitleaks |
 
 Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos (sprite SVG propio) se sirven desde la propia aplicación, sin CDN.
+
+## Probar con Docker
+
+Con un solo comando tienes la aplicación completa en tu equipo: MongoDB, los datos de demostración, los botones demo y **un administrador**, que en la versión publicada no es público.
+
+**Requisitos:** Docker Desktop (Windows o macOS) o Docker Engine con Compose v2 (Linux). No hace falta Python ni MongoDB.
+
+```powershell
+git clone https://github.com/juovvar/trazabilidad-cafe-cauca.git
+cd trazabilidad-cafe-cauca
+docker compose up --build
+```
+
+- Abre **http://localhost:8000** cuando el registro muestre el bloque de credenciales y Gunicorn diga `Listening at: http://0.0.0.0:8000`. La primera construcción tarda unos minutos.
+- **Credenciales locales:** se generan al azar la primera vez y aparecen en el registro del servicio `inicializacion`, en el bloque «Credenciales locales (solo para este equipo)». Para verlas otra vez: `docker compose logs inicializacion`.
+  - El administrador es `admin@bitacora.test` y es el administrador principal, así que puede crear otros administradores.
+  - A las cuentas demo también se entra con los botones «Probar como productor» y «Probar como catador».
+- **Compass (opcional):** conéctate a `mongodb://localhost:27018/?directConnection=true`. Usa el puerto 27018 para no chocar con un MongoDB local en el 27017.
+- **Parar:** `Ctrl+C`, o `docker compose down` si lo levantaste con `-d`. Los datos se conservan.
+- **Empezar desde cero:** `docker compose down -v` borra la base y las credenciales. El siguiente `docker compose up` las vuelve a crear.
+
+Es solo para uso local:
+- Los puertos solo se abren en `127.0.0.1`.
+- La app corre sin HTTPS (`ENTORNO=desarrollo`, sin depurador).
+- Las credenciales son propias de cada equipo.
+
+Detalles en [`documentacion/despliegue.md`](documentacion/despliegue.md#docker-compose-local).
 
 ## Cómo correrlo localmente
 

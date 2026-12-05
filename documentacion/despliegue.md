@@ -115,7 +115,7 @@ Las pruebas de base de datos usan la base `bitacora_cafetera_pruebas`. Se crea a
 
 **Guardia de MongoDB local.** `load_dotenv` no pisa una variable que ya existe, así que una terminal que tenga la `MONGODB_URI` de Atlas haría que las pruebas crearan y borraran `bitacora_cafetera_pruebas` en el clúster. Para evitarlo, `pytest_configure` (en `pruebas/conftest.py`) detiene la sesión antes de recolectar si la URI usa `mongodb+srv://` (se revisa como texto, sin DNS), está mal formada o tiene algún host distinto de `localhost`, `127.0.0.1` o `::1`. El mensaje no muestra la URI: basta con cerrar esa terminal y abrir una nueva, o definir `MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0` en ella. El `pytest.ini` de la raíz (`testpaths = pruebas`) hace que `conftest.py` cargue al inicio también con `python -m pytest` sin argumentos, y así el aviso sale limpio y no como error de recolección.
 
-> **Docker Compose (paso 8 futuro):** ahí el host de MongoDB será el nombre del servicio (por ejemplo `mongo`), que hoy la guardia rechaza. Habrá que aceptarlo de forma explícita (agregarlo a `HOSTS_LOCALES` o con una variable dedicada), no relajar la guardia.
+> **Docker Compose (paso 8):** las pruebas no se corren dentro de Compose, y la guardia no cambia: `HOSTS_LOCALES` sigue con `localhost`, `127.0.0.1` y `::1`. Si algún día se corren ahí, el host del servicio (`mongo`) se aceptará de forma explícita (en `HOSTS_LOCALES` o con una variable dedicada), sin relajar la guardia. Tampoco se apuntan las pruebas al MongoDB de Compose publicado en `localhost:27018`: aunque la guardia lo aceptaría, las pruebas usan el MongoDB local del 27017. Ver [Docker Compose (local)](#docker-compose-local).
 
 GitHub Actions corre las mismas pruebas en cada push y pull request a `main` y `desarrollo`: ver [Integración continua](#integración-continua-github-actions).
 
@@ -216,6 +216,89 @@ Así, con el rango por defecto, estas cifras son siempre las mismas:
 | Lotes por estado | En proceso 5 · Listo para cata 5 · Catado 5 · En venta 4 · Vendido 11 (30) |
 
 En «Kilos vendidos por mes» el total es siempre 2.565 kg en 11 ventas, pero el reparto entre meses depende del día de la carga. Con la carga del 20 de noviembre de 2026: julio 794 kg (3 ventas), agosto 592 (3), septiembre 719 (3), octubre 237 (1) y noviembre 224 (1). Si pasan semanas entre la carga y la presentación, las ventas más antiguas pueden salir del rango por defecto: vuelve a cargar con `--solo-datos` (o `--reiniciar`) o elige el rango a mano.
+
+## Docker Compose (local)
+
+Corre la aplicación completa en un equipo con `docker compose up --build`, sin Python ni MongoDB instalados: MongoDB, los datos de demostración, los botones demo y un administrador local. Es para quien clona el repositorio (por ejemplo, para revisar el portafolio) y **solo para uso local**. Las instrucciones para el usuario están en el README, en «Probar con Docker».
+
+**Render no cambia.** El servicio de Render se creó con el runtime nativo de Python. El runtime se elige al crear el servicio y no hay `render.yaml`, así que Render ignora el `Dockerfile` y sigue con `pip install -r requirements.txt` y `gunicorn wsgi:app --workers 1 --threads 4`. Para desplegar con Docker habría que crear otro servicio.
+
+### Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `Dockerfile` | `python:3.14-slim`, solo `requirements.txt` (sin `requirements-dev.txt`), usuario sin privilegios `bitacora` (uid 10001), `PORT=8000`. Arranca con `python -m herramientas.arrancar_docker`. |
+| `.dockerignore` | Deja fuera `.env`, `.venv`, `.git`, `.github`, las pruebas (`pruebas`, `pruebas_e2e`, `test-results`), `disenos`, `documentacion`, los respaldos y los `.md`. |
+| `docker-compose.yml` | Servicios `mongo`, `inicializacion` y `app`, y volúmenes `datos_mongo` y `credenciales`. |
+| `herramientas/inicializar_docker.py` | La inicialización de una sola vez, sin preguntas. |
+| `herramientas/arrancar_docker.py` | Lee la `SECRET_KEY` del volumen y reemplaza el proceso por Gunicorn, con la misma configuración que Render. Gunicorn escucha en `0.0.0.0:$PORT`. Está en Python y no en `.sh` para evitar problemas de fin de línea en Windows. |
+| `herramientas/comprobar_docker.py` | La prueba de humo: `/salud`, el inicio de sesión del administrador y la entrada demo del productor, con su CSRF y `/api/panel`. Usa solo la biblioteca estándar. |
+
+### Servicios
+
+1. **`mongo`**: `mongo:8.0` con `--replSet rs0 --bind_ip_all` y `hostname: mongo`. Los datos quedan en el volumen `datos_mongo`.
+   - El healthcheck inicia el replica set la primera vez (`rs.initiate` con el miembro `mongo:27017`, resoluble desde los otros contenedores) y solo da por sano el servicio cuando el nodo es primario.
+   - No publica el 27017 del equipo, donde corre el MongoDB local de desarrollo. Para Compass publica `127.0.0.1:27018`; la conexión es `mongodb://localhost:27018/?directConnection=true`. `directConnection` hace falta porque el miembro se llama `mongo:27017`, un nombre que el equipo no resuelve.
+2. **`inicializacion`**: construye la imagen (`bitacora-cafetera:local`) y corre `python -m herramientas.inicializar_docker` cuando `mongo` está sano. Termina con 0 o con 1.
+3. **`app`**: la misma imagen (`pull_policy: never`). Arranca después de que `inicializacion` termina bien.
+   - Publica `127.0.0.1:8000`, para no chocar con `flask run` en el 5000.
+   - Monta `credenciales` en solo lectura.
+   - Su healthcheck consulta `/salud`.
+
+Variables comunes:
+- `MONGODB_URI=mongodb://mongo:27017/?replicaSet=rs0`
+- `NOMBRE_BD=bitacora_cafetera_dev`
+- `ENTORNO=desarrollo`
+- `ADMIN_PRINCIPAL_CORREO=admin@bitacora.test`
+- `BITACORA_DOCKER=1`
+
+Solo la app lleva además `DEMO_HABILITADA=true`. La `SECRET_KEY` no está en el archivo: sale del volumen. **Si cambian las variables obligatorias** (`VARIABLES_OBLIGATORIAS`), también se agregan aquí.
+
+### Por qué `ENTORNO=desarrollo`
+
+La app se sirve por `http://localhost`, sin proxy delante. Con `produccion` pasaría esto:
+- La cookie de sesión sería `Secure`, y algunos clientes (curl, urllib, Safari) no la envían por http.
+- HSTS fijaría https para `localhost` en el navegador por un año.
+- `upgrade-insecure-requests` haría que el navegador pidiera los recursos por https.
+- Con `ProxyFix(x_for=3)` sin proxy, cualquiera podría falsear su IP con `X-Forwarded-For` y saltarse el rate limit.
+
+`desarrollo` **no** activa el depurador, porque `DEBUG` es siempre `False`. Las demás defensas no cambian: CSP, CSRF, rate limit, validadores, permisos y cookies `HttpOnly` y `SameSite=Lax`.
+
+### Inicialización y credenciales
+
+`inicializar_docker` reutiliza las piezas de los scripts normales:
+- `preparar_base`.
+- `buscar_datos_demo`, `hay_datos_demo` y `cargar`, de `cargar_demostracion`.
+- `crear_usuario`.
+
+En cada `up` hace esto:
+
+1. Lee `/credenciales/locales.json` del volumen `credenciales`. La primera vez lo genera con `secrets` (`SECRET_KEY`, la contraseña del administrador y la de las cuentas demo) con permisos 600.
+2. Crea o actualiza las colecciones, los validadores y los índices.
+3. Carga la demo **si no está**. Si ya está, no la toca, porque los botones la restablecen cada hora.
+4. Crea el administrador `admin@bitacora.test` **si no existe**, sin obligarlo a cambiar la contraseña. Es el administrador principal. `.test` es un dominio reservado (RFC 2606), distinto del dominio de la demo, así que `cargar_demostracion --reiniciar` no lo borra.
+5. Imprime un resumen y el bloque «Credenciales locales (solo para este equipo)». Nunca imprime la URI.
+
+Así, un segundo `up` no falla ni duplica nada, y muestra las mismas credenciales. Si la carga falla a medias, el mensaje indica empezar desde cero con `docker compose down -v`, que borra los dos volúmenes.
+
+**Las contraseñas no están en el repositorio.** Se generan en cada equipo, así que gitleaks no encuentra nada y no se pueden reutilizar en producción. Por eso no se agregaron opciones no interactivas a `crear_administrador` ni a `cargar_demostracion`: siguen pidiendo las contraseñas con `getpass`. `inicializar_docker` se niega a correr si falta cualquiera de estas condiciones:
+- `BITACORA_DOCKER=1`.
+- `ENTORNO=desarrollo`.
+- Una base cuyo nombre termine en `_dev`.
+- Una URI `mongodb://`. Con `mongodb+srv://` (Atlas) se niega.
+
+Pruebas en `pruebas/test_inicializar_docker.py` (contra el MongoDB local, sin Docker).
+
+### Comandos útiles
+
+| Comando | Para qué |
+|---|---|
+| `docker compose up --build` | Construir y levantar en primer plano (Ctrl+C para parar). |
+| `docker compose up -d --build --wait app` | Levantar en segundo plano y esperar a que la app esté sana. |
+| `docker compose logs inicializacion` | Ver otra vez las credenciales locales. |
+| `docker compose exec -T app python -m herramientas.comprobar_docker` | Prueba de humo. |
+| `docker compose down` | Parar sin borrar datos. |
+| `docker compose down -v` | Borrar también la base y las credenciales (empezar desde cero). |
 
 ## Render
 
@@ -477,6 +560,16 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 - Usa el binario oficial de una versión fija (`GITLEAKS_VERSION`) y comprueba su SHA-256 (`GITLEAKS_SHA256`) antes de ejecutarlo. Para actualizarlo, se cambian las dos variables con los datos del release nuevo. No se usa `gitleaks-action` porque en `push` y `pull_request` solo revisa los commits nuevos.
 - No hay lista de permitidos (`.gitleaks.toml`): un hallazgo hace fallar el job.
 
+### Job `compose` (workflow `docker`)
+
+- Es otro workflow, `.github/workflows/docker.yml`. Corre en `push` y `pull_request` a **`main`** y a mano (*Run workflow*), **no en `desarrollo`**. Así solo gasta sus 2 o 3 minutos al integrar, que es cuando importa que el entorno de Docker siga funcionando.
+- Pasos:
+  1. `docker compose up -d --build --wait --wait-timeout 180 app`.
+  2. La prueba de humo: `docker compose exec -T app python -m herramientas.comprobar_docker`.
+  3. Si falla, `docker compose logs`.
+  4. Siempre, al final, `docker compose down -v`.
+- No usa secrets. Las credenciales se generan dentro de la ejecución y se borran con ella; si algo falla, salen en el log, pero solo valen para ese contenedor efímero.
+
 ### Cómo leer un fallo
 
 1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas`, `navegador` o `secretos`) → el paso marcado con ✗.
@@ -490,6 +583,12 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
    - **Si es un secreto real:** hay que rotarlo (cambiar la contraseña o la clave en Atlas o en Render). Borrarlo en un commit nuevo no basta, porque sigue en el historial.
    - **Si es un falso positivo:** se decide de forma explícita si se agrega a una lista de permitidos (`.gitleaks.toml`), con el commit o la ruta concretos.
 7. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
+8. **Falla el workflow `docker`:** el paso «Registros de Compose» muestra los logs de los tres servicios.
+   - Si `inicializacion` terminó con 1, su log dice el motivo (guardia, conexión o carga).
+   - Si `app` no quedó sana, el problema está en el arranque de Gunicorn o en `/salud`.
+   - Si falla la prueba de humo, el log dice qué paso falló y con qué código.
+
+   Para reproducirlo en local, sigue los comandos de [Docker Compose (local)](#docker-compose-local).
 
 ## Problemas conocidos
 

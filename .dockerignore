@@ -1,0 +1,39 @@
+# Lo que no entra en la imagen de Docker (paso 8).
+
+# Secretos y entornos locales
+.env
+.env.*
+.venv/
+venv/
+env/
+
+# Control de versiones, CI y herramientas
+.git/
+.github/
+.claude/
+.vscode/
+.idea/
+
+# Pruebas (no se corren en la imagen)
+pruebas/
+pruebas_e2e/
+test-results/
+.pytest_cache/
+pytest.ini
+requirements-dev.txt
+
+# Diseño, documentación y respaldos
+disenos/
+documentacion/
+base_de_datos/respaldos/
+*.md
+LICENSE
+
+# Python
+**/__pycache__/
+*.py[cod]
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose.yml

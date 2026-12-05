@@ -1,0 +1,39 @@
+# Entorno Docker Compose (paso 8): construye la imagen, levanta Compose y hace
+# la prueba de humo (/salud, administrador local y entrada demo). Solo al
+# integrar a main, para no gastar minutos en cada push a desarrollo.
+name: docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir y levantar Compose
+        run: docker compose up -d --build --wait --wait-timeout 180 app
+
+      - name: Prueba de humo
+        run: docker compose exec -T app python -m herramientas.comprobar_docker
+
+      - name: Registros de Compose
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Bajar Compose
+        if: always()
+        run: docker compose down -v

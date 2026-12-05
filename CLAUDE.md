@@ -16,7 +16,7 @@ Responde siempre en español, tanto en los planes como en los resúmenes.
 ## Límites de trabajo (obligatorios)
 
 - **No ejecutes comandos de Git ni de GitHub CLI.** El usuario maneja el control de versiones (commits, ramas, push). Cuando termines una tarea, sugiere un mensaje de commit en español y deja que él lo haga.
-- **No ejecutes Docker.** El proyecto no lo usa: Render despliega Flask con su entorno nativo de Python.
+- **No ejecutes Docker** (ni `docker` ni `docker compose`). Render despliega Flask con su runtime nativo de Python. El entorno Docker Compose es solo local (ver «Entorno Docker»): los comandos los corre el usuario. Tú dale los comandos en orden y lo que debe esperar.
 - **No leas ni modifiques `.env`** y no imprimas variables de entorno, ni con comandos ni con scripts (por ejemplo, no hagas `print(os.environ)` ni muestres el contenido de `MONGODB_URI` o `SECRET_KEY`). Si necesitas saber qué variables existen, lee `.env.ejemplo`.
 - No intentes rodear estas reglas (por ejemplo con `sh -c`, scripts intermedios u otras formas de invocar los mismos programas). Si algo de esto es necesario, pídeselo al usuario.
 - En la verificación corre solo las pruebas relacionadas con el cambio; la suite completa la corre el CI en GitHub Actions. Excepción: si se toca conftest.py, la configuración de la app o la conexión a MongoDB, corre la suite completa en local.
@@ -155,7 +155,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - **Secretos** solo en variables de entorno. `.env` nunca va al repositorio.
 - **En producción:** `DEBUG` desactivado y mensajes de error genéricos.
 - **Transacciones** (`modelo_de_datos.md`, sección 5.5): solo cuando una operación escribe en más de un documento y debe quedar todo o nada (hoy, solo `cambiar_estado` de productores y de usuarios). Se usa `en_transaccion(bd, operacion)` de `utilidades/transacciones.py` (`with_transaction`, reintenta solo lo transitorio), con `session=` en cada lectura y escritura de la operación, los filtros atómicos de siempre dentro y los `ErrorApi` lanzados dentro. Lo de un solo documento sigue con la condición en el filtro. Sin replica set (código 20): 503 `sin_transacciones` y el motivo al log; no se revisa al arrancar ni en `/salud`. MongoDB local, Atlas y el CI son replica set (`?replicaSet=rs0` en local); el fixture `bd` de `conftest.py` se detiene si no lo es. Pruebas en `pruebas/test_transacciones.py`.
-- **Pruebas solo contra MongoDB local:** `pytest_configure` de `pruebas/conftest.py` (`motivo_uri_no_local`, `HOSTS_LOCALES`) detiene la sesión si `MONGODB_URI` usa `mongodb+srv://`, está mal formada o tiene un host distinto de `localhost`, `127.0.0.1` o `::1`, sin mostrar la URI. `pytest.ini` (`testpaths = pruebas`) es lo que hace que el aviso salga limpio también sin argumentos. Con Docker Compose (paso 8 futuro) el host será el nombre del servicio y habrá que aceptarlo de forma explícita (`despliegue.md`, «7. Correr las pruebas»). Pruebas en `pruebas/test_guardia_mongodb.py`.
+- **Pruebas solo contra MongoDB local:** `pytest_configure` de `pruebas/conftest.py` (`motivo_uri_no_local`, `HOSTS_LOCALES`) detiene la sesión si `MONGODB_URI` usa `mongodb+srv://`, está mal formada o tiene un host distinto de `localhost`, `127.0.0.1` o `::1`, sin mostrar la URI. `pytest.ini` (`testpaths = pruebas`) es lo que hace que el aviso salga limpio también sin argumentos. Las pruebas no se corren en Docker Compose y `HOSTS_LOCALES` no cambia. Si algún día se corren ahí, el host `mongo` se acepta de forma explícita, sin relajar la guardia (`despliegue.md`, «7. Correr las pruebas»). Pruebas en `pruebas/test_guardia_mongodb.py`.
 - **Caché** (`despliegue.md`, Render, paso 6): páginas y API con `no-store`; estáticos con `no-cache` + `ETag` (304 si no cambiaron) y fuentes `.woff2` 30 días, en `politica_cache_estatico` (`seguridad/cabeceras.py`). Sin `?v=` en las URL. Si se reemplaza una fuente, se le cambia el nombre. Pruebas en `pruebas/test_cache_estaticos.py`.
 
 ## Pruebas del navegador (Playwright)
@@ -166,6 +166,27 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - La fixture autouse `errores_navegador` hace fallar la prueba con cualquier error de consola o de JS (incluidas las violaciones de la CSP); solo ignora «Failed to load resource» de `/api/` y `/demo/` (respuestas 4xx esperadas). `test_vigilancia.py` comprueba que la detecta.
 - Pocos flujos completos y estables: localizadores por rol, etiqueta o texto visible (nunca clases CSS), sin `sleep` ni esperas reales (`expect`, `page.expect_response`, `page.clock.run_for`).
 - CI: job `navegador` (`.github/workflows/pruebas.yml`), con MongoDB desde `.github/scripts/levantar_mongodb.sh` (compartido con `pruebas`), caché de `~/.cache/ms-playwright` y el artefacto `resultados-playwright` (trace y capturas) si falla (`despliegue.md`, «Job `navegador`»).
+
+## Entorno Docker (solo local)
+
+Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Probar con Docker».
+
+- `docker compose up --build` levanta tres servicios:
+  - `mongo`: `mongo:8.0`, replica set `rs0` iniciado por el healthcheck, con el miembro `mongo:27017`. Para Compass se publica solo en `127.0.0.1:27018` y se conecta con `directConnection=true`; nunca usa el 27017.
+  - `inicializacion`: corre `herramientas/inicializar_docker.py` una sola vez por cada `up`.
+  - `app`: Gunicorn de `herramientas/arrancar_docker.py` (1 proceso y 4 hilos, como en Render), en `127.0.0.1:8000` y con `DEMO_HABILITADA=true`.
+- **`ENTORNO=desarrollo` en el contenedor.** Se sirve por http sin proxy. `produccion` activaría la cookie `Secure`, HSTS, `upgrade-insecure-requests` y `ProxyFix`, que sin proxy deja falsear la IP. `DEBUG` sigue siempre en `False`.
+- **Credenciales:** `SECRET_KEY`, la contraseña del administrador y la de la demo se generan al azar en el volumen `credenciales` (`/credenciales/locales.json`, 600). Se muestran en `docker compose logs inicializacion` y **nunca van al repositorio ni a `docker-compose.yml`** (gitleaks).
+- **Administrador local:** `admin@bitacora.test` (`ADMIN_LOCAL_CORREO`), que también es `ADMIN_PRINCIPAL_CORREO`.
+- **`inicializar_docker`:**
+  - Es idempotente: carga la demo solo si falta y crea el administrador solo si no existe.
+  - Solo corre con `BITACORA_DOCKER=1`, `ENTORNO=desarrollo`, una base `_dev` y una URI `mongodb://`.
+  - `crear_administrador` y `cargar_demostracion` siguen con `getpass`, sin opciones no interactivas.
+  - Pruebas en `pruebas/test_inicializar_docker.py`.
+- **`docker compose down -v`** empieza desde cero: borra la base y las credenciales.
+- **Variables:** si cambian las `VARIABLES_OBLIGATORIAS`, se actualizan también `docker-compose.yml` (ancla `x-entorno`) y el `env` de `pruebas.yml`.
+- **Render** ignora el `Dockerfile`: su runtime nativo de Python se fijó al crear el servicio.
+- **CI:** el workflow `docker.yml` (job `compose`) construye, levanta Compose y corre `herramientas/comprobar_docker.py` (salud, administrador y demo productor). Solo corre con `push` o `pull_request` a `main` y con `workflow_dispatch`.
 
 ## Diseño (cerrado)
 
@@ -241,6 +262,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - Paso 2G: transacción al desactivar o activar un productor y su usuario (y al revés), con 503 `sin_transacciones` si el servidor no es replica set, MongoDB del CI como replica set de un nodo y la guía de configuración local en el README y `despliegue.md` (ver «Seguridad», «Transacciones»).
   - Paso 2H: «hoy» de Colombia en las pruebas de fechas. La app ya usaba `hoy_colombia`; el fallo del CI venía de fechas calculadas al recolectar (`parametrize` de `test_venta.py` y `COSECHA` de `test_etapas.py`, ahora `_cosecha()`). Pruebas con el reloj fijo a las 21:30 de Colombia (`NOCHE_EN_COLOMBIA`) en `test_venta`, `test_etapas` y `test_lotes` (ver «Lotes»).
   - Paso 3: pruebas del navegador con Playwright en `pruebas_e2e/` (inicio de sesión y bloqueo, entrada demo con la guía, registrar un lote, cata a ciegas, avisos que se cierran solos, «Volver al inicio de sesión» y límite de antigüedad de la cosecha) y job `navegador` en el CI (ver «Pruebas del navegador»).
+  - Paso 8 (Docker): `Dockerfile`, `.dockerignore`, `docker-compose.yml` con MongoDB como replica set, inicialización idempotente con credenciales locales generadas, prueba de humo y workflow `docker` solo en `main` (ver «Entorno Docker»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
