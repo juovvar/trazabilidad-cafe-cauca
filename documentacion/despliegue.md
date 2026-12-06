@@ -554,6 +554,13 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 - Corre `python -m pytest pruebas_e2e --tracing retain-on-failure --screenshot only-on-failure --output test-results`.
 - Si algo falla, sube `test-results/` como el artefacto **`resultados-playwright`** (7 días): por prueba fallida, `trace.zip` y la captura final.
 
+### Job `calidad`
+
+- Sin MongoDB: instala `requirements-dev.txt` y corre `python -m ruff check .` y `python -m mypy`, con la configuración de `pyproject.toml` (las versiones están fijas en `requirements-dev.txt`).
+- **ruff** solo activa reglas que detectan errores o riesgos, no estilo: `F` (pyflakes), `E9` (sintaxis), `B` (bugs comunes) y `S` (seguridad). No se usa `ruff format`. En `pruebas/` y `pruebas_e2e/` se ignoran `S101` (`assert`), `F811` (fixtures importadas de otro módulo) y `S105`/`S106` (contraseñas de prueba). Cada `# noqa` lleva su motivo.
+- **mypy** solo revisa `aplicacion/seguridad` (firmas completas obligatorias, decoradores con `ParamSpec`) y `aplicacion/servicios` (revisa el código de las funciones sin exigir anotaciones). El resto del proyecto queda fuera.
+- En local: `python -m ruff check .` y `python -m mypy` desde la raíz. `pyproject.toml` solo configura herramientas: no cambia cómo instala Render (`pip install -r requirements.txt`).
+
 ### Job `secretos`
 
 - Descarga el repositorio con todo el historial (`fetch-depth: 0`) y corre **gitleaks** (`gitleaks git --redact`) sobre todos los commits, no solo los nuevos.
@@ -572,18 +579,19 @@ Es independiente de Render: Render despliega `main` aunque el CI esté en rojo, 
 
 ### Cómo leer un fallo
 
-1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas`, `navegador` o `secretos`) → el paso marcado con ✗.
+1. En GitHub, pestaña **Actions** → ejecución en rojo → el job que falló (`pruebas`, `navegador`, `calidad` o `secretos`) → el paso marcado con ✗.
 2. **Falla «Correr las pruebas»:** al final del log, pytest resume las pruebas fallidas con líneas `FAILED pruebas/test_x.py::test_y - motivo`. Más arriba está el detalle de cada una (el `assert` y los valores). Para reproducirla en local: `python -m pytest pruebas/test_x.py::test_y`.
    - Si pasa en local y falla en el CI, sospechar de algo propio de la máquina: rutas o mayúsculas en nombres de archivo (Linux las distingue), un valor que viene del `.env`, la zona horaria del sistema o la versión de MongoDB.
    - «No se pudo conectar a MongoDB» o «no es replica set»: el contenedor o el replica set no quedaron listos. Revisar el paso «Levantar MongoDB como replica set de un nodo» y volver a correr (*Re-run jobs*).
 3. **Falla «Correr las pruebas del navegador» (job `navegador`):** el log muestra `FAILED pruebas_e2e/test_x.py::test_y[chromium]` y el motivo: el localizador que no apareció (con una foto del árbol de accesibilidad) o «El navegador mostró errores», con el mensaje de la consola (JavaScript o CSP). Para verlo paso a paso, en el resumen de la ejecución descarga el artefacto `resultados-playwright`, descomprímelo y abre el `trace.zip` de la prueba con `python -m playwright show-trace trace.zip` (o arrástralo a [trace.playwright.dev](https://trace.playwright.dev), que lo abre en el navegador sin subirlo). El trace tiene cada acción con su captura, la consola y las peticiones. En local: `python -m pytest pruebas_e2e/test_x.py --headed`.
 4. **Falla «Levantar MongoDB como replica set de un nodo»:** el log dice qué espera se agotó (ping o PRIMARY) y muestra `docker logs mongodb`. Si fue la descarga de la imagen o un arranque lento, basta con *Re-run jobs*.
-5. **Falla «Instalar dependencias»:** una versión de `requirements.txt` (o de `requirements-dev.txt`) no existe o no tiene paquete para Python 3.14.
-6. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
+5. **Falla «Revisar el código con ruff» o «Revisar los tipos con mypy» (job `calidad`):** el log muestra el archivo, la línea y la regla (ruff además lo anota en la pestaña *Files changed* del pull request). Se reproduce en local con `python -m ruff check .` o `python -m mypy`. Si es un falso positivo, se suprime en esa línea con `# noqa: REGLA - motivo` o `# type: ignore[código]` y su motivo, nunca sin explicación.
+6. **Falla «Instalar dependencias»:** una versión de `requirements.txt` (o de `requirements-dev.txt`) no existe o no tiene paquete para Python 3.14.
+7. **Falla «Buscar secretos»:** el log muestra, por hallazgo, la regla (`RuleID`), el archivo, la línea y el commit, con el valor oculto (`REDACTED`).
    - **Si es un secreto real:** hay que rotarlo (cambiar la contraseña o la clave en Atlas o en Render). Borrarlo en un commit nuevo no basta, porque sigue en el historial.
    - **Si es un falso positivo:** se decide de forma explícita si se agrega a una lista de permitidos (`.gitleaks.toml`), con el commit o la ruta concretos.
-7. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
-8. **Falla el workflow `docker`:** el paso «Registros de Compose» muestra los logs de los tres servicios.
+8. **Falla «Instalar gitleaks»:** el hash no coincide o la descarga falló. No se debe quitar la verificación: revisar la versión y el hash en la página del release.
+9. **Falla el workflow `docker`:** el paso «Registros de Compose» muestra los logs de los tres servicios.
    - Si `inicializacion` terminó con 1, su log dice el motivo (guardia, conexión o carga).
    - Si `app` no quedó sana, el problema está en el arranque de Gunicorn o en `/salud`.
    - Si falla la prueba de humo, el log dice qué paso falló y con qué código.

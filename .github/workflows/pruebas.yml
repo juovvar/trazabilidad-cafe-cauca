@@ -1,6 +1,6 @@
 # Integración continua: pruebas con pytest sobre un MongoDB efímero, pruebas del
-# navegador con Playwright (pruebas_e2e/) y búsqueda de secretos con gitleaks en
-# todo el historial. No usa ningún secret de GitHub.
+# navegador con Playwright (pruebas_e2e/), lint y tipos (ruff y mypy) y búsqueda de
+# secretos con gitleaks en todo el historial. No usa ningún secret de GitHub.
 # Cómo leer un fallo: documentacion/despliegue.md, «Integración continua (GitHub Actions)».
 
 name: Pruebas
@@ -118,6 +118,35 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # Lint (ruff) y tipos (mypy) con la configuración de pyproject.toml. No necesita
+  # MongoDB: solo lee el código. mypy usa los tipos de Flask y PyMongo instalados.
+  calidad:
+    name: calidad
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar Python (versión de .python-version)
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Instalar dependencias (con las de desarrollo)
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Revisar el código con ruff
+        run: python -m ruff check --output-format github .
+
+      - name: Revisar los tipos con mypy
+        run: python -m mypy
 
   secretos:
     name: secretos

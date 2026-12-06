@@ -158,6 +158,17 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
 - **Pruebas solo contra MongoDB local:** `pytest_configure` de `pruebas/conftest.py` (`motivo_uri_no_local`, `HOSTS_LOCALES`) detiene la sesión si `MONGODB_URI` usa `mongodb+srv://`, está mal formada o tiene un host distinto de `localhost`, `127.0.0.1` o `::1`, sin mostrar la URI. `pytest.ini` (`testpaths = pruebas`) es lo que hace que el aviso salga limpio también sin argumentos. Las pruebas no se corren en Docker Compose y `HOSTS_LOCALES` no cambia. Si algún día se corren ahí, el host `mongo` se acepta de forma explícita, sin relajar la guardia (`despliegue.md`, «7. Correr las pruebas»). Pruebas en `pruebas/test_guardia_mongodb.py`.
 - **Caché** (`despliegue.md`, Render, paso 6): páginas y API con `no-store`; estáticos con `no-cache` + `ETag` (304 si no cambiaron) y fuentes `.woff2` 30 días, en `politica_cache_estatico` (`seguridad/cabeceras.py`). Sin `?v=` en las URL. Si se reemplaza una fuente, se le cambia el nombre. Pruebas en `pruebas/test_cache_estaticos.py`.
 
+## Lint y tipos (ruff y mypy)
+
+- Configuración en `pyproject.toml`, que solo configura herramientas: sin `[project]` ni `[build-system]`, así que Render sigue con `pip install -r requirements.txt`. Las versiones de ruff y mypy están fijas en `requirements-dev.txt`.
+- **ruff** solo con reglas que detectan errores o riesgos: `F`, `E9`, `B` y `S`. No se agregan reglas de estilo (ni `I`), ni se usa `ruff format`.
+  - En `pruebas/` y `pruebas_e2e/` se ignoran `S101`, `F811` (fixtures importadas), `S105` y `S106`; en `test_iconos.py`, `S314`.
+- **mypy** solo en `aplicacion/seguridad` y `aplicacion/servicios` (overrides por módulo):
+  - En `seguridad`, toda función nueva lleva la firma completa. Los decoradores usan `ParamSpec` para conservar la firma de la vista, y el alias `Documento` está en `utilidades/tipos.py`.
+  - En `servicios`, solo `check_untyped_defs`: no se anotan firmas ni variables que mypy ya infiere, solo donde no infiere bien.
+- Nunca `# noqa` ni `# type: ignore` sin un motivo en la misma línea (o en la de arriba). Si mypy pide cambiar la lógica, no se cambia en silencio: se le reporta al usuario.
+- Comandos: `python -m ruff check .` y `python -m mypy`. Se corren cuando se toca Python, y el CI los corre en el job `calidad` (`despliegue.md`, «Job `calidad`»).
+
 ## Pruebas del navegador (Playwright)
 
 - En `pruebas_e2e/`, fuera de `testpaths`: `python -m pytest` corre solo `pruebas/`, y estas se corren con `python -m pytest pruebas_e2e`. Dependencias en `requirements-dev.txt` (`playwright`, `pytest-playwright`), nunca en `requirements.txt`; Chromium con `python -m playwright install chromium`.
@@ -275,6 +286,7 @@ Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Proba
     - `abrir()` acepta `texto` y `acciones` opcionales, atrapa el foco también en `select` y `textarea` (sin los ocultos) y, con dos diálogos abiertos, solo responde el de arriba.
     - En «Usuarios», el correo va debajo del nombre (`.persona`). Las acciones pasan a otra línea si hace falta. `.tabla-caja` es enfocable (`tabindex="0"`, región con nombre) por si la tabla desborda. Ya no existe `.panel-lateral`; `.col-ancha` sigue para «Registrar cata».
     - `entrar_como_administrador` está en `pruebas_e2e/conftest.py`. Pruebas en `pruebas_e2e/test_tablas_administrador.py`: «Acciones» y los botones dentro de la vista a 1440×900 y 1280×800 (y la última columna de Lotes, Fincas, Catas, Reportes y Panel), alta de usuario desde el diálogo, Esc y el diálogo en 390×844.
+  - Lint y tipos mínimos: ruff (`F`, `E9`, `B`, `S`), mypy en `seguridad` (firmas) y `servicios` (cuerpos), y el job `calidad` en el CI (ver «Lint y tipos»).
 - **Pendiente:**
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).

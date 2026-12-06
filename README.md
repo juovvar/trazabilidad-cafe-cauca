@@ -178,7 +178,7 @@ Los criterios completos están en la sección 4 de [`documentacion/propuesta.md`
 | Frontend | HTML, CSS y JavaScript sin frameworks, servidos por Flask desde el mismo dominio |
 | Librerías | `flask-limiter`, `flask-wtf` (CSRF), `werkzeug.security`, `python-dotenv` |
 | Producción | Gunicorn en Render (plan gratuito) |
-| Pruebas | pytest, en GitHub Actions con MongoDB 8.0 (replica set de un nodo) en un contenedor, y gitleaks |
+| Pruebas | pytest, en GitHub Actions con MongoDB 8.0 (replica set de un nodo) en un contenedor, gitleaks, y ruff y mypy |
 
 Las fuentes (Atkinson Hyperlegible e IBM Plex Mono, licencia OFL) y los íconos (sprite SVG propio) se sirven desde la propia aplicación, sin CDN.
 
@@ -343,6 +343,18 @@ python -m pytest
 - GitHub Actions las corre en cada push y pull request a `main` y `desarrollo`, contra MongoDB 8.0 en un contenedor como replica set de un nodo y sin secretos, y gitleaks revisa todo el historial en busca de secretos filtrados. Detalles y cómo leer un fallo en [`documentacion/despliegue.md`](documentacion/despliegue.md#integración-continua-github-actions).
 - Cubren los validadores e índices, la seguridad (cabeceras, CSRF, permisos, validación), cada flujo de la API, las cifras exactas de los reportes y de la demostración, los planes de `explain()` y que las consultas exportadas estén al día.
 
+### Lint y tipos
+
+```powershell
+pip install -r requirements-dev.txt
+python -m ruff check .
+python -m mypy
+```
+
+- **ruff** solo con reglas que detectan errores o riesgos (pyflakes, sintaxis, bugs comunes y seguridad), sin reglas de estilo ni formateo.
+- **mypy** solo en `aplicacion/seguridad` (firmas tipadas) y `aplicacion/servicios`, donde un error de tipos tiene consecuencias.
+- La configuración está en `pyproject.toml`, y el CI los corre en el job `calidad`.
+
 ### Pruebas del navegador (Playwright)
 
 Unas pocas pruebas de flujos completos en Chromium prueban el JavaScript de las pantallas sobre la app real: inicio de sesión y bloqueo, entrada a la demo con la guía, registrar un lote, la cata a ciegas, los avisos que se cierran solos y los límites de fechas. Cada una falla si la consola del navegador muestra un error de JavaScript o una violación de la CSP. Están en `pruebas_e2e/`, fuera de la suite anterior: `python -m pytest` no las corre.
@@ -392,7 +404,8 @@ python -m pytest pruebas_e2e/capturas_readme.py
 ├── disenos/               Maquetas, capturas de las 52 pantallas y prompts del diseño
 ├── wsgi.py                Punto de entrada (Flask en local, Gunicorn en Render)
 ├── requirements.txt       Dependencias con versiones fijas
-└── requirements-dev.txt   Dependencias de desarrollo (Playwright)
+├── pyproject.toml         Configuración de ruff y mypy
+└── requirements-dev.txt   Dependencias de desarrollo (Playwright, ruff y mypy)
 ```
 
 Los archivos de `base_de_datos/validadores/`, `base_de_datos/indices/` y `base_de_datos/consultas/` se generan desde el código con `python -m herramientas.crear_colecciones` (o con `--solo-exportar`, sin conectarse a MongoDB).
