@@ -5,7 +5,7 @@ Se agregan en un solo `after_request`, para que no dependan de cada ruta.
 
 from pathlib import PurePosixPath
 
-from flask import request
+from flask import Flask, Response, request
 
 # Caché de los archivos estáticos (documentacion/despliegue.md, «Caché de los archivos
 # estáticos»). Por defecto, `no-cache`: el navegador guarda el archivo, pero lo revalida en
@@ -38,19 +38,19 @@ CABECERAS_COMUNES = {
 }
 
 
-def politica_csp(produccion):
+def politica_csp(produccion: bool) -> str:
     # upgrade-insecure-requests en http://localhost pediría el CSS y el JS por https y los rompería.
     directivas = DIRECTIVAS_CSP + (("upgrade-insecure-requests",) if produccion else ())
     return "; ".join(directivas)
 
 
-def politica_cache_estatico(nombre_archivo):
+def politica_cache_estatico(nombre_archivo: str | None) -> str:
     """Cache-Control de un archivo estático según su extensión (lo desconocido, `no-cache`)."""
     extension = PurePosixPath(nombre_archivo or "").suffix.lower()
     return CACHE_ESTATICOS_POR_EXTENSION.get(extension, CACHE_ESTATICOS)
 
 
-def registrar_limpieza_retry_after(app):
+def registrar_limpieza_retry_after(app: Flask) -> None:
     """flask-limiter pone Retry-After en toda respuesta con límite, aunque sea 200.
 
     Solo tiene sentido en un 429. Flask corre los `after_request` en orden inverso al
@@ -59,18 +59,18 @@ def registrar_limpieza_retry_after(app):
     """
 
     @app.after_request
-    def quitar_retry_after(respuesta):
+    def quitar_retry_after(respuesta: Response) -> Response:
         if respuesta.status_code != 429:
             respuesta.headers.pop("Retry-After", None)
         return respuesta
 
 
-def registrar_cabeceras(app):
+def registrar_cabeceras(app: Flask) -> None:
     produccion = app.config["PRODUCCION"]
     csp = politica_csp(produccion)
 
     @app.after_request
-    def poner_cabeceras(respuesta):
+    def poner_cabeceras(respuesta: Response) -> Response:
         respuesta.headers["Content-Security-Policy"] = csp
         for nombre, valor in CABECERAS_COMUNES.items():
             respuesta.headers[nombre] = valor

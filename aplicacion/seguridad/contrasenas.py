@@ -12,20 +12,20 @@ LONGITUD_MAXIMA = 128
 _HASH_SIMULADO = generate_password_hash(secrets.token_urlsafe(32))
 
 
-def cifrar(contrasena):
+def cifrar(contrasena: str) -> str:
     return generate_password_hash(contrasena)
 
 
-def verificar(hash_guardado, contrasena):
+def verificar(hash_guardado: str, contrasena: str) -> bool:
     return check_password_hash(hash_guardado, contrasena)
 
 
-def verificar_simulado(contrasena):
+def verificar_simulado(contrasena: str) -> bool:
     check_password_hash(_HASH_SIMULADO, contrasena)
     return False
 
 
-def error_contrasena_nueva(contrasena):
+def error_contrasena_nueva(contrasena: object) -> str | None:
     """Devuelve el mensaje de error de una contraseña nueva, o None si sirve."""
     if not isinstance(contrasena, str) or len(contrasena) < LONGITUD_MINIMA:
         return f"La contraseña debe tener al menos {LONGITUD_MINIMA} caracteres."

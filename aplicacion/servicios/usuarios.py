@@ -12,6 +12,7 @@ registros.
 import re
 import secrets
 from datetime import datetime, timezone
+from typing import Any
 
 from bson import ObjectId
 from pymongo import ReturnDocument
@@ -285,7 +286,8 @@ def _filtro_protegido(actor, usuario_id, principal):
     sola operación atómica. El correo se compara sin distinguir mayúsculas: el
     validador no obliga a guardarlo en minúsculas (alguien pudo editarlo en Compass).
     """
-    filtro = {}
+    # Anotado: mypy inferiría el tipo del primer valor (un patrón) y rechazaría el segundo.
+    filtro: dict[str, Any] = {}
     if principal is not None:
         filtro["correo"] = {"$not": re.compile(f"^{re.escape(principal)}$", re.IGNORECASE)}
     if usuario_id != actor["_id"] and not es_principal(actor, principal):

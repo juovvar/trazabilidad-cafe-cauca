@@ -17,3 +17,23 @@ select = ["F", "E9", "B", "S"]
 "pruebas_e2e/**" = ["S101", "S105", "S106"]
 # Parsea el sprite propio del repositorio, no datos externos.
 "pruebas/test_iconos.py" = ["S314"]
+
+[tool.mypy]
+python_version = "3.14"
+# Solo donde un error de tipos tiene consecuencias; el resto del proyecto queda fuera.
+files = ["aplicacion/seguridad", "aplicacion/servicios"]
+# Usa los tipos de los módulos importados sin reportar sus errores.
+follow_imports = "silent"
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# Seguridad: firmas completas (parámetros y retorno), incluidos los decoradores.
+[[tool.mypy.overrides]]
+module = "aplicacion.seguridad.*"
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+# Servicios: se revisan los cuerpos de las funciones sin obligar a anotarlas.
+[[tool.mypy.overrides]]
+module = "aplicacion.servicios.*"
+check_untyped_defs = true

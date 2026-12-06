@@ -13,11 +13,13 @@ ENDPOINTS_PERMITIDOS_DEMO; el resto responde 403 `demo_no_permitido`.
 """
 
 import time
+from collections.abc import Callable
 from functools import wraps
 
 from bson import ObjectId
 from bson.errors import InvalidId
 from flask import g, redirect, request, session, url_for
+from werkzeug.wrappers import Response as RespuestaWerkzeug
 
 from aplicacion.catalogos import ROL_ADMINISTRADOR, ROL_CATADOR, ROL_PRODUCTOR
 from aplicacion.configuracion import DURACION_SESION
@@ -25,6 +27,7 @@ from aplicacion.extensiones import obtener_bd
 from aplicacion.seguridad.limites import METODOS_DE_LECTURA
 from aplicacion.servicios.usuarios import buscar_por_id
 from aplicacion.utilidades.errores import ErrorApi, es_api
+from aplicacion.utilidades.tipos import Documento
 
 # Lo único que puede usar quien todavía tiene la contraseña temporal.
 ENDPOINTS_CONTRASENA_TEMPORAL = frozenset(
@@ -55,7 +58,7 @@ ENDPOINTS_PERMITIDOS_DEMO = {
 MENSAJE_DEMO = "Esta acción no está disponible en la cuenta de demostración."
 
 
-def demo_no_permitido(usuario):
+def demo_no_permitido(usuario: Documento) -> bool:
     """True si es una cuenta de demostración que intenta una escritura fuera de su lista blanca."""
     return (
         bool(usuario.get("es_demo"))
@@ -64,7 +67,7 @@ def demo_no_permitido(usuario):
     )
 
 
-def iniciar_sesion_de(usuario):
+def iniciar_sesion_de(usuario: Documento) -> None:
     """Crea una sesión nueva para el usuario. Descarta cualquier dato anterior."""
     session.clear()
     session.permanent = True
@@ -74,7 +77,7 @@ def iniciar_sesion_de(usuario):
     session["inicio"] = time.time()
 
 
-def usuario_de_la_sesion():
+def usuario_de_la_sesion() -> Documento | None:
     """El usuario de la sesión, releído de la base, o None si la sesión ya no vale."""
     try:
         usuario_id = ObjectId(session["usuario_id"])
@@ -97,7 +100,7 @@ def usuario_de_la_sesion():
     return usuario
 
 
-def _rechazar_sesion():
+def _rechazar_sesion() -> RespuestaWerkzeug:
     habia_sesion = "usuario_id" in session
     session.clear()
     if es_api():
@@ -109,9 +112,11 @@ def _rechazar_sesion():
     return redirect(url_for("paginas.iniciar_sesion"))
 
 
-def requiere_sesion(vista):
+# Los decoradores conservan la firma de la vista (ParamSpec); pueden devolver,
+# además, la redirección al inicio de sesión o a cambiar la contraseña.
+def requiere_sesion[**P, R](vista: Callable[P, R]) -> Callable[P, R | RespuestaWerkzeug]:
     @wraps(vista)
-    def con_sesion(*args, **kwargs):
+    def con_sesion(*args: P.args, **kwargs: P.kwargs) -> R | RespuestaWerkzeug:
         usuario = usuario_de_la_sesion()
         if usuario is None:
             return _rechazar_sesion()
@@ -129,12 +134,12 @@ def requiere_sesion(vista):
     return con_sesion
 
 
-def requiere_rol(*roles):
+def requiere_rol[**P, R](*roles: str) -> Callable[[Callable[P, R]], Callable[P, R | RespuestaWerkzeug]]:
     """Exige sesión y uno de los roles indicados. Si el rol no está, responde 403."""
 
-    def decorador(vista):
+    def decorador(vista: Callable[P, R]) -> Callable[P, R | RespuestaWerkzeug]:
         @wraps(vista)
-        def con_rol(*args, **kwargs):
+        def con_rol(*args: P.args, **kwargs: P.kwargs) -> R:
             if g.usuario["rol"] not in roles:
                 raise ErrorApi(403)
             return vista(*args, **kwargs)

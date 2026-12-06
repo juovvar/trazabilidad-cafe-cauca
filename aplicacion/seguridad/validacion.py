@@ -8,9 +8,11 @@ se usa directamente como filtro ni como $set.
 
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Any, cast
 
 from bson import ObjectId
 from flask import request
@@ -23,7 +25,7 @@ PATRON_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 class ErrorValidacion(Exception):
     """Datos inválidos. `campos` relaciona cada campo con su mensaje de error."""
 
-    def __init__(self, campos=None, mensaje=MENSAJE_GENERAL):
+    def __init__(self, campos: dict[str, str] | None = None, mensaje: str = MENSAJE_GENERAL) -> None:
         super().__init__(mensaje)
         self.mensaje = mensaje
         self.campos = campos or {}
@@ -50,11 +52,11 @@ class Campo:
     mayor_que: float | None = None
 
 
-def clave_peligrosa(clave):
+def clave_peligrosa(clave: object) -> bool:
     return not isinstance(clave, str) or clave.startswith("$") or "." in clave
 
 
-def rechazar_claves_peligrosas(valor, profundidad=0):
+def rechazar_claves_peligrosas(valor: object, profundidad: int = 0) -> None:
     """Rechaza claves que empiecen por `$` o contengan `.`, a cualquier profundidad."""
     if profundidad > PROFUNDIDAD_MAXIMA:
         raise ErrorValidacion(mensaje="Los datos tienen demasiados niveles.")
@@ -68,7 +70,7 @@ def rechazar_claves_peligrosas(valor, profundidad=0):
             rechazar_claves_peligrosas(interno, profundidad + 1)
 
 
-def leer_json():
+def leer_json() -> dict[str, Any]:
     """Devuelve el cuerpo de la petición si es un objeto JSON sin claves peligrosas."""
     try:
         datos = request.get_json(silent=True)
@@ -80,7 +82,7 @@ def leer_json():
     return datos
 
 
-def validar(datos, esquema):
+def validar(datos: object, esquema: Mapping[str, Campo]) -> dict[str, Any]:
     """Aplica la lista blanca `esquema` ({campo: Campo}) y devuelve los valores convertidos."""
     if not isinstance(datos, dict):
         raise ErrorValidacion(mensaje="Se esperaba un objeto JSON.")
@@ -106,14 +108,14 @@ def validar(datos, esquema):
     return limpios
 
 
-def a_object_id(texto):
+def a_object_id(texto: object) -> ObjectId:
     """Convierte un identificador recibido; si no es válido, responde 400 sin tocar la base."""
     if not isinstance(texto, str) or not ObjectId.is_valid(texto):
         raise ErrorValidacion(mensaje="El identificador no es válido.")
     return ObjectId(texto)
 
 
-def _convertir(valor, regla):
+def _convertir(valor: Any, regla: Campo) -> Any:
     if isinstance(valor, str) and regla.tipo is str and regla.recortar:
         valor = valor.strip()
     if valor is None or valor == "":
@@ -173,17 +175,19 @@ def _convertir(valor, regla):
     return valor
 
 
-def _cantidad_decimales(valor):
+def _cantidad_decimales(valor: float) -> int:
     """Decimales de un float tal como se escribió.
 
     `repr` da la representación decimal más corta que reproduce el float
     (1.15 → «1.15», no 1.149999…), así que no depende del ruido binario.
     """
-    exponente = Decimal(repr(valor)).as_tuple().exponent
+    # `exponent` solo es 'n', 'N' o 'F' para NaN o infinito, y `_convertir` ya los
+    # rechaza con math.isfinite antes de llamar a esta función: aquí siempre es int.
+    exponente = cast(int, Decimal(repr(valor)).as_tuple().exponent)
     return max(0, -exponente)
 
 
-def _revisar_rango(medida, regla, unidad=None):
+def _revisar_rango(medida: float, regla: Campo, unidad: str | None = None) -> None:
     sufijo = f" {unidad}" if unidad else ""
     if regla.mayor_que is not None and medida <= regla.mayor_que:
         raise ValueError(f"Debe ser mayor que {regla.mayor_que:g}.")

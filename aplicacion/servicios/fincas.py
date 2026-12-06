@@ -45,7 +45,7 @@ ESQUEMA_FINCA = {
 
 # Filtros de la lista. El productor no tiene ninguno: cualquier parámetro es un 400.
 ESQUEMA_FILTROS_ADMIN = {"productor_id": Campo(str, obligatorio=False, maximo=24)}
-ESQUEMA_FILTROS_PRODUCTOR = {}
+ESQUEMA_FILTROS_PRODUCTOR: dict[str, Campo] = {}
 
 MENSAJE_DUPLICADO = "Ya tienes una finca con ese nombre."
 MENSAJE_NO_ENCONTRADA = "No se encontró la finca."

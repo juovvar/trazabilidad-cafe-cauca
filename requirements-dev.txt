@@ -1,8 +1,9 @@
-# Dependencias solo de desarrollo: pruebas del navegador (pruebas_e2e/) y lint (ruff,
-# configurado en pyproject.toml). Render instala solo requirements.txt.
+# Dependencias solo de desarrollo: pruebas del navegador (pruebas_e2e/), lint (ruff) y
+# tipos (mypy), configurados en pyproject.toml. Render instala solo requirements.txt.
 # Después de instalar, descarga Chromium:
 #   python -m playwright install chromium
 -r requirements.txt
 playwright==1.65.3
 pytest-playwright==0.10.0
 ruff==0.17.6
+mypy==2.4.1

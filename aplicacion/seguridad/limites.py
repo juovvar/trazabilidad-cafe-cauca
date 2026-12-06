@@ -37,11 +37,11 @@ limite_escritura = limitador.shared_limit(
 )
 
 
-def normalizar_correo(correo):
+def normalizar_correo(correo: str) -> str:
     return correo.strip().lower()
 
 
-def segundos_bloqueo(correo):
+def segundos_bloqueo(correo: str) -> int:
     """Segundos que faltan para desbloquear el correo, o 0 si no está bloqueado."""
     estrategia = limitador.limiter
     if estrategia.test(LIMITE_FALLOS_CORREO, ESPACIO_FALLOS, correo):
@@ -50,10 +50,10 @@ def segundos_bloqueo(correo):
     return max(1, math.ceil(reinicio - time.time()))
 
 
-def registrar_fallo(correo):
+def registrar_fallo(correo: str) -> None:
     limitador.limiter.hit(LIMITE_FALLOS_CORREO, ESPACIO_FALLOS, correo)
 
 
-def limpiar_fallos(correo):
+def limpiar_fallos(correo: str) -> None:
     """Un ingreso exitoso reinicia la cuenta: el bloqueo es por fallos seguidos."""
     limitador.limiter.clear(LIMITE_FALLOS_CORREO, ESPACIO_FALLOS, correo)
