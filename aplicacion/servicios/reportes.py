@@ -400,7 +400,7 @@ def lotes_por_estado(bd, alcance):
     total = sum(conteos)
     filas = [
         {"estado": estado, "lotes": lotes, "porcentaje": porcentaje}
-        for estado, lotes, porcentaje in zip(ESTADOS_LOTE, conteos, porcentajes_que_suman_100(conteos))
+        for estado, lotes, porcentaje in zip(ESTADOS_LOTE, conteos, porcentajes_que_suman_100(conteos), strict=True)
     ]
     return {"filas": filas, "total": {"lotes": total}, "fecha_corte": fechas.hoy_colombia().isoformat()}
 

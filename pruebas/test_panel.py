@@ -70,7 +70,7 @@ def _lotes_de_noviembre():
 
 
 @pytest.fixture
-def datos_panel(datos):  # noqa: F811
+def datos_panel(datos):
     a8, a9, a10, a11 = _lotes_de_noviembre()
     datos.lotes.insert_many([a8, a9, a10, a11])
     # B3 se vuelve a insertar después de A10: así el orden natural no decide el desempate.

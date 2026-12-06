@@ -32,7 +32,8 @@ def _hashes(carpeta):
 def _generar(carpeta):
     """Corre el generador hacia `carpeta`. Devuelve True si pytest terminó bien."""
     entorno = {**os.environ, "CARPETA_CAPTURAS": str(carpeta)}
-    resultado = subprocess.run([sys.executable, "-m", "pytest", GENERADOR, "-q"], cwd=RAIZ, env=entorno)
+    # Comando fijo (este intérprete, pytest y el generador del repositorio), sin entrada externa.
+    resultado = subprocess.run([sys.executable, "-m", "pytest", GENERADOR, "-q"], cwd=RAIZ, env=entorno)  # noqa: S603 - ver arriba
     return resultado.returncode == 0
 
 

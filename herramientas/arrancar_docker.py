@@ -22,7 +22,7 @@ def main():
     except (OSError, ValueError, KeyError):
         print("No hay credenciales locales: el servicio `inicializacion` debe terminar antes.", file=sys.stderr)
         return 1
-    os.execvp(COMANDO[0], COMANDO)
+    os.execvp(COMANDO[0], COMANDO)  # noqa: S606 - comando fijo de esta herramienta, sin entrada externa
 
 
 if __name__ == "__main__":

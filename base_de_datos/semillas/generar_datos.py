@@ -336,7 +336,7 @@ def armar_lote(indice, referencia, origen, catador):
     `productor_id` y `finca_id`.
     """
     especificacion = LOTES[indice]
-    rng = random.Random(SEMILLA * 1000 + indice)
+    rng = random.Random(SEMILLA * 1000 + indice)  # noqa: S311 - datos de demostración reproducibles, no criptografía
     estado = especificacion["estado"]
     detalle = especificacion["detalle"]
     proceso = especificacion["proceso"]

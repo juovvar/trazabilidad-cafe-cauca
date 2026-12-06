@@ -260,7 +260,7 @@ def test_actualizado_en_cambia_en_cada_guardado(cliente, productor, bd_limpia, m
     # Relativos a la hora real (ahora_utc también da «hoy»), sin microsegundos: MongoDB guarda milisegundos.
     base = fechas.ahora_utc().replace(microsecond=0)
     instantes = [base + timedelta(seconds=segundos) for segundos in (1, 2, 3)]
-    for instante, datos in zip(instantes, [_beneficio(accion="guardar"), _beneficio(), _secado("guardar")]):
+    for instante, datos in zip(instantes, [_beneficio(accion="guardar"), _beneficio(), _secado("guardar")], strict=True):
         monkeypatch.setattr(fechas, "ahora_utc", lambda instante=instante: instante)
         assert _guardar(cliente, lote_id, "secado" if "metodo" in datos else "beneficio", datos).status_code == 200
         assert bd_limpia.lotes.find_one({"_id": lote_id})["actualizado_en"] == instante.replace(tzinfo=None)

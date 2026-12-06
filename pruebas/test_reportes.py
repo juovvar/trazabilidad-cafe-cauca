@@ -214,7 +214,7 @@ def _estados(conteos, porcentajes):
     estados = ("en_proceso", "listo_para_cata", "catado", "en_venta", "vendido")
     return [
         {"estado": estado, "lotes": lotes, "porcentaje": porcentaje}
-        for estado, lotes, porcentaje in zip(estados, conteos, porcentajes)
+        for estado, lotes, porcentaje in zip(estados, conteos, porcentajes, strict=True)
     ]
 
 
@@ -470,7 +470,7 @@ def test_porcentajes_siempre_suman_100():
                 assert sum(porcentajes) == 100, conteos
                 # Ninguno se aleja más de un punto de su valor exacto.
                 total = sum(conteos)
-                assert all(abs(p - n * 100 / total) < 1 for p, n in zip(porcentajes, conteos)), conteos
+                assert all(abs(p - n * 100 / total) < 1 for p, n in zip(porcentajes, conteos, strict=True)), conteos
 
 
 def test_la_suma_se_cuantiza_antes_de_dividir():

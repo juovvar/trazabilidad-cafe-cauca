@@ -41,7 +41,7 @@ def _pedir(cliente, metodo, ruta, cuerpo=None, csrf=None):
         cabeceras["Content-Type"] = "application/json"
     if csrf:
         cabeceras["X-CSRFToken"] = csrf
-    peticion = urllib.request.Request(BASE + ruta, data=datos, headers=cabeceras, method=metodo)
+    peticion = urllib.request.Request(BASE + ruta, data=datos, headers=cabeceras, method=metodo)  # noqa: S310 - BASE es una URL http fija a 127.0.0.1
     try:
         with cliente.open(peticion, timeout=30) as respuesta:
             return respuesta.status, respuesta.read().decode("utf-8")

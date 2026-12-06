@@ -1,0 +1,19 @@
+# Solo configuración de herramientas: el proyecto no se empaqueta
+# (Render instala con pip install -r requirements.txt).
+
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["disenos"]
+
+[tool.ruff.lint]
+# Errores reales y riesgos, no estilo: pyflakes (F), errores de sintaxis (E9),
+# bugs comunes (B) y seguridad (S). Sin reglas de formato ni ruff format.
+select = ["F", "E9", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest usa assert; las fixtures importadas de otro módulo se "redefinen" como
+# parámetro de la prueba; las contraseñas y tokens de prueba no son secretos.
+"pruebas/**" = ["S101", "F811", "S105", "S106"]
+"pruebas_e2e/**" = ["S101", "S105", "S106"]
+# Parsea el sprite propio del repositorio, no datos externos.
+"pruebas/test_iconos.py" = ["S314"]
