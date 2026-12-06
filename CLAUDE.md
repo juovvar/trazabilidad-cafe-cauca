@@ -181,7 +181,7 @@ La sección 4 de `documentacion/propuesta.md` es **obligatoria**. Lo esencial:
   - **Si cambia la interfaz de alguna de esas pantallas** (inicio de sesión, panel del productor, registrar lote, detalle de lote, formulario de cata, reportes, usuarios, guía o «Mis fincas» en el celular), se regeneran y se revisan los PNG antes del commit.
   - Son deterministas (paso 9C): `capturar()` fuerza un redibujado completo (`_redibujar_todo`: `zoom` por CSSOM y una captura descartada), porque Chromium reutiliza teselas y, tras los `fill()`, el antialiasing de algunas esquinas redondeadas variaba entre corridas. Toda captura nueva pasa por `capturar()`.
   - `python -m herramientas.comprobar_capturas` genera dos veces en carpetas temporales (`CARPETA_CAPTURAS`), sale con 1 si algún hash cambia entre corridas y lista las que difieren de `documentacion/capturas/`, sin tocarlas. Se corre cuando se toca la interfaz o el generador.
-  - Las capturas viejas hechas a mano (`01-panel-administrador`, `02-detalle-lote`, `03-cata-ciega-catador`, `04-catas-realizadas-catador`, `05-catas-administrador` y `07-vista-celular`) se borran al reescribir el README.
+  - El README las muestra todas en la sección «Capturas» (tabla HTML de dos columnas; la del celular, más estrecha). Las capturas viejas hechas a mano ya se borraron.
 
 ## Entorno Docker (solo local)
 
@@ -257,9 +257,10 @@ Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Proba
     - Reporte 8.4: porcentajes por mayor residuo (`porcentajes_que_suman_100`), que suman 100.
     - `base_de_datos/consultas/panel.js` (el exportador admite variables de fecha por consulta) y `pruebas/test_panel.py`.
   - README y LICENSE (MIT, 2026, Juan José Oviedo Varona).
-    - `README.md`: problemática, solución y roles, uso de MongoDB, seguridad, stack, instalación local (PowerShell, con nota para macOS/Linux), datos de demostración con las cifras de los reportes, pruebas («más de 1200», sin número exacto) y badge del CI, estructura, documentación, límites y mejoras futuras.
-    - Sin correos de demostración ni contraseñas: «Credenciales de demostración disponibles a solicitud».
-    - Si cambian los comandos o las cifras de la demo, se actualiza el README (el número de pruebas solo si baja de 1200).
+    - `README.md` (versión final para el portafolio), en este orden: título con badges (Pruebas, Docker y licencia), resumen en inglés, «Probar la demo» (botones, recorrido corto con códigos fijos, topes y aviso del plan gratuito), «Capturas» (las 9), «Probar con Docker», «Qué hace», «Stack y decisiones técnicas» (MongoDB, seguridad, límites conocidos y documentación), «Cómo correrlo localmente», «Pruebas y calidad» (comandos y jobs del CI), «Cómo se construyó» (texto del autor, en primera persona: no se reescribe), «Trabajo futuro», estructura, autor y licencia.
+    - Enlaza a `documentacion/` en vez de copiarla: las variables, el replica set y las cifras de la demo viven en `despliegue.md`. Sin contraseñas, sin correos demo en el texto y sin «pasos» numerados del desarrollo. Cantidades que cambian con «más de N» («más de 1400» pruebas; el resumen en inglés dice «1,400+»).
+    - La reescritura final cubrió también el paso F (sección de las cuentas de demostración).
+    - Si cambian los comandos, los topes o los jobs del CI, se actualiza el README (el número de pruebas solo si baja de 1400).
   - Paso C: guardia de las cuentas de demostración (lista blanca por rol, cierre de sesión solo con la cookie, contraseña bloqueada y topes; ver «Reglas de negocio» y `flujos.md`, sección 10).
   - Paso D: entrada a las cuentas demo con un botón, franja «Modo demostración» en el armazón y apertura de la guía (ver «Reglas de negocio» y `flujos.md`, 10.1 y 10.2).
   - Paso E1: servicio de reinicio de los datos demo (fincas, lotes y contadores) con códigos fijos y la opción `--solo-datos` (ver «Reglas de negocio» y `flujos.md`, 10.3).
@@ -291,4 +292,3 @@ Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Proba
   1. Pruebas finales de extremo a extremo. Incluir la revisión de los paneles con los datos de demostración cargados.
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
   3. Activar `DEMO_HABILITADA` en Render (después de `crear_colecciones` en Atlas; `despliegue.md`).
-  4. Paso F: actualizar la sección del README sobre las cuentas de demostración.
