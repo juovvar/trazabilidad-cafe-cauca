@@ -1,0 +1,69 @@
+{% extends "armazon.html" %}
+{% from "_macros.html" import icono, error_campo, alerta %}
+{#
+  Perfil (flujos.md, caso 12). Los tres roles ven su nombre, correo y rol, y
+  abren la guía. Fuera de la demo, cambian el nombre de su cuenta
+  (POST /api/perfil/nombre, paginas/perfil.js) y van a «Cambiar contraseña».
+  Una cuenta es_demo lo ve en solo lectura: sin formulario, sin el enlace a la
+  contraseña y sin cargar el JS (la API lo rechaza igual).
+#}
+
+{% block titulo %}Perfil{% endblock %}
+
+{% block scripts_pagina %}
+  {% if not es_demo %}
+  <script type="module" src="{{ url_for('static', filename='js/paginas/perfil.js') }}"></script>
+  {% endif %}
+{% endblock %}
+
+{% block contenido %}
+<div class="contenedor contenedor--form">
+  <h1 class="titulo">Perfil</h1>
+
+  {% if es_demo %}
+  <div class="alerta alerta--espera" id="aviso-demo-perfil" role="status">
+    {{ icono("alerta") }}
+    <p><strong>No disponible.</strong> <span>{{ mensaje_demo }}</span></p>
+  </div>
+  {% else %}
+  {{ alerta("alerta-ok", "alerta--ok", autocierre=true) }}
+  {% endif %}
+
+  <section class="pila" aria-labelledby="titulo-cuenta">
+    <h2 class="titulo-sec" id="titulo-cuenta">Tu cuenta</h2>
+    <dl class="datos">
+      <div><dt>Nombre de la cuenta</dt><dd id="perfil-nombre">{{ nombre }}</dd></div>
+      <div><dt>Rol</dt><dd>{{ rol_etiqueta }}</dd></div>
+      <div><dt>Correo</dt><dd class="perfil__correo">{{ correo }}</dd></div>
+    </dl>
+    <div class="fila">
+      <button class="btn btn--secundario" type="button" aria-haspopup="dialog" data-abrir-guia>{{ icono("ayuda", "icono icono--sm") }}<span>Ver guía</span></button>
+      {% if not es_demo %}
+      <a class="btn btn--secundario" href="{{ url_for('paginas.cambiar_contrasena') }}">Cambiar contraseña</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if not es_demo %}
+  <section class="pila" aria-labelledby="titulo-nombre">
+    <h2 class="titulo-sec" id="titulo-nombre">Cambiar el nombre</h2>
+    {{ alerta("alerta-form") }}
+    <form class="pila pila--6" id="form-nombre" novalidate>
+      <div class="campo">
+        <label class="campo__label" for="nombre">Nombre de la cuenta</label>
+        <input class="input" id="nombre" name="nombre" type="text" value="{{ nombre }}" minlength="3" maxlength="{{ maximo_nombre }}" autocomplete="name" required aria-describedby="{% if es_productor %}nota-registro {% endif %}error-nombre">
+        {% if es_productor %}
+        <p class="campo__ayuda" id="nota-registro">El nombre en el registro de productores lo actualiza el administrador.</p>
+        {% endif %}
+        {{ error_campo("nombre") }}
+      </div>
+      <div class="fila">
+        <button class="btn btn--principal" id="boton-guardar" type="submit">
+          {{ icono("chulo", "icono icono--sm") }}<span>Guardar nombre</span>
+        </button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

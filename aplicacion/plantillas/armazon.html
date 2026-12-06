@@ -25,7 +25,7 @@
     <button class="icon-btn" type="button" aria-label="Abrir el menú" aria-controls="lateral" aria-expanded="false" data-abrir-cajon>{{ icono("menu") }}</button>
     <span class="barra-sup__titulo">{{ self.titulo() }}</span>
     <button class="icon-btn armazon__guia-sup" type="button" aria-label="Guía" title="Guía" aria-haspopup="dialog" data-abrir-guia>{{ icono("ayuda") }}</button>
-    <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
+    <span class="avatar" title="{{ u.nombre }}" data-avatar-usuario>{{ u.iniciales }}</span>
   </header>
 
   <div class="velo armazon__velo" data-velo-cajon hidden></div>
@@ -58,8 +58,8 @@
     <div class="lateral__pie">
       <button class="nav-item armazon__guia" type="button" title="Guía" aria-haspopup="dialog" data-abrir-guia>{{ icono("ayuda") }}<span class="nav-item__txt">Guía</span></button>
       <div class="usuario">
-        <span class="avatar" title="{{ u.nombre }}">{{ u.iniciales }}</span>
-        <span class="usuario__txt"><strong>{{ u.nombre }}</strong><span class="peq sec">{{ u.rol_etiqueta }}</span></span>
+        <span class="avatar" title="{{ u.nombre }}" data-avatar-usuario>{{ u.iniciales }}</span>
+        <span class="usuario__txt"><strong data-nombre-usuario>{{ u.nombre }}</strong><span class="peq sec">{{ u.rol_etiqueta }}</span></span>
       </div>
       <button class="btn btn--secundario btn--bloque armazon__salir" id="boton-cerrar-sesion" type="button" title="Cerrar sesión">
         {{ icono("salir", "icono icono--sm") }}<span class="nav-item__txt">Cerrar sesión</span>

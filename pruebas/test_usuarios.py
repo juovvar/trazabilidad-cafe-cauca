@@ -479,7 +479,7 @@ def test_sin_principal_ningun_administrador_toca_a_otro(app, cliente, admin, bd_
     ],
 )
 def test_el_principal_no_edita_su_propia_cuenta(app, cliente, admin, bd_limpia, datos):
-    # Su nombre se corregirá desde «Perfil» (pendiente); por ahora, por Compass.
+    # Desde «Usuarios», ni el nombre: su nombre lo corrige él mismo en «Perfil» (pruebas/test_perfil.py).
     _con_principal(app)
     antes = _documento(bd_limpia, admin)
 

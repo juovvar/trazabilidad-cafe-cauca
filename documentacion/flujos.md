@@ -5,7 +5,7 @@
 
 Este documento describe, para cada caso de uso, qué pasa cuando todo sale bien (**flujo normal**), qué variantes válidas existen (**flujos alternativos**) y qué hace el sistema cuando algo no se puede (**flujos excepcionales**). Cada regla lleva su porqué, para poder defenderla en la sustentación.
 
-Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 reúne las reglas de las cuentas de demostración, y la 11 describe la guía de uso.
+Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 reúne las reglas de las cuentas de demostración, la 11 describe la guía de uso y la 12, el perfil de cada cuenta.
 
 | # | Caso de uso | Actor | Estado |
 |---|---|---|---|
@@ -20,10 +20,11 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 | 9 | [Registrar la venta](#9-registrar-la-venta) | Productor dueño del lote (administrador, solo consulta) | Construido (paso 6) |
 | 10 | [Cuentas de demostración](#10-cuentas-de-demostración) | Visitantes con una cuenta `es_demo` | Construido (paso C: guardia y topes; paso D: entrada con un botón) |
 | 11 | [Guía de uso](#11-guía-de-uso) | Todos | Construido (paso G) |
+| 12 | [Perfil](#12-perfil) | Todos | Construido |
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
-**Avisos.** Los avisos informativos y de éxito («Tu sesión expiró», «Cata guardada», «Se eliminó el lote …», «Se guardaron los cambios de …») se difuminan y se ocultan solos a los 10 segundos. La cuenta se pausa mientras el puntero está encima o el foco está dentro, y con «reducir movimiento» se ocultan sin animación. Los errores, las advertencias que piden una acción (como «Demasiados intentos») y los elementos fijos (la franja de la demostración, las pistas de la guía, «Protegida», «N lotes esperan cata») se quedan. Cuando el aviso llega por un parámetro de la dirección (`motivo`, `eliminado`, `catado`, `aviso`), la pantalla lo quita después de mostrarlo, sin recargar y conservando los demás parámetros, así que al recargar no vuelve a salir. *Por qué:* un aviso que ya se leyó no debe estorbar, pero un error sí tiene que seguir a la vista hasta que la persona lo resuelva.
+**Avisos.** Los avisos informativos y de éxito («Tu sesión expiró», «Cata guardada», «Se eliminó el lote …», «Se guardaron los cambios de …», «Nombre guardado.» de «Perfil») se difuminan y se ocultan solos a los 10 segundos. La cuenta se pausa mientras el puntero está encima o el foco está dentro, y con «reducir movimiento» se ocultan sin animación. Los errores, las advertencias que piden una acción (como «Demasiados intentos») y los elementos fijos (la franja de la demostración, las pistas de la guía, «Protegida», «N lotes esperan cata») se quedan. Cuando el aviso llega por un parámetro de la dirección (`motivo`, `eliminado`, `catado`, `aviso`), la pantalla lo quita después de mostrarlo, sin recargar y conservando los demás parámetros, así que al recargar no vuelve a salir. *Por qué:* un aviso que ya se leyó no debe estorbar, pero un error sí tiene que seguir a la vista hasta que la persona lo resuelva.
 
 ---
 
@@ -185,7 +186,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 - **E9.** Poner el correo del principal a cualquier otra cuenta, incluida la propia (409, ver 4.5).
 - **E11.** Cambiar el correo a uno de `@bitacora.example` (409 `correo_reservado`, como en 4.1). Solo si el correo cambia: una cuenta que ya lo tiene y solo corrige el nombre no recibe el 409 (si es demo, sigue el 403 `cuenta_demo` de 10.4).
 
-*Pendiente (Perfil):* cada usuario, incluido el principal, podrá cambiar su propio nombre desde una pantalla «Perfil», todavía sin implementar. Mientras tanto, el nombre del principal se corrige por Compass con `bitacora_admin`.
+*Perfil (caso 12):* cada cuenta, incluido el principal, cambia su propio nombre desde «Perfil». Es la única vía para el nombre del principal; su correo sigue fijo (4.5).
 
 ### 4.3 Restablecer la contraseña
 
@@ -211,7 +212,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo) siguen una regla aparte cuando la cuenta es de un administrador. El administrador principal es la cuenta cuyo correo coincide con la variable de entorno opcional `ADMIN_PRINCIPAL_CORREO`, sin distinguir mayúsculas.
 
-- Nadie modifica al principal desde la app, ni siquiera él mismo edita su cuenta (ni el nombre ni el correo). Si cambiara el correo, dejaría de coincidir con la variable y perdería su condición sin darse cuenta.
+- Nadie modifica al principal desde «Usuarios», ni siquiera él mismo (ni el nombre ni el correo). Si cambiara el correo, dejaría de coincidir con la variable y perdería su condición sin darse cuenta. Su propio nombre sí lo cambia desde «Perfil» (caso 12), que solo toca el nombre.
 - Solo el principal crea o modifica a **otros** administradores. Crear uno sin ser el principal responde 403 (E10 de 4.1). La CLI `crear_administrador` no pasa por la API y sigue siendo la vía para crear al principal.
 - Si la variable no está definida, ningún administrador crea ni modifica a otro desde la app.
 - Sobre productores y catadores, todo sigue igual para cualquier administrador. Un administrador que no es el principal edita su propio nombre y correo.
@@ -221,7 +222,7 @@ Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo
 - La condición va en el filtro de la escritura: excluye el correo principal (expresión regular anclada, sin distinguir mayúsculas) y, si quien opera no es el principal, excluye `rol: administrador`. Así la comprobación y el cambio son una sola operación atómica. Si el filtro no coincide, una segunda lectura elige entre 404 y 403.
 - La lista (`GET /api/usuarios`) envía `acceso_modificable` en cada fila, calculado con la misma regla, y la pantalla oculta «Editar», «Restablecer contraseña», «Desactivar» y «Activar» donde daría 403 (en su lugar muestra «Protegida», o solo «Tu cuenta» en la fila del principal). La API sigue siendo la que decide.
 - La página `/usuarios` recibe `puede_crear_administradores` (`servicios/usuarios.py`, calculado con la misma regla) y solo con ese dato dibuja la opción de rol administrador. El JavaScript no repite la regla.
-- Lo excepcional (por ejemplo, cambiar el nombre o el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
+- Lo excepcional (por ejemplo, cambiar el correo del principal) se hace por Compass con `bitacora_admin`, actualizando también la variable en Render.
 
 *Por qué:* sin esta regla, un administrador podría desactivar a los demás, o reactivar una cuenta que el principal desactivó a propósito, y quedarse con el control. Con la regla, el principal es la única cuenta que no se puede perder desde la app. Las demás cuentas de administrador dependen de él, y sin principal definido ninguna puede actuar contra otra.
 
@@ -608,7 +609,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 
 **Flujos alternativos**
 - **A1. Cambiar la contraseña.** La página `/cambiar-contrasena` muestra «Esta acción no está disponible en la cuenta de demostración.» y «Volver al panel», sin el formulario. *Por qué:* si un visitante cambiara la contraseña, dejaría fuera a todos los demás.
-- **A2. Pantallas futuras.** El armazón recibe `usuario_armazon.es_demo` para ocultar lo que la demo no puede hacer (por ejemplo, «Cambiar contraseña» en «Perfil»). La lista blanca vive solo en el backend; el frontend no la duplica.
+- **A2. Perfil y pantallas futuras.** «Perfil» se ve en solo lectura, sin el formulario del nombre ni el enlace a «Cambiar contraseña» (caso 12, A2). El armazón recibe `usuario_armazon.es_demo` para ocultar lo que la demo no puede hacer. La lista blanca vive solo en el backend; el frontend no la duplica.
 
 **Flujos excepcionales**
 - **E1. Escritura fuera de la lista blanca.** Responde **403** con `{"error": "Esta acción no está disponible en la cuenta de demostración.", "codigo": "demo_no_permitido"}` y no escribe nada. Si la pantalla llega a hacer la petición, muestra el mensaje del servidor.
@@ -753,7 +754,51 @@ El administrador gestiona usuarios y productores (4.x), pero varias acciones dej
 
 **Qué comprueban las pruebas**
 - El armazón tiene los dos botones «Guía» y `data-pantalla` para los tres roles, y no aparecen sin sesión.
-- Recorriendo `app.url_map`, las pantallas con armazón de cada rol coinciden exactamente con las pistas del JSON. Por eso la prueba falla si se agrega una pantalla sin pista. Quedan fuera las secciones «Próximamente» (`SECCIONES_PROXIMAS`), hasta que se construyan.
+- Recorriendo `app.url_map`, las pantallas con armazón de cada rol coinciden exactamente con las pistas del JSON. Por eso la prueba falla si se agrega una pantalla sin pista. Quedan fuera las secciones «Próximamente» (`SECCIONES_PROXIMAS`), hasta que se construyan; hoy no queda ninguna.
 - Cada enlace del modal y de «Siguiente» responde 200 al rol.
 - La bandera abre la guía una sola vez, y ni `/cambiar-contrasena` ni la API la gastan.
 - La CSP es la misma de siempre.
+
+---
+
+## 12. Perfil
+
+- **Actor:** cualquier usuario con sesión (administrador, productor o catador), siempre sobre su propia cuenta.
+- **Dónde está:**
+  - pantalla `/perfil` (`rutas/paginas.py`, `plantillas/perfil.html`, `estaticos/js/paginas/perfil.js`);
+  - API `POST /api/perfil/nombre` (`rutas/perfil.py`, `editar_nombre_propio` en `servicios/usuarios.py`);
+  - enlace «Perfil» al final del menú lateral de los tres roles y en la barra inferior del productor y del catador (el administrador lo abre desde «Menú»).
+  - Las pruebas están en `pruebas/test_perfil.py` y `pruebas_e2e/test_perfil.py`.
+- **Idea clave:** la cuenta sale **siempre** de la sesión, nunca del cuerpo ni de la URL. No hay forma de cambiar el nombre de otra cuenta desde aquí.
+
+**Flujo normal**
+1. La persona abre «Perfil». Ve el nombre de la cuenta, el correo y el rol, con los botones «Ver guía» (abre la guía de su rol, caso 11) y «Cambiar contraseña» (caso 2).
+2. En «Cambiar el nombre» escribe el **nombre de la cuenta** y pulsa «Guardar nombre».
+3. El sistema valida con la misma regla de «Usuarios» (4.1): lista blanca con solo `nombre`, texto de 3 a 80 caracteres, con los espacios de los extremos recortados.
+4. Actualiza con un `update_one` cuyo filtro es `{_id de la sesión, activo: true, es_demo: {$ne: true}}` y cuyo `$set` lleva solo `nombre`.
+5. La pantalla muestra «Nombre guardado.» (se cierra solo, ver «Avisos») y cambia el nombre y las iniciales en la barra lateral y en los avatares sin recargar.
+
+*Qué no cambia:* el correo, el rol y `version_sesion`. La sesión sigue abierta: la cookie no guarda el nombre (solo el id, el rol, la versión y la hora de ingreso), y el armazón lo relee de la base en cada petición.
+
+**Flujos alternativos**
+- **A1. El administrador principal.** Cambia su propio nombre aquí, aunque «Usuarios» no le deje tocar su cuenta (4.5). *Por qué:* el nombre no decide quién es el principal (lo decide el correo), así que corregirlo no le hace perder esa condición.
+- **A2. Cuenta de demostración.** La regla depende de `es_demo` en la cuenta, no de cómo se entró: vale igual con «Probar como…» que con el correo y la contraseña. La pantalla es de solo lectura (nombre, correo, rol y «Ver guía») con el aviso fijo «No disponible. En la cuenta de demostración el perfil no se edita.». No muestra el formulario ni «Cambiar contraseña», y no carga el JavaScript.
+- **A3. Productor.** Debajo del campo aparece «El nombre en el registro de productores lo actualiza el administrador.» (ver «Nombre de la cuenta y nombre del registro», abajo).
+- **A4. El mismo nombre.** Guardar el nombre que ya tenía responde 200. *Por qué:* la respuesta se decide con `matched_count`, no con `modified_count`.
+
+**Flujos excepcionales**
+- **E1. Nombre inválido** (menos de 3 o más de 80 caracteres, vacío o no texto): responde 400 con el error en el campo.
+- **E2. Campos extra** (`correo`, `rol`, `_id`…) o claves con `$` o `.`: responden 400 y no se guarda nada.
+- **E3. Cuenta de demostración que envía el POST a mano.** Responde **403** `demo_no_permitido` (caso 10, E1): el endpoint `perfil.editar_nombre` no está en la lista blanca. Si la guardia faltara, el filtro tampoco coincide y responde 403 `cuenta_demo`.
+- **E4. Sesión vencida o invalidada:** 401, como en todas las rutas.
+
+### Nombre de la cuenta y nombre del registro
+
+Un productor tiene **dos nombres independientes**, y la app no los sincroniza:
+
+| Nombre | Dónde vive | Qué es | Quién lo cambia |
+|---|---|---|---|
+| Nombre de la cuenta | `usuarios.nombre` | Cómo se ve la persona en la app (saludo del panel, barra lateral, lista de «Usuarios», `catador_nombre` de las catas nuevas) | La propia persona en «Perfil», o el administrador en «Usuarios» (4.2) |
+| Nombre del registro | `productores.nombre` | El nombre del productor ligado a su cédula, el que se copia en `lotes.origen` al registrar un lote | Solo el administrador, en «Productores» (3.2) |
+
+*Por qué no se sincronizan:* el registro de productores es un dato de la cooperativa, ligado a la cédula y a la trazabilidad (EUDR). Que cambie solo porque la persona ajustó cómo la saluda la app sería un cambio de identidad sin control. Los lotes ya registrados conservan siempre su copia en `origen`, cambie o no cualquiera de los dos.

@@ -2,14 +2,16 @@
 
 import pytest
 
-from aplicacion.navegacion import SECCIONES_PROXIMAS, iniciales
+from aplicacion.catalogos import ROL_ADMINISTRADOR
+from aplicacion.navegacion import BARRAS_INFERIORES, SECCIONES_PROXIMAS, Seccion, iniciales
+from aplicacion.rutas.paginas import _vista_proxima
 from pruebas.conftest import crear_usuario_prueba, iniciar
 
 ENLACES_POR_ROL = {
     # El administrador solo consulta los lotes: sin «Registrar lote» ni «Registrar etapa».
-    "administrador": ["/panel", "/lotes", "/fincas", "/productores", "/catas", "/reportes", "/usuarios"],
-    "productor": ["/panel", "/lotes", "/lotes/registrar", "/etapas/registrar", "/fincas", "/reportes"],
-    "catador": ["/panel", "/catas/pendientes", "/catas/realizadas"],
+    "administrador": ["/panel", "/lotes", "/fincas", "/productores", "/catas", "/reportes", "/usuarios", "/perfil"],
+    "productor": ["/panel", "/lotes", "/lotes/registrar", "/etapas/registrar", "/fincas", "/reportes", "/perfil"],
+    "catador": ["/panel", "/catas/pendientes", "/catas/realizadas", "/perfil"],
 }
 
 
@@ -37,17 +39,32 @@ def test_el_catador_no_tiene_el_buscador_de_lotes(cliente, bd_limpia):
     assert "Código o productor" not in cliente.get("/panel").get_data(as_text=True)
 
 
-@pytest.mark.parametrize("endpoint", SECCIONES_PROXIMAS)
+def test_ya_no_quedan_secciones_proximas():
+    # Perfil fue la última; el mecanismo se prueba abajo con una sección inyectada.
+    assert SECCIONES_PROXIMAS == {}
+
+
 @pytest.mark.parametrize("rol", ["administrador", "productor", "catador"])
-def test_secciones_proximas_responden_al_rol_y_no_dan_404(cliente, bd_limpia, endpoint, rol):
+def test_una_seccion_proxima_responde_al_rol_y_no_da_404(app, cliente, bd_limpia, rol):
+    # Sección inventada, registrada solo en la app de esta prueba antes de la primera petición.
+    seccion = Seccion("/seccion-de-prueba", "Sección de prueba", (ROL_ADMINISTRADOR,))
+    app.add_url_rule(seccion.ruta, "seccion_de_prueba", _vista_proxima(seccion), methods=["GET"])
     _entrar(cliente, bd_limpia, rol)
-    seccion = SECCIONES_PROXIMAS[endpoint]
     respuesta = cliente.get(seccion.ruta)
     if rol in seccion.roles:
         assert respuesta.status_code == 200
-        assert "Próximamente" in respuesta.get_data(as_text=True)
+        texto = respuesta.get_data(as_text=True)
+        assert "Próximamente" in texto
+        assert "Sección de prueba" in texto
     else:
         assert respuesta.status_code == 403
+
+
+@pytest.mark.parametrize("rol", ["productor", "catador"])
+def test_la_barra_inferior_lleva_a_perfil(rol):
+    # El administrador llega a Perfil desde «Menú», que abre el cajón con la barra lateral.
+    assert any(enlace.endpoint == "paginas.perfil" for enlace in BARRAS_INFERIORES[rol])
+    assert len(BARRAS_INFERIORES[rol]) == 4
 
 
 @pytest.mark.parametrize("rol", ["administrador", "productor"])

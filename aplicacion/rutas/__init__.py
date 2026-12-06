@@ -8,6 +8,7 @@ from aplicacion.rutas import (
     lotes,
     paginas,
     panel,
+    perfil,
     productores,
     reportes,
     salud,
@@ -27,3 +28,4 @@ def registrar_rutas(app):
     app.register_blueprint(catas.bp)
     app.register_blueprint(reportes.bp)
     app.register_blueprint(panel.bp)
+    app.register_blueprint(perfil.bp)

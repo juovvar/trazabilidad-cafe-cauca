@@ -257,6 +257,8 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .datos dt { font-size: var(--fs-sm); color: var(--color-tinta-suave); }
 .datos dd { font-weight: 700; }
 .datos dd.mono { font-weight: 600; }
+/* Perfil: un correo largo se parte en vez de desbordar la columna. */
+.perfil__correo { overflow-wrap: anywhere; }
 
 /* ---------- Entrada de puntaje SCA ---------- */
 .puntaje { display: flex; flex-direction: column; gap: var(--sp-3); }

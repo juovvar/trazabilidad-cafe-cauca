@@ -435,6 +435,8 @@ Las etapas van en `etapas.cosecha`, `etapas.beneficio`, `etapas.secado` y `etapa
 
 Al crear un usuario con rol productor, el administrador elige a qué productor existente vincularlo.
 
+**Dos nombres, sin sincronizar.** `usuarios.nombre` es el **nombre de la cuenta**: cómo se ve la persona en la app. Lo cambia ella misma en «Perfil» o el administrador en «Usuarios». `productores.nombre` es el **nombre del registro**, ligado a la cédula y copiado en `lotes.origen.productor`; solo lo cambia el administrador en «Productores». Ninguna escritura toca los dos a la vez, así que no hace falta una transacción. Los lotes conservan su copia en `origen` (sección 3.4). Detalle en `flujos.md`, caso 12.
+
 ### 3.4 Finca y productor dentro del lote: referencias más una copia en `origen`
 
 El lote guarda `productor_id` y `finca_id` para filtrar y para verificar la propiedad. Además, `origen` copia el nombre de la finca, la vereda, el municipio, la altura y el nombre del productor en el momento de registrar el lote.

@@ -71,6 +71,9 @@ ESQUEMA_EDITAR = {
     "correo": ESQUEMA_USUARIO_NUEVO["correo"],
 }
 
+# Perfil (flujos.md, caso 12): cada cuenta cambia solo su propio nombre, con la misma regla.
+ESQUEMA_NOMBRE_PROPIO = {"nombre": ESQUEMA_USUARIO_NUEVO["nombre"]}
+
 MENSAJE_CORREO_DUPLICADO = "Ya existe un usuario con ese correo."
 MENSAJE_PRODUCTOR_CON_CUENTA = "Ese productor ya tiene cuenta."
 MENSAJE_CUENTA_PROTEGIDA = "Esta cuenta de administrador no se puede modificar desde la aplicación."
@@ -439,6 +442,29 @@ def editar(bd, actor, usuario_id, datos, principal):
     if resultado.matched_count == 0:
         raise _no_coincidio(bd, usuario_id)
     return buscar_para_lista(bd, usuario_id), cierra_sesiones
+
+
+def editar_nombre_propio(bd, usuario_id, datos):
+    """Perfil: la cuenta de la sesión cambia su propio nombre y lo devuelve (flujos.md, caso 12).
+
+    Solo `usuarios.nombre`: el nombre del registro de productores (`productores.nombre`,
+    ligado a la cédula) lo sigue editando el administrador. No sigue la regla del
+    principal (él también corrige su nombre aquí) ni cambia el correo, el rol o
+    `version_sesion`. Una cuenta demo no llega aquí (403 `demo_no_permitido` en
+    requiere_sesion); el filtro la excluye otra vez (403 `cuenta_demo`).
+    """
+    datos = validar(datos, ESQUEMA_NOMBRE_PROPIO)
+    resultado = bd.usuarios.update_one(
+        {"_id": usuario_id, "activo": True, **FILTRO_NO_DEMO},
+        {"$set": {"nombre": datos["nombre"]}},
+    )
+    # matched_count y no modified_count: guardar el mismo nombre también es un éxito.
+    if resultado.matched_count == 0:
+        usuario = bd.usuarios.find_one({"_id": usuario_id, "activo": True}, {"es_demo": 1})
+        if usuario is not None and usuario.get("es_demo") is True:
+            raise error_cuenta_demo()
+        raise ErrorApi(404)
+    return datos["nombre"]
 
 
 def restablecer_contrasena(bd, actor, usuario_id, principal):

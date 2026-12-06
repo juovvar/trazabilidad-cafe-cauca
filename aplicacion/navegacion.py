@@ -28,10 +28,9 @@ class Seccion:
     roles: tuple
 
 
-# endpoint (dentro del blueprint «paginas») → sección provisional
-SECCIONES_PROXIMAS = {
-    "perfil": Seccion("/perfil", "Perfil", TODOS),
-}
+# endpoint (dentro del blueprint «paginas») → sección provisional. Hoy no queda
+# ninguna; el mecanismo se conserva (pruebas/test_armazon.py lo prueba con una inyectada).
+SECCIONES_PROXIMAS: dict[str, Seccion] = {}
 
 
 @dataclass(frozen=True)
@@ -53,6 +52,7 @@ SUB_LOTES_PRODUCTOR = (
 
 
 PANEL = Enlace("Panel", "casa", "paginas.panel")
+PERFIL = Enlace("Perfil", "perfil", "paginas.perfil")
 
 MENUS = {
     ROL_ADMINISTRADOR: (
@@ -63,17 +63,20 @@ MENUS = {
         Enlace("Catas", "catas", "paginas.catas"),
         Enlace("Reportes", "reportes", "paginas.reportes"),
         Enlace("Usuarios", "usuarios", "paginas.usuarios"),
+        PERFIL,
     ),
     ROL_PRODUCTOR: (
         PANEL,
         Enlace("Mis lotes", "lotes", hijos=SUB_LOTES_PRODUCTOR),
         Enlace("Mis fincas", "fincas", "paginas.fincas"),
         Enlace("Reportes", "reportes", "paginas.reportes"),
+        PERFIL,
     ),
     ROL_CATADOR: (
         PANEL,
         Enlace("Catas pendientes", "reloj", "paginas.catas_pendientes"),
         Enlace("Catas realizadas", "casilla", "paginas.catas_realizadas"),
+        PERFIL,
     ),
 }
 
@@ -90,12 +93,13 @@ BARRAS_INFERIORES = {
         Enlace("Mis lotes", "lotes", "paginas.lotes"),
         Enlace("Registrar etapa", "registrar-etapa", "paginas.registrar_etapa"),
         BUSCAR,
-        Enlace("Perfil", "perfil", "paginas.perfil"),
+        PERFIL,
     ),
     ROL_CATADOR: (
         Enlace("Pendientes", "reloj", "paginas.catas_pendientes"),
         Enlace("Realizadas", "casilla", "paginas.catas_realizadas"),
         BUSCAR,
+        PERFIL,
     ),
 }
 

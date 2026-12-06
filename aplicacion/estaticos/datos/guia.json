@@ -58,6 +58,11 @@
           "titulo": "Reportes",
           "texto": "Elige un rango de fechas y pulsa «Aplicar». Verás puntajes, kilos vendidos, precios y lotes por estado. Solo incluye tu producción.",
           "siguiente": { "texto": "Panel", "ruta": "/panel" }
+        },
+        "paginas.perfil": {
+          "titulo": "Perfil",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña; en la demostración el perfil es solo de lectura. El nombre del registro de productores lo cambia el administrador.",
+          "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }
     },
@@ -96,6 +101,11 @@
           "titulo": "Buscar lote",
           "texto": "Busca solo por el código del lote. Buscar por productor o por finca revelaría el origen.",
           "siguiente": { "texto": "Catas pendientes", "ruta": "/catas/pendientes" }
+        },
+        "paginas.perfil": {
+          "titulo": "Perfil",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña; en la demostración el perfil es solo de lectura.",
+          "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }
     },
@@ -152,6 +162,11 @@
         "paginas.reportes": {
           "titulo": "Reportes",
           "texto": "Elige un rango de fechas y pulsa «Aplicar». Verás las cifras de toda la cooperativa.",
+          "siguiente": { "texto": "Panel", "ruta": "/panel" }
+        },
+        "paginas.perfil": {
+          "titulo": "Perfil",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña. El correo se cambia en «Usuarios», salvo el del administrador principal, que no se cambia desde la aplicación.",
           "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }

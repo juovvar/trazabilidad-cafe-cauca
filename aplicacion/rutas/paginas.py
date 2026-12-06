@@ -210,6 +210,31 @@ def reportes():
     return render_template("reportes.html", es_administrador=g.usuario["rol"] == ROL_ADMINISTRADOR)
 
 
+# ---------- Perfil ----------
+
+# Aviso de la cuenta de demostración en «Perfil» (flujos.md, caso 12, A2).
+MENSAJE_PERFIL_DEMO = "En la cuenta de demostración el perfil no se edita."
+
+
+@bp.get("/perfil")
+@requiere_sesion
+def perfil():
+    # Los datos salen de g.usuario, releído de la base en esta petición. La demo
+    # depende de es_demo en la cuenta, no de cómo se entró: ve el perfil sin
+    # formulario ni enlace a la contraseña (la API lo rechaza igual).
+    rol = g.usuario["rol"]
+    return render_template(
+        "perfil.html",
+        nombre=g.usuario["nombre"],
+        correo=g.usuario["correo"],
+        rol_etiqueta=servicio_usuarios.ETIQUETAS_ROL[rol],
+        es_productor=rol == ROL_PRODUCTOR,
+        es_demo=bool(g.usuario.get("es_demo")),
+        mensaje_demo=MENSAJE_PERFIL_DEMO,
+        maximo_nombre=int(servicio_usuarios.ESQUEMA_NOMBRE_PROPIO["nombre"].maximo),
+    )
+
+
 # ---------- Secciones que todavía no existen ----------
 # Tienen ya su ruta y su endpoint definitivos (ver aplicacion/navegacion.py):
 # el menú nunca lleva a un 404, y cuando se construya cada pantalla su vista
