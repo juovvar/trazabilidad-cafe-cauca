@@ -280,4 +280,3 @@ Detalles en `despliegue.md`, «Docker Compose (local)», y en el README, «Proba
   2. «Perfil» (sin implementar): que cada usuario, incluido el principal, cambie su propio nombre (`flujos.md`, 4.2). En la demo, el cambio de nombre y el enlace a «Cambiar contraseña» quedan fuera (usar `usuario_armazon.es_demo`).
   3. Activar `DEMO_HABILITADA` en Render (después de `crear_colecciones` en Atlas; `despliegue.md`).
   4. Paso F: actualizar la sección del README sobre las cuentas de demostración.
-- La mayoría de archivos de la estructura están vacíos a propósito: se llenan a medida que se desarrolla.

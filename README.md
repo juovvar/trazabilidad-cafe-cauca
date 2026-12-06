@@ -389,7 +389,7 @@ python -m pytest pruebas_e2e/capturas_readme.py
 ├── pruebas/               Pruebas con pytest
 ├── pruebas_e2e/           Pruebas del navegador con Playwright
 ├── documentacion/         Propuesta, modelo de datos, flujos y despliegue
-├── disenos/               Maquetas, capturas de las 52 pantallas e identidad visual
+├── disenos/               Maquetas, capturas de las 52 pantallas y prompts del diseño
 ├── wsgi.py                Punto de entrada (Flask en local, Gunicorn en Render)
 ├── requirements.txt       Dependencias con versiones fijas
 └── requirements-dev.txt   Dependencias de desarrollo (Playwright)

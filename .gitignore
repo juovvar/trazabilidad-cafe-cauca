@@ -21,8 +21,7 @@ test-results/
 .claude/settings.local.json
 
 # ---------- Respaldos de la base de datos ----------
-base_de_datos/respaldos/*
-!base_de_datos/respaldos/.gitkeep
+base_de_datos/respaldos/
 
 # ---------- Editores y sistema operativo ----------
 .vscode/
