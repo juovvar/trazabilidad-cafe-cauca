@@ -24,7 +24,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 
 **Convenciones.** Las rutas `/api/...` responden JSON. Todo `POST`, `PUT`, `PATCH` y `DELETE` lleva el token CSRF. Si falta o caducó, la respuesta es 400 y la pantalla dice «La página caducó. Recárgala e inténtalo otra vez.». Por la misma razón, ningún flujo de abajo repite el caso del CSRF.
 
-**Avisos.** Los avisos informativos y de éxito («Tu sesión expiró», «Cata guardada», «Se eliminó el lote …», «Se guardaron los cambios de …», «Nombre guardado.» de «Perfil») se difuminan y se ocultan solos a los 10 segundos. La cuenta se pausa mientras el puntero está encima o el foco está dentro, y con «reducir movimiento» se ocultan sin animación. Los errores, las advertencias que piden una acción (como «Demasiados intentos») y los elementos fijos (la franja de la demostración, las pistas de la guía, «Protegida», «N lotes esperan cata») se quedan. Cuando el aviso llega por un parámetro de la dirección (`motivo`, `eliminado`, `catado`, `aviso`), la pantalla lo quita después de mostrarlo, sin recargar y conservando los demás parámetros, así que al recargar no vuelve a salir. *Por qué:* un aviso que ya se leyó no debe estorbar, pero un error sí tiene que seguir a la vista hasta que la persona lo resuelva.
+**Avisos.** Los avisos informativos y de éxito («Tu sesión expiró», «Cata guardada», «Se eliminó el lote …», «Se guardaron los cambios de …», «Nombre guardado.» y «Sesión cerrada.» de «Perfil») se difuminan y se ocultan solos a los 10 segundos. La cuenta se pausa mientras el puntero está encima o el foco está dentro, y con «reducir movimiento» se ocultan sin animación. Los errores, las advertencias que piden una acción (como «Demasiados intentos») y los elementos fijos (la franja de la demostración, las pistas de la guía, «Protegida», «N lotes esperan cata») se quedan. Cuando el aviso llega por un parámetro de la dirección (`motivo`, `eliminado`, `catado`, `aviso`), la pantalla lo quita después de mostrarlo, sin recargar y conservando los demás parámetros, así que al recargar no vuelve a salir. *Por qué:* un aviso que ya se leyó no debe estorbar, pero un error sí tiene que seguir a la vista hasta que la persona lo resuelva.
 
 ---
 
@@ -38,7 +38,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 1. La persona escribe su correo y su contraseña.
 2. El sistema normaliza el correo (minúsculas y sin espacios) y comprueba que no esté bloqueado.
 3. Verifica la contraseña contra el hash guardado y que la cuenta esté activa.
-4. Crea la sesión con el `_id`, el rol y la `version_sesion` del usuario, y reinicia el contador de fallos de ese correo.
+4. Crea la sesión con el `_id`, el rol y la `version_sesion` del usuario, y reinicia el contador de fallos de ese correo. Fuera de la demo, registra además la sesión en la colección `sesiones` (navegador resumido, hora de entrada) y guarda su id en la cookie (`sesion_id`; ver «Sesiones activas», caso 12).
 5. Lleva a la persona a `/panel`, con el menú de su rol.
 
 **Flujos alternativos**
@@ -50,7 +50,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 - **E2. Cinco fallos seguidos con el mismo correo.** El correo queda bloqueado hasta 5 minutos. Responde 429 `demasiados_intentos` con «Demasiados intentos. Espera unos minutos e inténtalo de nuevo.» (`MENSAJE_DEMASIADOS_INTENTOS`), sin los segundos que faltan, y la pantalla muestra ese aviso sin minutos ni cuenta regresiva; el botón «Entrar» sigue habilitado. La respuesta es idéntica con un correo inventado. Un intento durante el bloqueo (aun con la contraseña correcta) recibe el mismo 429 antes de verificar la contraseña: no suma fallos, no cambia `intentos_fallidos` ni `bloqueado_hasta` y no alarga el bloqueo. *Por qué por correo y no solo por IP:* frena a quien prueba contraseñas contra una cuenta desde varias IP. *Por qué sin el tiempo:* el mensaje no revela si el correo existe, cuántos intentos quedan ni cuándo se desbloquea.
 - **E3. Demasiados intentos desde la misma IP** (5 por minuto o 20 por hora). Responde el mismo 429 y el mismo mensaje que E2, sin `segundos` en el cuerpo (sí con la cabecera estándar `Retry-After`, que pone flask-limiter). Las demás rutas con límite siguen enviando `segundos`. *Por qué:* frena los ataques de diccionario que van cambiando de correo.
 
-**Postcondición:** sesión válida por **8 horas**, en una cookie `HttpOnly`, `Secure` y `SameSite=Lax`. En cada petición se vuelve a leer el usuario: si lo desactivaron o cambió su `version_sesion`, la sesión deja de servir.
+**Postcondición:** sesión válida por **8 horas** desde el ingreso (la actividad no la alarga), en una cookie `HttpOnly`, `Secure` y `SameSite=Lax`. En cada petición se vuelve a leer el usuario: si lo desactivaron o cambió su `version_sesion`, la sesión deja de servir. Fuera de la demo, también deja de servir si su documento de `sesiones` ya no existe (se cerró desde «Perfil» o con «Cerrar sesión»). Una cookie de antes de esa colección no trae `sesion_id` y se rechaza: el usuario entra de nuevo una sola vez.
 
 ---
 
@@ -64,7 +64,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 1. La persona escribe la contraseña actual (la temporal), la nueva y la confirmación. La pantalla muestra en vivo si la nueva cumple el mínimo de 10 caracteres.
 2. El sistema comprueba que la actual sea correcta, que la nueva tenga de 10 a 128 caracteres, que sea distinta de la actual y que la confirmación coincida.
 3. Guarda el hash de la nueva, quita `debe_cambiar_contrasena` y suma 1 a `version_sesion`.
-4. **No mantiene la sesión:** hace `session.clear()` y, como la versión subió, quedan cerradas **todas** las sesiones de la cuenta, también la propia.
+4. **No mantiene la sesión:** borra todos los documentos de `sesiones` de la cuenta, hace `session.clear()` y, como la versión subió, quedan cerradas **todas** las sesiones de la cuenta, también la propia. No abre una sesión nueva: la del paso 6 crea su documento.
 5. Redirige a `/iniciar-sesion?motivo=contrasena_cambiada`, donde aparece «Tu contraseña se cambió. Entra con la nueva.».
 6. La persona entra con la contraseña nueva (caso 1).
 
@@ -72,7 +72,7 @@ Los nueve casos están construidos y probados (pasos 4a a 6). La sección 10 re�
 
 **Flujos alternativos**
 - **A1. Cambio voluntario.** Un usuario sin contraseña temporal sigue los mismos pasos. Es la forma en que el administrador cambia su propia contraseña, porque no puede restablecérsela a sí mismo (caso 4, E5). Si se arrepiente, «Volver al panel» lo lleva a `/panel` **sin cerrar la sesión**. *Por qué:* su sesión sigue valiendo y el panel lo deja pasar; cerrarla sería una sorpresa, y desde el panel ya tiene «Cerrar sesión».
-- **A2. Salir sin cambiarla (contraseña temporal).** Debajo de «Guardar contraseña» está «Volver al inicio de sesión», con la nota «Se cerrará tu sesión y podrás entrar con otra cuenta.». El botón usa el cierre de siempre (`POST /api/sesion/cerrar` con el token CSRF de la meta, el mismo del armazón, permitido con la contraseña temporal): sube `version_sesion`, borra la cookie y lleva a `/iniciar-sesion`, que ahora se muestra sin redirigir. La contraseña no cambia y la cuenta sigue con `debe_cambiar_contrasena`, así que en el próximo ingreso vuelve aquí. *Por qué no un enlace simple:* con la sesión abierta, `/iniciar-sesion` lleva al panel y el panel devuelve a esta pantalla.
+- **A2. Salir sin cambiarla (contraseña temporal).** Debajo de «Guardar contraseña» está «Volver al inicio de sesión», con la nota «Se cerrará tu sesión y podrás entrar con otra cuenta.». El botón usa el cierre de siempre (`POST /api/sesion/cerrar` con el token CSRF de la meta, el mismo del armazón, permitido con la contraseña temporal): borra el documento de esta sesión y la cookie, y lleva a `/iniciar-sesion`, que ahora se muestra sin redirigir. La contraseña no cambia y la cuenta sigue con `debe_cambiar_contrasena`, así que en el próximo ingreso vuelve aquí. *Por qué no un enlace simple:* con la sesión abierta, `/iniciar-sesion` lleva al panel y el panel devuelve a esta pantalla.
 
 **Flujos excepcionales**
 - **E1. La contraseña actual es incorrecta.** Responde 400 con «La contraseña actual no es correcta.».
@@ -129,7 +129,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 **Flujo normal**
 1. El administrador pulsa «Desactivar» y confirma en el diálogo.
-2. El productor queda inactivo. **Si tiene cuenta, su usuario también se desactiva** y se cierran sus sesiones (`version_sesion` +1).
+2. El productor queda inactivo. **Si tiene cuenta, su usuario también se desactiva** y se cierran sus sesiones (`version_sesion` +1 y se borran sus documentos de `sesiones`).
 3. Sus fincas y lotes se conservan.
 
 **Flujo alternativo A1: activar.** Activa al productor y también su usuario, si existe. La persona vuelve a entrar con su contraseña de siempre.
@@ -177,8 +177,8 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 **Flujo normal:** «Editar», en la fila, abre el diálogo «Editar a …» con el nombre y el correo actuales. Se cambian **solo el nombre y el correo**. El rol no se cambia nunca. *Por qué:* cambiar de rol a una cuenta mezclaría historiales (por ejemplo, las catas de alguien que pasa a productor). Si hace falta otro rol, se crea otra cuenta.
 
 **Flujos alternativos**
-- **A1. Cambia el correo.** Se cierran todas las sesiones de esa cuenta (`version_sesion` +1), porque el correo es el dato con que se entra.
-- **A2. El administrador cambia su propio correo.** Su sesión también se cierra y lo lleva a iniciar sesión con el correo nuevo.
+- **A1. Cambia el correo.** Se cierran todas las sesiones de esa cuenta (`version_sesion` +1 y se borran sus documentos de `sesiones`), porque el correo es el dato con que se entra.
+- **A2. El administrador cambia su propio correo.** Su sesión también se cierra (`session.clear()`, sin documentos en `sesiones`) y la respuesta lo lleva a `/iniciar-sesion?motivo=expirada`. No se abre una sesión nueva: entra con el correo nuevo, y ese ingreso crea su documento.
 
 **Flujos excepcionales**
 - **E4.** El correo ya lo usa otra cuenta (409).
@@ -192,7 +192,7 @@ En todos los excepcionales la contraseña no cambia y la sesión sigue abierta, 
 
 **Flujo normal**
 1. El administrador confirma «¿Restablecer la contraseña de …?».
-2. El sistema genera otra temporal, marca `debe_cambiar_contrasena` y cierra las sesiones de esa cuenta.
+2. El sistema genera otra temporal, marca `debe_cambiar_contrasena` y cierra las sesiones de esa cuenta (`version_sesion` +1 y se borran sus documentos de `sesiones`).
 3. La muestra una sola vez, como al crear.
 
 **Flujos excepcionales**
@@ -280,7 +280,7 @@ Crear, desactivar, activar, restablecer la contraseña y editar (nombre o correo
 - **E3. Nombre repetido.** Responde 409 con «Ya tienes una finca con ese nombre.». La comparación no distingue mayúsculas ni tildes: «El Mirador», «el mirador» y «El Miradór» son la misma finca. La ñ sí cuenta como otra letra: «Peña» y «Pena» son distintas. Los espacios internos también cuentan: «Finca 1» y «Finca1» son distintas (los de los extremos y los repetidos ya se normalizaron en el paso 4). Dos productores sí pueden tener fincas con el mismo nombre. *Por qué:* la defensa final es el índice único `fincas_productor_nombre_unico`, con intercalación española de nivel 1.
 - **E4. Finca ajena o inexistente.** `GET` y `PUT` responden **404** con el mismo cuerpo («No se encontró la finca.»), y la página de edición muestra el mismo 404. *Por qué:* así un productor no puede averiguar qué fincas existen cambiando el id en la URL.
 - **E5. Identificador mal formado.** En la API responde 400 sin consultar la base. En la página de edición responde 404, como cualquier enlace que no existe.
-- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
+- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrarla desde «Perfil» en otro equipo, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
 - **E7. Rol no autorizado.** El catador recibe 403 en las pantallas y en la API. El administrador recibe 403 al registrar o editar, tanto en la API (`POST` y `PUT`) como en las páginas de los formularios.
 - **E8. CSRF ausente o inválido.** Como en todas las escrituras, responde 400 (ver «Convenciones»).
 
@@ -402,7 +402,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 
 ### 6.5 Excepcionales comunes
 
-- **E1. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
+- **E1. Sesión vencida o invalidada.** Después de 8 horas, al cerrarla desde «Perfil» en otro equipo, al cambiar la contraseña o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró».
 - **E2. Rol no autorizado.**
   - El catador recibe 403 en todas las pantallas y en toda la API de lotes.
   - El administrador recibe 403 al registrar o eliminar (`POST` y `DELETE`), en `siguiente-codigo` y en la página `/lotes/registrar`.
@@ -528,7 +528,7 @@ Puede filtrar por finca, proceso y estado, y buscar por código. En el celular, 
 - **E3. Dos catas al mismo tiempo.** Dos o más catadores guardan el mismo lote a la vez: el filtro lleva la condición completa, así que exactamente una escritura coincide y las demás reciben 409. Con cinco catas simultáneas, exactamente una responde 200.
 - **E4. Datos inválidos.** Responden **400** con el error en el campo: puntaje fuera de 0 a 100, con más de dos decimales, como texto, booleano o ausente; notas repetidas, fuera del catálogo o más de seis; observaciones de más de 1.000 caracteres (200 en una cuenta de demostración: «Puede tener como máximo 200 caracteres.»); campos que pone el backend (`clasificacion`, `catador_id`, `catador_nombre`, `fecha`, `estado`); claves con `$` o `.`. El validador `$jsonSchema` de `cata` repite la regla como segunda defensa (con el máximo general de 1.000: el de la demo solo lo aplica el backend).
 - **E5. Rol no autorizado.** El administrador y el productor reciben **403** al registrar una cata y en las páginas y la API del catador. El catador recibe 403 en «Catas» del administrador y en toda la API de lotes.
-- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrar sesión desde otro lugar o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró». Las páginas llevan al inicio de sesión.
+- **E6. Sesión vencida o invalidada.** Después de 8 horas, al cerrarla desde «Perfil» en otro equipo o si desactivan la cuenta, la API responde 401 y la pantalla muestra «Tu sesión expiró». Las páginas llevan al inicio de sesión.
 - **E7. CSRF ausente o inválido.** Responde 400 (ver «Convenciones») y no escribe nada.
 - **E8. Demasiadas escrituras.** Más de 30 por minuto desde la misma IP responden 429.
 
@@ -767,8 +767,9 @@ El administrador gestiona usuarios y productores (4.x), pero varias acciones dej
 - **Dónde está:**
   - pantalla `/perfil` (`rutas/paginas.py`, `plantillas/perfil.html`, `estaticos/js/paginas/perfil.js`);
   - API `POST /api/perfil/nombre` (`rutas/perfil.py`, `editar_nombre_propio` en `servicios/usuarios.py`);
+  - API de «Sesiones activas»: `GET /api/perfil/sesiones`, `DELETE /api/perfil/sesiones/<id>` y `POST /api/perfil/sesiones/cerrar-demas` (`rutas/perfil.py`, `servicios/sesiones.py`);
   - enlace «Perfil» al final del menú lateral de los tres roles y en la barra inferior del productor y del catador (el administrador lo abre desde «Menú»).
-  - Las pruebas están en `pruebas/test_perfil.py` y `pruebas_e2e/test_perfil.py`.
+  - Las pruebas están en `pruebas/test_perfil.py`, `pruebas/test_sesiones.py` y `pruebas_e2e/test_perfil.py`.
 - **Idea clave:** la cuenta sale **siempre** de la sesión, nunca del cuerpo ni de la URL. No hay forma de cambiar el nombre de otra cuenta desde aquí.
 
 **Flujo normal**
@@ -778,11 +779,11 @@ El administrador gestiona usuarios y productores (4.x), pero varias acciones dej
 4. Actualiza con un `update_one` cuyo filtro es `{_id de la sesión, activo: true, es_demo: {$ne: true}}` y cuyo `$set` lleva solo `nombre`.
 5. La pantalla muestra «Nombre guardado.» (se cierra solo, ver «Avisos») y cambia el nombre y las iniciales en la barra lateral y en los avatares sin recargar.
 
-*Qué no cambia:* el correo, el rol y `version_sesion`. La sesión sigue abierta: la cookie no guarda el nombre (solo el id, el rol, la versión y la hora de ingreso), y el armazón lo relee de la base en cada petición.
+*Qué no cambia:* el correo, el rol y `version_sesion`. La sesión sigue abierta: la cookie no guarda el nombre (solo el id, el rol, la versión, la hora de ingreso y el `sesion_id`), y el armazón lo relee de la base en cada petición.
 
 **Flujos alternativos**
 - **A1. El administrador principal.** Cambia su propio nombre aquí, aunque «Usuarios» no le deje tocar su cuenta (4.5). *Por qué:* el nombre no decide quién es el principal (lo decide el correo), así que corregirlo no le hace perder esa condición.
-- **A2. Cuenta de demostración.** La regla depende de `es_demo` en la cuenta, no de cómo se entró: vale igual con «Probar como…» que con el correo y la contraseña. La pantalla es de solo lectura (nombre, correo, rol y «Ver guía») con el aviso fijo «No disponible. En la cuenta de demostración el perfil no se edita.». No muestra el formulario ni «Cambiar contraseña», y no carga el JavaScript.
+- **A2. Cuenta de demostración.** La regla depende de `es_demo` en la cuenta, no de cómo se entró: vale igual con «Probar como…» que con el correo y la contraseña. La pantalla es de solo lectura (nombre, correo, rol y «Ver guía») con el aviso fijo «No disponible. En la cuenta de demostración el perfil no se edita.». No muestra el formulario, «Cambiar contraseña» ni «Sesiones activas», y no carga el JavaScript.
 - **A3. Productor.** Debajo del campo aparece «El nombre en el registro de productores lo actualiza el administrador.» (ver «Nombre de la cuenta y nombre del registro», abajo).
 - **A4. El mismo nombre.** Guardar el nombre que ya tenía responde 200. *Por qué:* la respuesta se decide con `matched_count`, no con `modified_count`.
 
@@ -791,6 +792,28 @@ El administrador gestiona usuarios y productores (4.x), pero varias acciones dej
 - **E2. Campos extra** (`correo`, `rol`, `_id`…) o claves con `$` o `.`: responden 400 y no se guarda nada.
 - **E3. Cuenta de demostración que envía el POST a mano.** Responde **403** `demo_no_permitido` (caso 10, E1): el endpoint `perfil.editar_nombre` no está en la lista blanca. Si la guardia faltara, el filtro tampoco coincide y responde 403 `cuenta_demo`.
 - **E4. Sesión vencida o invalidada:** 401, como en todas las rutas.
+
+### Sesiones activas
+
+Cada inicio de sesión de una cuenta normal deja un documento en `sesiones` (`modelo_de_datos.md`, 2.8), y la cookie guarda su id. La sección «Sesiones activas» del Perfil los lista para que la persona vea dónde tiene la cuenta abierta y cierre lo que no reconozca.
+
+**Flujo normal**
+1. Al abrir «Perfil», la pantalla pide `GET /api/perfil/sesiones` y muestra una fila por sesión vigente: el navegador resumido («Chrome en Windows»), «Inició» y «Última actividad», con fecha y hora de Colombia. La actual va primero, marcada «Esta sesión» y sin botón.
+2. **Cerrar otra sesión.** «Cerrar», en su fila, envía `DELETE /api/perfil/sesiones/<id>`. El sistema borra el documento con el filtro `{_id, usuario_id de la sesión}` y responde 204. La pantalla avisa «Sesión cerrada.» (se cierra solo) y vuelve a leer la lista. En el otro equipo, la siguiente petición responde 401 y la siguiente página lleva a `/iniciar-sesion` con «Tu sesión expiró».
+3. **Cerrar las demás sesiones.** El botón (solo visible si hay otras) envía `POST /api/perfil/sesiones/cerrar-demas`: borra todas las del usuario menos la actual y responde `{cerradas: N}`. **No** sube `version_sesion`, así que la actual sigue abierta.
+
+**Reglas**
+- **Cerrar sesión cierra solo esta sesión.** «Cerrar sesión», en el armazón, borra el documento de la sesión actual y la cookie, sin subir `version_sesion`. Una copia de esa cookie tampoco sirve, porque su documento ya no existe. Las demás siguen abiertas; para cerrarlas está esta sección.
+- **`version_sesion` sigue siendo el interruptor general.** Cambiar la contraseña o el correo, restablecer la contraseña y desactivar la cuenta (o su productor) suben la versión y además borran todos los documentos del usuario.
+- **Duración.** 8 horas desde el ingreso. Un índice TTL borra el documento a esa hora; como MongoDB lo borra con retraso, la validación también compara la hora de inicio.
+- **Última actividad.** Se anota como mucho cada 5 minutos, no en cada petición.
+- **Navegador.** Se resume con reglas simples sobre el User-Agent y solo se guardan etiquetas fijas (nunca el User-Agent ni la IP). La pantalla lo pinta con `textContent`.
+
+**Flujos excepcionales**
+- **E5. Sesión de otra cuenta o inexistente.** `DELETE` responde **404**, igual en los dos casos: no revela si el id existe. Un id mal formado responde 400.
+- **E6. La sesión actual.** `DELETE` con el id de la propia sesión responde **409** `sesion_actual` («Para esta sesión usa «Cerrar sesión».»). La pantalla no ofrece ese botón.
+- **E7. Cuenta de demostración.** Sus sesiones no se registran (la cuenta la comparten varios visitantes) y la sección no aparece. Los tres endpoints responden **403** `demo_no_permitido`: las escrituras no están en `ENDPOINTS_PERMITIDOS_DEMO`, y la lista lo responde en la propia ruta.
+- **E8. Sin token CSRF:** 400, como en todas las escrituras. Más de 30 escrituras por minuto desde la misma IP: 429.
 
 ### Nombre de la cuenta y nombre del registro
 

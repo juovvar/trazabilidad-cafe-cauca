@@ -26,6 +26,7 @@ from aplicacion.seguridad.contrasenas import (
     verificar_simulado,
 )
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, a_object_id, validar
+from aplicacion.servicios import sesiones
 from aplicacion.utilidades.errores import ErrorApi
 from aplicacion.utilidades.transacciones import en_transaccion
 
@@ -158,7 +159,7 @@ def cambiar_contrasena(bd, usuario_id, actual, nueva):
     """Cambia la contraseña y devuelve la nueva `version_sesion`.
 
     Subir la versión invalida todas las sesiones abiertas con esta cuenta,
-    incluida la de quien hizo el cambio.
+    incluida la de quien hizo el cambio, y sus documentos de `sesiones` se borran.
     """
     usuario = bd.usuarios.find_one({"_id": usuario_id, "activo": True}, {"hash_contrasena": 1})
     if usuario is None or not verificar(usuario["hash_contrasena"], actual):
@@ -182,12 +183,8 @@ def cambiar_contrasena(bd, usuario_id, actual, nueva):
         projection={"version_sesion": 1},
         return_document=ReturnDocument.AFTER,
     )
+    sesiones.borrar_todas(bd, usuario_id)
     return actualizado["version_sesion"]
-
-
-def invalidar_sesiones(bd, usuario_id):
-    """Sube `version_sesion`: toda cookie emitida antes deja de servir."""
-    bd.usuarios.update_one({"_id": usuario_id}, {"$inc": {"version_sesion": 1}})
 
 
 def crear_usuario(bd, nombre, correo, contrasena, rol, productor_id=None, debe_cambiar=True, es_demo=False):
@@ -414,7 +411,7 @@ def editar(bd, actor, usuario_id, datos, principal):
     permisos; solo dice si el correo cambia (y si pasa al dominio de la demostración,
     409). El correo es el dato de inicio de
     sesión: si cambia, se cierran todas las sesiones de la cuenta (sube
-    version_sesion).
+    version_sesion y se borran sus documentos de `sesiones`).
     """
     datos = validar(datos, ESQUEMA_EDITAR)
     datos["correo"] = datos["correo"].lower()
@@ -441,6 +438,8 @@ def editar(bd, actor, usuario_id, datos, principal):
         raise _error_duplicado(_campo_duplicado(error)) from None
     if resultado.matched_count == 0:
         raise _no_coincidio(bd, usuario_id)
+    if cierra_sesiones:
+        sesiones.borrar_todas(bd, usuario_id)
     return buscar_para_lista(bd, usuario_id), cierra_sesiones
 
 
@@ -485,6 +484,7 @@ def restablecer_contrasena(bd, actor, usuario_id, principal):
     )
     if resultado.matched_count == 0:
         raise _no_coincidio(bd, usuario_id)
+    sesiones.borrar_todas(bd, usuario_id)
     return temporal
 
 
@@ -494,7 +494,7 @@ def cambiar_estado(bd, actor, usuario_id, activo, principal):
     - Sobre un administrador, solo lo hace el principal; al principal, nadie.
     - Nadie se desactiva a sí mismo.
     - Siempre queda al menos un administrador activo.
-    - Desactivar cierra sus sesiones.
+    - Desactivar cierra sus sesiones (sube version_sesion y borra sus documentos de `sesiones`).
     - Una cuenta demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
     - Si es productor, su documento en `productores` sigue el mismo estado.
 
@@ -526,6 +526,8 @@ def cambiar_estado(bd, actor, usuario_id, activo, principal):
         resultado = bd.usuarios.update_one(filtro, cambio, session=sesion)
         if resultado.matched_count == 0:
             raise _no_coincidio(bd, usuario_id, sesion)
+        if not activo:
+            sesiones.borrar_todas(bd, usuario_id, sesion)
         if usuario.get("productor_id") is not None:
             bd.productores.update_one({"_id": usuario["productor_id"]}, {"$set": {"activo": activo}}, session=sesion)
 

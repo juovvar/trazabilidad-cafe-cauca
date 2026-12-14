@@ -14,6 +14,7 @@ from pymongo.errors import DuplicateKeyError
 
 from aplicacion.catalogos import MUNICIPIOS_CAUCA
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, validar
+from aplicacion.servicios import sesiones
 from aplicacion.servicios.usuarios import ahora_utc, error_cuenta_demo
 from aplicacion.utilidades.errores import ErrorApi
 from aplicacion.utilidades.transacciones import en_transaccion
@@ -194,7 +195,8 @@ def editar(bd, productor_id, datos):
 def cambiar_estado(bd, productor_id, activo):
     """Activa o desactiva el productor y, si tiene cuenta, también su usuario.
 
-    Desactivar cierra las sesiones abiertas de esa cuenta (sube version_sesion).
+    Desactivar cierra las sesiones abiertas de esa cuenta (sube version_sesion y
+    borra sus documentos de `sesiones`).
     Un productor de la demo no se desactiva (403 `cuenta_demo`), pero sí se activa.
     Las dos escrituras van en una transacción: o cambian ambas o ninguna
     (modelo de datos, sección 5.5).
@@ -210,6 +212,10 @@ def cambiar_estado(bd, productor_id, activo):
         if resultado.matched_count == 0:
             raise ErrorApi(404)
         bd.usuarios.update_one({"productor_id": productor_id}, cambio, session=sesion)
+        if not activo:
+            usuario = bd.usuarios.find_one({"productor_id": productor_id}, {"_id": 1}, session=sesion)
+            if usuario is not None:
+                sesiones.borrar_todas(bd, usuario["_id"], sesion)
 
     en_transaccion(bd, operacion)
     return buscar(bd, productor_id)

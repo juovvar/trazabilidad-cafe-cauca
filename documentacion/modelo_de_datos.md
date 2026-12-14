@@ -32,6 +32,7 @@ Este documento define las colecciones, los campos, qué va embebido y qué va co
 | `lotes` | El lote con toda su historia: origen, las cuatro etapas y la cata, todo en un solo documento. |
 | `contadores` | Consecutivo anual que genera el código del lote sin repetirlo. |
 | `control_demo` | Un solo documento con la fecha del último reinicio automático de la demo y su candado (`flujos.md`, 10.3). |
+| `sesiones` | Una por inicio de sesión de una cuenta que no es de demostración: «Sesiones activas» en Perfil (`flujos.md`, caso 12). Expiran solas con un índice TTL. |
 
 No hay colecciones `etapas` ni `catas`: las dos van embebidas en el lote (ver la sección 3).
 
@@ -82,7 +83,7 @@ En las tablas, «Obl.» indica si el campo es obligatorio.
 | `activo` | bool | sí | Si es `false`, el usuario no puede iniciar sesión. |
 | `debe_cambiar_contrasena` | bool | sí | Es `true` al crear el usuario y pasa a `false` cuando cambia la contraseña temporal. |
 | `intentos_fallidos` | entero | sí | Se reinicia a 0 en cada ingreso exitoso. Es un registro: la respuesta del inicio de sesión no depende de él (ver la nota de abajo). |
-| `version_sesion` | entero | sí | Empieza en 0. La sesión guarda el valor al iniciar, y cada petición lo compara con el de la base. Cerrar sesión o cambiar la contraseña lo incrementa, así que las cookies emitidas antes dejan de servir. Al cambiar la contraseña se cierran todas las sesiones, también la de quien la cambió, que vuelve a entrar con la nueva. |
+| `version_sesion` | entero | sí | Empieza en 0. La sesión guarda el valor al iniciar, y cada petición lo compara con el de la base. Es el interruptor general: cambiar la contraseña o el correo, restablecer la contraseña o desactivar la cuenta lo incrementa (y borra sus documentos de `sesiones`, sección 2.8), así que las cookies emitidas antes dejan de servir. Al cambiar la contraseña se cierran todas las sesiones, también la de quien la cambió, que vuelve a entrar con la nueva. «Cerrar sesión» ya no lo incrementa: borra solo el documento de esa sesión. |
 | `bloqueado_hasta` | date o null | no | Registro de cuándo termina el bloqueo después de 5 fallos seguidos. |
 | `ultimo_ingreso` | date o null | no | |
 | `creado_en` | date | sí | |
@@ -404,6 +405,36 @@ Un único documento que usa el reinicio automático de los datos de demostració
 
 *Por qué una colección propia:* el validador de `contadores` exige `_id` `lotes-AAAA` y `valor`, y todos los validadores usan `additionalProperties: false`, así que el candado no cabe en ninguna colección existente sin debilitar su esquema.
 
+### 2.8 `sesiones`
+
+Un documento por cada inicio de sesión de una cuenta que **no** es de demostración (`aplicacion/servicios/sesiones.py`). La cookie firmada guarda su `_id` como `sesion_id`. Lo usa la sección «Sesiones activas» de Perfil (`flujos.md`, caso 12).
+
+| Campo | Tipo | Obl. | Regla |
+|---|---|---|---|
+| `_id` | objectId | sí | Es el `sesion_id` de la cookie. |
+| `usuario_id` | objectId | sí | Dueño de la sesión. Toda consulta del Perfil lo lleva en el filtro. |
+| `version_sesion` | entero | sí | Copia de `usuarios.version_sesion` al entrar. Si la del usuario sube, el documento ya no vale aunque no se haya borrado. |
+| `inicio` | date | sí | Cuándo se entró. La sesión dura 8 horas desde aquí (duración absoluta: la actividad no la renueva). El índice TTL lo usa para borrar el documento. |
+| `ultima_actividad` | date | sí | Se actualiza como mucho cada 5 minutos (`INTERVALO_ACTIVIDAD_SESION`), no en cada petición. |
+| `navegador` | string | sí | Resumen como «Chrome en Windows» (1 a 60 caracteres). Solo etiquetas fijas del backend: el User-Agent no se guarda. |
+
+```js
+{
+  _id: ObjectId("6b1f821f76070c4b2319075b"),
+  usuario_id: ObjectId("6b1f821e76070c4b23190759"),
+  version_sesion: 2,
+  inicio: ISODate("2026-12-14T13:05:12Z"),
+  ultima_actividad: ISODate("2026-12-14T14:20:47Z"),
+  navegador: "Firefox en Linux"
+}
+```
+
+- **No se guarda la IP ni el User-Agent.** `resumir_navegador` lee como mucho 512 caracteres del User-Agent con reglas simples (`Edg/`, `OPR/`, `Firefox/`, `Chrome/`, `Safari/`, `Android`, `iPhone`, `Windows`…) y devuelve solo etiquetas de su catálogo; lo demás queda en «Navegador desconocido».
+- **Validación de cada petición** (`usuario_de_la_sesion`): además de la versión, el rol y el estado del usuario, exige un documento con `{_id: sesion_id, usuario_id, version_sesion, inicio: {$gt: ahora − 8 h}}`. El filtro por `inicio` no depende del TTL, que borra con retraso (su monitor corre cada 60 s). Una cookie sin `sesion_id` (de antes de esta colección) se rechaza: el usuario entra de nuevo una vez.
+- **Cuentas demo:** no tienen documentos ni pasan por esta validación. La cuenta la comparten varios visitantes y su lista no tendría sentido.
+- **Reloj:** estas fechas usan el reloj real (`sesiones.ahora_real()`), no `fechas.ahora_utc()`, porque la duración se mide con el reloj real (la cookie con `time.time()` y el TTL con el del servidor MongoDB).
+- **Qué la borra:** «Cerrar sesión» (solo el documento actual), «Cerrar» y «Cerrar las demás sesiones» del Perfil, todo lo que sube `version_sesion` (todos los del usuario) y el TTL a las 8 horas de `inicio`.
+
 ---
 
 ## 3. Embebido vs. referencia
@@ -684,8 +715,8 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 
 | Operación | Escrituras | Qué evita |
 |---|---|---|
-| Desactivar o activar un productor (`productores.cambiar_estado`) | `productores.activo` y, si tiene cuenta, `usuarios.activo` más `version_sesion` +1 al desactivar | Un productor desactivado con la cuenta activa y las sesiones abiertas, o al revés. |
-| Desactivar o activar un usuario (`usuarios.cambiar_estado`) | `usuarios.activo` (+ `version_sesion` al desactivar) y, si es productor, `productores.activo` | Lo mismo, en el orden inverso. |
+| Desactivar o activar un productor (`productores.cambiar_estado`) | `productores.activo` y, si tiene cuenta, `usuarios.activo` más `version_sesion` +1 y el borrado de sus `sesiones` al desactivar | Un productor desactivado con la cuenta activa y las sesiones abiertas, o al revés. |
+| Desactivar o activar un usuario (`usuarios.cambiar_estado`) | `usuarios.activo` (+ `version_sesion` y el borrado de sus `sesiones` al desactivar) y, si es productor, `productores.activo` | Lo mismo, en el orden inverso. |
 
 **Cómo se hace** (`aplicacion/utilidades/transacciones.py`, `en_transaccion(bd, operacion)`):
 
@@ -699,6 +730,7 @@ codigo = f"CAU-{anio}-{contador['valor']:04d}"
 - **Reiniciar la demostración** (`delete_many` + `insert_many` + contadores) y `cargar_demostracion`: son idempotentes; si fallan a medias, se vuelven a correr.
 - **Crear el usuario de un productor:** una sola escritura; el índice único parcial de `productor_id` evita la doble cuenta.
 - **Etapas, venta, cata, eliminar un lote, fincas, editar y restablecer usuarios, cambiar la contraseña, el inicio de sesión y el candado de `control_demo`:** un solo documento con la condición en el filtro.
+- **Borrar las `sesiones` al cambiar la contraseña o el correo, o al restablecerla:** va después de subir `version_sesion`, sin transacción. Si el borrado fallara, los documentos ya no valen por la versión copiada (sección 2.8) y el TTL los borra a las 8 horas.
 
 **Límite conocido (*write skew*):** la transacción usa aislamiento de instantánea, que detecta dos escrituras sobre el **mismo** documento, pero no dos que leen lo mismo y escriben documentos distintos. Por eso no impide que dos administradores se desactiven entre sí a la vez y no quede ninguno activo, ni que se cree la cuenta de un productor mientras otro administrador lo desactiva. Son casos de muy baja probabilidad en una cooperativa y se corrigen por Compass con `bitacora_admin`.
 
@@ -1036,6 +1068,7 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | Usuario `catador` con `productor_id` | `anyOf` del rol |
 | Cualquier documento con un campo extra, como `{"$where": ...}` o `es_admin: true` | `additionalProperties: false` |
 | `control_demo` con otro `_id`, sin `en_curso` o con una fecha como texto | `enum`, `required` y `bsonType` |
+| `sesiones` con `ip` o `user_agent`, un `navegador` vacío o de más de 60 caracteres, o `version_sesion` negativa | `additionalProperties`, `minLength`/`maxLength` y `minimum` (`pruebas/test_sesiones.py`) |
 
 ### 6.7 `control_demo`
 
@@ -1049,6 +1082,24 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
     en_curso:        { bsonType: "bool" },
     en_curso_desde:  { bsonType: "date" },
     ultimo_reinicio: { bsonType: "date" }
+  }
+} }
+```
+
+### 6.8 `sesiones`
+
+```js
+{ $jsonSchema: {
+  bsonType: "object",
+  required: ["_id", "usuario_id", "version_sesion", "inicio", "ultima_actividad", "navegador"],
+  additionalProperties: false,
+  properties: {
+    _id:              { bsonType: "objectId" },
+    usuario_id:       { bsonType: "objectId" },
+    version_sesion:   { bsonType: ENTERO, minimum: 0 },
+    inicio:           { bsonType: "date" },
+    ultima_actividad: { bsonType: "date" },
+    navegador:        { bsonType: "string", minLength: 1, maxLength: 60 }
   }
 } }
 ```
@@ -1071,8 +1122,10 @@ Las pruebas están en `pruebas/test_base_de_datos.py` y corren contra una base a
 | `lotes` | `lotes_catador` | `{"cata.catador_id": 1}` | | «Catas realizadas» de cada catador y el conteo «Tus catas» de su panel (8.5). |
 | `lotes` | `lotes_cata_fecha` | `{"cata.fecha": 1}` | | Reportes por rango de fechas de cata: puntaje por municipio (8.1) y notas por proceso (8.7). Desde el paso 7a. |
 | `lotes` | `lotes_venta_fecha` | `{"etapas.venta.fecha_fin": 1}` | | Reportes por rango de fechas de venta: kilos por mes (8.2) y precio por proceso (8.3). `fecha_fin` solo existe con la venta completada. Desde el paso 7a. |
+| `sesiones` | `sesiones_usuario` | `{usuario_id: 1, inicio: -1}` | | «Sesiones activas» del Perfil y el borrado de todas las sesiones de un usuario (2.8). |
+| `sesiones` | `sesiones_inicio_ttl` | `{inicio: 1}` | TTL: `expireAfterSeconds: 28800` | Borra cada sesión 8 horas después de `inicio`, la duración real de la sesión (`DURACION_SESION`). MongoDB borra con retraso, así que la validación también filtra por `inicio` (2.8). Si cambia la duración, el script recrea el índice. |
 
-Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`. Si un índice ya existe con otras opciones (por ejemplo, `fincas_productor_nombre_unico` sin `collation`, como estaba antes del paso 4b), el script lo borra y lo vuelve a crear, y lo informa como «recreado». Si en ese momento hubiera dos fincas del mismo productor cuyo nombre solo difiere en mayúsculas o tildes, la recreación fallaría por duplicado, y habría que corregir una de las dos antes.
+Los índices están definidos en `aplicacion/esquemas/indices.py`. El script los crea con estos nombres y genera la versión en mongosh, `base_de_datos/indices/crear_indices.js`. Si un índice ya existe con otras opciones (por ejemplo, `fincas_productor_nombre_unico` sin `collation`, como estaba antes del paso 4b, o el TTL con otro `expireAfterSeconds`), el script lo borra y lo vuelve a crear, y lo informa como «recreado». Si en ese momento hubiera dos fincas del mismo productor cuyo nombre solo difiere en mayúsculas o tildes, la recreación fallaría por duplicado, y habría que corregir una de las dos antes.
 
 Con el volumen esperado (cientos de lotes), MongoDB respondería rápido aun sin índices. Los índices de apoyo siguen los patrones de consulta reales de las pantallas, como pide la sección 4.10 de la propuesta. Los **únicos** sí son indispensables, porque garantizan reglas de negocio.
 
@@ -1402,6 +1455,7 @@ Las proyecciones son constantes del backend. Ninguna ruta arma proyecciones a ma
 | `PROYECCION_LOTE` | Detalle del lote (productor dueño y administrador). | Es de inclusión: `codigo`, `origen`, `variedad`, `proceso`, `estado`, `etapas`, `cata`, `creado_en` y `actualizado_en`. No envía `productor_id` ni `finca_id`. El backend agrega `etapa_actual`, `etapas_completadas` y `se_puede_eliminar`. |
 | `PROYECCION_LOTE_LISTA` | Listas de lotes. | Solo lo que muestran las filas: código, finca y municipio de `origen`, proceso, tipo de honey, estado, el estado de cada etapa (para calcular la etapa actual) y `actualizado_en`. El nombre del productor (`origen.productor`) solo sale en la respuesta del administrador. |
 | `PROYECCION_CATA_CIEGA` | Todas las rutas del catador. | Ver la sección 9.3. |
+| Lista de `sesiones.listar` | «Sesiones activas» del Perfil (`GET /api/perfil/sesiones`). | Es de inclusión: `id`, `inicio`, `ultima_actividad`, `navegador` y `actual`. No envía `usuario_id` ni `version_sesion`, y solo trae sesiones de la cuenta de la sesión. |
 
 El hash solo se lee en el inicio de sesión y en el cambio de contraseña, con una consulta propia que nunca se serializa a JSON.
 

@@ -6,7 +6,7 @@ from flask import Blueprint, current_app, g, jsonify, request, session, url_for
 
 from aplicacion.extensiones import limitador, obtener_bd
 from aplicacion.seguridad.contrasenas import LONGITUD_MAXIMA
-from aplicacion.seguridad.decoradores import iniciar_sesion_de, requiere_sesion
+from aplicacion.seguridad.decoradores import iniciar_sesion_de, requiere_sesion, sesion_actual_id
 from aplicacion.seguridad.limites import (
     LIMITE_LOGIN_IP,
     limite_escritura,
@@ -16,7 +16,7 @@ from aplicacion.seguridad.limites import (
     segundos_bloqueo,
 )
 from aplicacion.seguridad.validacion import Campo, ErrorValidacion, leer_json, validar
-from aplicacion.servicios import usuarios
+from aplicacion.servicios import sesiones, usuarios
 from aplicacion.utilidades.errores import MENSAJE_DEMASIADOS_INTENTOS, ErrorApi
 
 bp = Blueprint("autenticacion", __name__, url_prefix="/api/sesion")
@@ -86,8 +86,9 @@ def cambiar_contrasena():
             "Revisa la confirmación. Las dos contraseñas nuevas deben ser iguales.",
         )
     usuarios.cambiar_contrasena(obtener_bd(), g.usuario["_id"], datos["actual"], datos["nueva"])
-    # La versión subió: todas las sesiones de la cuenta quedan invalidadas, también esta.
-    # El usuario vuelve a entrar con la contraseña nueva.
+    # La versión subió y se borraron sus documentos de `sesiones`: todas las sesiones de la
+    # cuenta quedan cerradas, también esta. No se abre una nueva: el usuario vuelve a entrar
+    # con la contraseña nueva, y ese inicio de sesión crea su documento.
     session.clear()
     current_app.logger.info("Cambio de contraseña del usuario %s", g.usuario["_id"])
     return jsonify({"redirigir": url_for("paginas.iniciar_sesion", motivo="contrasena_cambiada")})
@@ -103,7 +104,9 @@ def cerrar_sesion():
         session.clear()
         current_app.logger.info("Cierre de sesión (solo la cookie) de la cuenta demo %s", g.usuario["_id"])
         return "", 204
-    usuarios.invalidar_sesiones(obtener_bd(), g.usuario["_id"])
+    # Solo esta sesión: se borra su documento, y una copia de esta cookie deja de servir.
+    # Las demás siguen abiertas; se cierran desde «Perfil» (flujos.md, caso 12).
+    sesiones.cerrar_actual(obtener_bd(), g.usuario["_id"], sesion_actual_id())
     session.clear()
     current_app.logger.info("Cierre de sesión del usuario %s", g.usuario["_id"])
     return "", 204

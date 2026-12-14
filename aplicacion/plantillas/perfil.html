@@ -4,8 +4,10 @@
   Perfil (flujos.md, caso 12). Los tres roles ven su nombre, correo y rol, y
   abren la guía. Fuera de la demo, cambian el nombre de su cuenta
   (POST /api/perfil/nombre, paginas/perfil.js) y van a «Cambiar contraseña».
-  Una cuenta es_demo lo ve en solo lectura: sin formulario, sin el enlace a la
-  contraseña y sin cargar el JS (la API lo rechaza igual).
+  También ven sus «Sesiones activas» (GET /api/perfil/sesiones) y cierran las
+  de otros equipos. Una cuenta es_demo lo ve en solo lectura: sin formulario,
+  sin el enlace a la contraseña, sin las sesiones y sin cargar el JS (la API lo
+  rechaza igual).
 #}
 
 {% block titulo %}Perfil{% endblock %}
@@ -63,6 +65,18 @@
         </button>
       </div>
     </form>
+  </section>
+
+  <section class="pila" aria-labelledby="titulo-sesiones">
+    <h2 class="titulo-sec" id="titulo-sesiones" tabindex="-1">Sesiones activas</h2>
+    <p class="sec">Los equipos y navegadores donde tu cuenta está abierta. Cada sesión dura 8 horas desde que entras. Si no reconoces alguna, ciérrala y cambia tu contraseña.</p>
+    {{ alerta("alerta-sesiones") }}
+    {{ alerta("alerta-sesiones-ok", "alerta--ok", autocierre=true) }}
+    <p class="sec" id="cargando-sesiones" role="status">Cargando sesiones…</p>
+    <ul class="lista" id="lista-sesiones" aria-labelledby="titulo-sesiones" hidden></ul>
+    <div class="fila">
+      <button class="btn btn--secundario" id="boton-cerrar-demas" type="button" hidden>{{ icono("salir", "icono icono--sm") }}<span>Cerrar las demás sesiones</span></button>
+    </div>
   </section>
   {% endif %}
 </div>

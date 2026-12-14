@@ -20,6 +20,8 @@ VARIABLES_OBLIGATORIAS = ("MONGODB_URI", "NOMBRE_BD", "SECRET_KEY", "ENTORNO")
 LONGITUD_MINIMA_SECRET_KEY = 32
 
 DURACION_SESION = timedelta(hours=8)
+# Cada cuánto, como mucho, se escribe `sesiones.ultima_actividad` (no en cada petición).
+INTERVALO_ACTIVIDAD_SESION = timedelta(minutes=5)
 
 # Proxies de Render que agregan una entrada a X-Forwarded-For (lo usa ProxyFix).
 # Verificado en Render el 20 de noviembre de 2026, también con una IP falsa en la cabecera:

@@ -1,0 +1,40 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "usuario_id",
+      "version_sesion",
+      "inicio",
+      "ultima_actividad",
+      "navegador"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "usuario_id": {
+        "bsonType": "objectId"
+      },
+      "version_sesion": {
+        "bsonType": [
+          "int",
+          "long"
+        ],
+        "minimum": 0
+      },
+      "inicio": {
+        "bsonType": "date"
+      },
+      "ultima_actividad": {
+        "bsonType": "date"
+      },
+      "navegador": {
+        "bsonType": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    }
+  }
+}

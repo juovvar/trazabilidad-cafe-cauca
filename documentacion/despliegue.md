@@ -498,7 +498,7 @@ Abre `https://<tu-servicio>.onrender.com` con las herramientas de desarrollador 
    - `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
    - `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cache-Control: no-store`.
 3. **`/salud`:** responde `{"estado": "ok"}`, lo que también confirma que la app llega a Atlas. En el panel de Render, el servicio aparece como *Live*.
-4. **Inicio de sesión:** entra con el administrador creado en el paso 2 y llega al panel. Prueba también cerrar sesión y el cambio de contraseña.
+4. **Inicio de sesión:** entra con el administrador creado en el paso 2 y llega al panel. Prueba también cerrar sesión, el cambio de contraseña y «Sesiones activas» en «Perfil» (con una segunda ventana privada, ciérrala desde la primera; ver paso 7).
 5. **Cookie:** en *Application → Cookies*, la cookie `session` tiene marcadas **HttpOnly** y **Secure**, y `SameSite` es **Lax**.
 6. **Bloqueo:** con un correo inventado, falla el ingreso 5 veces seguidas. El quinto debe responder «Demasiados intentos. Espera unos minutos e inténtalo de nuevo.», sin minutos ni cuenta regresiva, y los intentos siguientes reciben el mismo aviso durante unos minutos (no alargan el bloqueo). Esta prueba también gasta el límite por IP del inicio de sesión (5 por minuto y 20 por hora): espera unos minutos antes de volver a entrar con tu usuario.
 7. **CSP:** en *Console*, recarga cada pantalla (inicio de sesión, cambio de contraseña y panel). No debe aparecer ningún aviso de `Content Security Policy` ni de recursos bloqueados.
@@ -526,6 +526,18 @@ Objetivo: después de cada despliegue el navegador usa el JS, el CSS y el JSON n
 - **Por qué no se versionan las URL** (`?v=<hash>` con caché inmutable): los módulos JS se importan entre sí con rutas relativas (`import … from "./dom.js"`) que no heredan el `?v=` de la página, y lo mismo pasa con las fuentes que pide el CSS y con el `fetch` de `guia.json`. Versionarlo todo exigiría un paso de build o un import map; la revalidación cuesta solo peticiones condicionales pequeñas.
 - `SEND_FILE_MAX_AGE_DEFAULT` queda en `None` (en `aplicacion/__init__.py`) para que `send_file` no ponga `max-age` ni `Expires` propios.
 - Pruebas en `pruebas/test_cache_estaticos.py`: cabecera por tipo, 304 con `If-None-Match` (también débil) y con `If-Modified-Since`, 200 con un ETag viejo y la CSP presente en el 304.
+
+### 7. Sesiones activas: colección `sesiones` antes del despliegue
+
+La versión con «Sesiones activas» en Perfil (`flujos.md`, caso 12; `modelo_de_datos.md`, 2.8) agrega la colección `sesiones`, con su validador, el índice `sesiones_usuario` y el índice TTL `sesiones_inicio_ttl` (8 horas). El orden importa:
+
+1. **Antes del merge a `main`**, corre `crear_colecciones` en Atlas con `bitacora_admin` desde una terminal temporal («2. Inicializar la base de producción desde tu PC», pasos 1 a 4 y 6). Debe mostrar `sesiones creada` y los dos índices `creado`. La colección vacía no afecta a la versión que está publicada, que no la usa.
+2. **Después**, el merge a `main` y el despliegue en Render.
+3. Revisa en Compass (*Indexes* de `sesiones`) que `sesiones_inicio_ttl` tenga **TTL 28800 s**.
+
+*Por qué en ese orden:* si la app nueva escribe primero, MongoDB crea `sesiones` sola en el primer `insert_one` (un inicio de sesión), **sin validador ni TTL**: `bitacora_app` solo tiene `readWrite`, y la app nunca crea colecciones ni índices. Los documentos no expirarían hasta correr `crear_colecciones`, que después corrige la colección con `collMod` y crea los índices. El TTL borra también los documentos que ya existían, y la app no depende de él para validar (también compara la hora de inicio).
+
+**Todos entran de nuevo una vez.** Las cookies emitidas antes del despliegue no traen `sesion_id`, así que cada cuenta normal recibe «Tu sesión expiró» en su siguiente petición y vuelve a entrar. Las cuentas demo no cambian: no registran sesiones. Al revisar el despliegue (paso 4), entra de nuevo con el administrador, abre «Perfil» y comprueba que «Sesiones activas» muestra «Esta sesión».
 
 ## Integración continua (GitHub Actions)
 

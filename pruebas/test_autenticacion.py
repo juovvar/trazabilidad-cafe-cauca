@@ -283,7 +283,9 @@ def test_volver_al_inicio_de_sesion_cierra_la_sesion_y_no_redirige(cliente, bd_l
 
     assert respuesta.status_code == 204
     usuario = bd_limpia.usuarios.find_one({"_id": usuario_id})
-    assert usuario["version_sesion"] == 1
+    # Cierra solo esta sesión: borra su documento, sin subir la versión.
+    assert usuario["version_sesion"] == 0
+    assert bd_limpia.sesiones.count_documents({"usuario_id": usuario_id}) == 0
     # Salir no cambia la contraseña: sigue obligada a cambiarla en el próximo ingreso.
     assert usuario["debe_cambiar_contrasena"] is True
     login = cliente.get("/iniciar-sesion")
@@ -330,7 +332,7 @@ def test_cambiar_la_contrasena_cierra_todas_las_sesiones(app, cliente, bd_limpia
     propio = cliente.get("/panel")
     assert propio.status_code == 302
     assert propio.headers["Location"].endswith("/iniciar-sesion")
-    # La otra sesión: su cookie sigue ahí, pero la versión ya no coincide.
+    # La otra sesión: su cookie sigue ahí, pero la versión ya no coincide y su documento se borró.
     ajeno = otro.get("/panel")
     assert ajeno.status_code == 302
     assert "motivo=expirada" in ajeno.headers["Location"]
@@ -346,7 +348,9 @@ def test_cerrar_sesion(cliente, bd_limpia):
     respuesta = enviar(cliente, "/api/sesion/cerrar")
 
     assert respuesta.status_code == 204
-    assert bd_limpia.usuarios.find_one({"_id": usuario_id})["version_sesion"] == 1
+    # Solo esta sesión (flujos.md, caso 12): se borra su documento y la versión no sube.
+    assert bd_limpia.usuarios.find_one({"_id": usuario_id})["version_sesion"] == 0
+    assert bd_limpia.sesiones.count_documents({"usuario_id": usuario_id}) == 0
     panel = cliente.get("/panel")
     assert panel.status_code == 302
     assert panel.headers["Location"].endswith("/iniciar-sesion")
@@ -366,6 +370,7 @@ def test_una_cookie_copiada_antes_de_cerrar_sesion_ya_no_sirve(app, cliente, bd_
 
     assert enviar(cliente, "/api/sesion/cerrar").status_code == 204
 
+    # La copia lleva el mismo `sesion_id`, cuyo documento ya no existe.
     pagina = cliente_con_la_copia().get("/panel")
     assert pagina.status_code == 302
     assert "motivo=expirada" in pagina.headers["Location"]

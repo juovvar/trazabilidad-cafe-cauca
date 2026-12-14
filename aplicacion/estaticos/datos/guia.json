@@ -61,7 +61,7 @@
         },
         "paginas.perfil": {
           "titulo": "Perfil",
-          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña; en la demostración el perfil es solo de lectura. El nombre del registro de productores lo cambia el administrador.",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña, y cerrar tus sesiones abiertas en otros equipos; en la demostración el perfil es solo de lectura. El nombre del registro de productores lo cambia el administrador.",
           "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }
@@ -104,7 +104,7 @@
         },
         "paginas.perfil": {
           "titulo": "Perfil",
-          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña; en la demostración el perfil es solo de lectura.",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña, y cerrar tus sesiones abiertas en otros equipos; en la demostración el perfil es solo de lectura.",
           "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }
@@ -166,7 +166,7 @@
         },
         "paginas.perfil": {
           "titulo": "Perfil",
-          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña. El correo se cambia en «Usuarios», salvo el del administrador principal, que no se cambia desde la aplicación.",
+          "texto": "Aquí ves tu nombre, tu correo y tu rol. Puedes cambiar el nombre de tu cuenta y tu contraseña, y cerrar tus sesiones abiertas en otros equipos. El correo se cambia en «Usuarios», salvo el del administrador principal, que no se cambia desde la aplicación.",
           "siguiente": { "texto": "Panel", "ruta": "/panel" }
         }
       }

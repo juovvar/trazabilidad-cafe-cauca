@@ -40,6 +40,15 @@ export function formatearFecha(iso) {
   return p ? `${p.dia} ${p.mes} ${p.anio}` : "";
 }
 
+/** Fecha ISO (UTC) → «14 dic 2026, 09:05», en la hora de Colombia (reloj de 24 horas). */
+export function formatearFechaHora(iso) {
+  const p = partesFecha(iso);
+  if (!p) return "";
+  const hora = new Intl.DateTimeFormat("en-GB", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", hour12: false })
+    .format(new Date(iso));
+  return `${p.dia} ${p.mes} ${p.anio}, ${hora}`;
+}
+
 /** Fecha ISO → «oct 2026» (sello del detalle: «Cosecha oct 2026»). */
 export function formatearMes(iso) {
   const p = partesFecha(iso);

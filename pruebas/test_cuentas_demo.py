@@ -201,7 +201,9 @@ def test_cerrar_sesion_demo_no_expulsa_a_otros_visitantes(app, productor_demo, b
     assert cliente_a.get("/api/panel").status_code == 401
 
 
-def test_cerrar_sesion_normal_sigue_cerrando_todas(app, bd_limpia):
+def test_cerrar_sesion_normal_cierra_solo_la_actual(app, bd_limpia):
+    # Fuera de la demo, «Cerrar sesión» borra solo el documento de esta sesión
+    # (flujos.md, caso 12); las demás se cierran desde «Perfil».
     usuario_id = crear_usuario_prueba(bd_limpia, "catador")
     cliente_a = nuevo_cliente(app, ip=_ip())
     cliente_b = nuevo_cliente(app, ip=_ip())
@@ -210,8 +212,10 @@ def test_cerrar_sesion_normal_sigue_cerrando_todas(app, bd_limpia):
 
     assert enviar(cliente_a, "/api/sesion/cerrar").status_code == 204
 
-    assert bd_limpia.usuarios.find_one({"_id": usuario_id})["version_sesion"] == 1
-    assert cliente_b.get("/api/panel").status_code == 401
+    assert bd_limpia.usuarios.find_one({"_id": usuario_id})["version_sesion"] == 0
+    assert bd_limpia.sesiones.count_documents({"usuario_id": usuario_id}) == 1
+    assert cliente_a.get("/api/panel").status_code == 401
+    assert cliente_b.get("/api/panel").status_code == 200
 
 
 # ---------- Cambiar contraseña ----------

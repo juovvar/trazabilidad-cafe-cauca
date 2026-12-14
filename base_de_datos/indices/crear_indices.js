@@ -21,3 +21,7 @@ db.lotes.createIndex({"proceso": 1}, {"name": "lotes_proceso"});
 db.lotes.createIndex({"cata.catador_id": 1}, {"name": "lotes_catador"});
 db.lotes.createIndex({"cata.fecha": 1}, {"name": "lotes_cata_fecha"});
 db.lotes.createIndex({"etapas.venta.fecha_fin": 1}, {"name": "lotes_venta_fecha"});
+
+// sesiones
+db.sesiones.createIndex({"usuario_id": 1, "inicio": -1}, {"name": "sesiones_usuario"});
+db.sesiones.createIndex({"inicio": 1}, {"name": "sesiones_inicio_ttl", "expireAfterSeconds": 28800});

@@ -125,7 +125,7 @@ finca → lote (cosecha) → beneficio → secado → cata a ciegas → venta
 - **Cata a ciegas:** el catador registra el puntaje SCA, las notas de sabor y las observaciones sin ver el productor ni la finca. La clasificación la calcula el servidor.
 - **Venta:** con la cata hecha, el productor registra el comprador, los kilos y el precio. El total lo calcula el servidor.
 
-No hay registro abierto: el administrador crea los usuarios con una contraseña temporal que cada uno cambia en su primer ingreso. La problemática completa, con sus fuentes, está en [`propuesta.md`](documentacion/propuesta.md).
+No hay registro abierto: el administrador crea los usuarios con una contraseña temporal que cada uno cambia en su primer ingreso. En «Perfil», cada cuenta corrige su nombre y ve sus sesiones activas (navegador, inicio y última actividad), y puede cerrar una o todas las demás. La problemática completa, con sus fuentes, está en [`propuesta.md`](documentacion/propuesta.md).
 
 ## Stack y decisiones técnicas
 
@@ -153,7 +153,7 @@ Detalle en [`modelo_de_datos.md`](documentacion/modelo_de_datos.md): [transaccio
 - **CSP estricta**, sin scripts, estilos ni eventos en línea, y los datos siempre con `textContent`, nunca con `innerHTML`.
 - **Token CSRF** en toda escritura y **validación por lista blanca** en cada ruta, con tipos forzados y rechazo de claves con `$` o `.` (inyección NoSQL).
 - **Límites de intentos:** bloqueo temporal tras 5 fallos con el mismo correo y rate limit por IP con `flask-limiter`.
-- **Sesiones** de 8 horas en cookies `HttpOnly`, `Secure` y `SameSite=Lax`, que se invalidan al cerrar sesión, cambiar la contraseña o desactivar la cuenta.
+- **Sesiones** de 8 horas en cookies `HttpOnly`, `Secure` y `SameSite=Lax`. Cada una queda registrada en la colección `sesiones` (con índice TTL, sin IP ni User-Agent), así que se puede cerrar una sola desde «Perfil»; cambiar la contraseña o desactivar la cuenta las cierra todas.
 - **Roles y propiedad:** cada ruta declara sus roles, y un recurso ajeno responde igual que uno inexistente (404).
 - **Cuentas demo protegidas:** solo escriben en una lista blanca de rutas por rol (una prueba recorre todas las rutas), y el administrador no puede modificarlas.
 
@@ -244,7 +244,6 @@ Aprendí a trabajar con dos ramas: `desarrollo` para el trabajo diario y `main` 
 
 ## Trabajo futuro
 
-- Perfil de usuario y sesiones activas (ver los datos propios, editar el nombre, cerrar una o todas las sesiones).
 - Geolocalización de la finca (punto y polígono con índice 2dsphere, útil para requisitos de trazabilidad como la EUDR).
 - Gráficas SVG en los reportes.
 - Aviso en vivo en la venta (por ejemplo, con change streams de MongoDB).

@@ -11,6 +11,7 @@ from aplicacion.esquemas.finca import VALIDADOR_FINCAS
 from aplicacion.esquemas.indices import INDICES
 from aplicacion.esquemas.lote import VALIDADOR_LOTES
 from aplicacion.esquemas.productor import VALIDADOR_PRODUCTORES
+from aplicacion.esquemas.sesion import VALIDADOR_SESIONES
 from aplicacion.esquemas.usuario import VALIDADOR_USUARIOS
 
 VALIDADORES = {
@@ -20,6 +21,7 @@ VALIDADORES = {
     "lotes": VALIDADOR_LOTES,
     "contadores": VALIDADOR_CONTADORES,
     "control_demo": VALIDADOR_CONTROL_DEMO,
+    "sesiones": VALIDADOR_SESIONES,
 }
 
 NIVEL_VALIDACION = "strict"
@@ -91,6 +93,7 @@ def _mismo_indice(actual, claves, opciones):
         list(actual["key"]) == list(claves)
         and actual.get("unique", False) == opciones.get("unique", False)
         and actual.get("partialFilterExpression") == opciones.get("partialFilterExpression")
+        and actual.get("expireAfterSeconds") == opciones.get("expireAfterSeconds")
         and _misma_collation(actual.get("collation"), opciones.get("collation"))
     )
 

@@ -259,6 +259,8 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .datos dd.mono { font-weight: 600; }
 /* Perfil: un correo largo se parte en vez de desbordar la columna. */
 .perfil__correo { overflow-wrap: anywhere; }
+/* Perfil, «Sesiones activas»: una fila por sesión; el botón o la marca bajan si no caben. */
+.sesion { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: 14px 0; }
 
 /* ---------- Entrada de puntaje SCA ---------- */
 .puntaje { display: flex; flex-direction: column; gap: var(--sp-3); }

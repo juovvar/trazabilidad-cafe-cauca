@@ -71,6 +71,7 @@ def test_el_aviso_de_la_demo_no_se_cierra_solo(app, cliente):
         ("productor", "/lotes", ["alerta-ok"]),
         ("catador", "/catas/pendientes", ["alerta-ok"]),
         ("catador", "/catas/realizadas", ["alerta-ok"]),
+        ("catador", "/perfil", ["alerta-ok", "alerta-sesiones-ok"]),
     ],
 )
 def test_solo_los_avisos_de_exito_se_cierran_solos(cliente, bd_limpia, rol, ruta, ids):
